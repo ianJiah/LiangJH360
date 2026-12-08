@@ -72,6 +72,8 @@ private:
     void RenderHints(D3D9Canvas& canvas);
     void RenderToast(D3D9Canvas& canvas);
     void RenderSettings(D3D9Canvas& canvas);
+    void RenderSavePanel(D3D9Canvas& canvas);
+    void OpenSavePanel();
     void RenderExitConfirm(D3D9Canvas& canvas);
     void RenderShapeProbe(D3D9Canvas& canvas);
 
@@ -94,6 +96,12 @@ private:
     int         sidebar_sel_;     /* 侧栏光标：0~3 分类，4 = Xbox 设置入口 */
     bool        settings_open_;   /* 管理员设置页（设计文档 3.2 隐藏高级设置） */
     int         settings_sel_;    /* 设置页菜单项 0~2 */
+    bool        save_panel_;      /* Y 键存档缩略图预览面板 */
+    int         save_sel_;        /* 面板槽位 0~2 */
+    bool        prev_left_;       /* 左右键边沿检测（面板选择用） */
+    bool        prev_right_;
+    TextureInfo save_thumbs_[3];  /* 最近 3 张存档缩略图（打开面板时加载） */
+    bool        save_thumb_ok_[3];
     bool        in_sidebar_;
     bool        exit_;
     bool        confirm_exit_;

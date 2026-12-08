@@ -65,6 +65,9 @@ public:
     CacheStats Stats() const;
     void Shutdown();
 
+    /* 单文件直载（绕过缓存，供存档缩略图等一次性预览场景）。 */
+    IDirect3DTexture9* LoadTextureFile(const std::string& path, int* out_width, int* out_height);
+
 private:
     struct Entry
     {
@@ -73,7 +76,6 @@ private:
         int height;
     };
 
-    IDirect3DTexture9* LoadTextureFile(const std::string& path, int* out_width, int* out_height);
     void Touch(const std::string& key);
     void EvictIfNeeded();
     void ReleaseEntry(Entry& entry);

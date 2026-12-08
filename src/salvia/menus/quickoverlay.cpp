@@ -169,6 +169,20 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
 
     t_joy_state& inputs = gameMenu->joystick->inputs;
 
+    /* PC 键盘：Esc 关闭悬浮菜单/槽位选择（与 B 键等效）。 */
+    if (inputs.keyboard_state[RETROK_ESCAPE].keyjoydown)
+    {
+        inputs.keyboard_state[RETROK_ESCAPE].keyjoydown = false;
+        if (slot_mode != 0)
+        {
+            slot_mode = 0;
+            return true;
+        }
+        gameMenu->clearOverlay();
+        gameMenu->setEmuStatus(EMU_STARTED);
+        return true;
+    }
+
     if (inputs.getAnyReleased(0, JOY_BUTTON_B) || inputs.getAnyReleased(0, JOY_BUTTON_SELECT))
     {
         if (slot_mode != 0)

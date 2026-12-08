@@ -1,5 +1,6 @@
 #include "hotkeys.h"
 #include <const/constant.h>
+#include <libretro.h>
 #include <iostream>
 
 /* Los defaults se declaran por boton LOGICO (JOY_BUTTON_*) y se traducen al
@@ -52,6 +53,25 @@ HOTKEYS_LIST Hotkeys::procesarHotkeys(t_joy_state *inputs) {
 	}
 	if (!selectDown) {
 		selectHeld = false;
+	}
+
+	/* LiangJH: PC 键盘热键（无手柄场景）——F5 即时存档 / F7 读档 / Esc 呼出悬浮菜单。
+	 * 键盘状态由 joystick.cpp 的 SDL_KEYDOWN 写入 keyboard_state，消费后置 false；
+	 * SDL 键盘重复会重新置 true，由 lastHotKey 冷却（300ms）防连发。 */
+	if (inputs->keyboard_state[RETROK_F5].keyjoydown) {
+		inputs->keyboard_state[RETROK_F5].keyjoydown = false;
+		lastHotKey = now;
+		return HK_SAVESTATE;
+	}
+	if (inputs->keyboard_state[RETROK_F7].keyjoydown) {
+		inputs->keyboard_state[RETROK_F7].keyjoydown = false;
+		lastHotKey = now;
+		return HK_LOADSTATE;
+	}
+	if (inputs->keyboard_state[RETROK_ESCAPE].keyjoydown) {
+		inputs->keyboard_state[RETROK_ESCAPE].keyjoydown = false;
+		lastHotKey = now;
+		return HK_VIEW_MENU;
 	}
 
 	int sdlBtnModif = inputs->mapperHotkeys.getSdlBtn(0, HK_MODIFIER);

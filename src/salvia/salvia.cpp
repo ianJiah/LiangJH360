@@ -1948,6 +1948,34 @@ void retro_input_poll(void) {
     }
 }
 
+/*
+ * 键盘 → 玩家 1 手柄默认绑定（RetroArch 惯例键位）。
+ * Salvia 基线的游戏输入只读 SDL_Joystick，PC 端没有手柄的用户无法操作游戏；
+ * 此表让键盘与物理手柄状态 OR 合并（retro_input_state 的 JOYPAD 分支）。
+ * 仅 port 0 生效；Xbox 端无键盘事件，恒为 false，无副作用。
+ * 屏幕键盘启用时跳过（isOnscreenKeybEnabled 分支已隔离整段 JOYPAD 逻辑）。
+ */
+static bool keyboardPadBtn(t_joy_state* inputs, unsigned joypadId)
+{
+    switch (joypadId)
+    {
+    case RETRO_DEVICE_ID_JOYPAD_B:      return inputs->keyboard_state[RETROK_z].keyjoydown;
+    case RETRO_DEVICE_ID_JOYPAD_A:      return inputs->keyboard_state[RETROK_x].keyjoydown;
+    case RETRO_DEVICE_ID_JOYPAD_Y:      return inputs->keyboard_state[RETROK_a].keyjoydown;
+    case RETRO_DEVICE_ID_JOYPAD_X:      return inputs->keyboard_state[RETROK_s].keyjoydown;
+    case RETRO_DEVICE_ID_JOYPAD_SELECT: return inputs->keyboard_state[RETROK_LSHIFT].keyjoydown ||
+                                               inputs->keyboard_state[RETROK_RSHIFT].keyjoydown;
+    case RETRO_DEVICE_ID_JOYPAD_START:  return inputs->keyboard_state[RETROK_RETURN].keyjoydown;
+    case RETRO_DEVICE_ID_JOYPAD_UP:     return inputs->keyboard_state[RETROK_UP].keyjoydown;
+    case RETRO_DEVICE_ID_JOYPAD_DOWN:   return inputs->keyboard_state[RETROK_DOWN].keyjoydown;
+    case RETRO_DEVICE_ID_JOYPAD_LEFT:   return inputs->keyboard_state[RETROK_LEFT].keyjoydown;
+    case RETRO_DEVICE_ID_JOYPAD_RIGHT:  return inputs->keyboard_state[RETROK_RIGHT].keyjoydown;
+    case RETRO_DEVICE_ID_JOYPAD_L:      return inputs->keyboard_state[RETROK_q].keyjoydown;
+    case RETRO_DEVICE_ID_JOYPAD_R:      return inputs->keyboard_state[RETROK_e].keyjoydown;
+    default:                            return false;
+    }
+}
+
 int16_t retro_input_state(unsigned port, unsigned device, unsigned index, unsigned id) {
 	if (port >= MAX_PLAYERS) 
         return 0;
@@ -1985,7 +2013,8 @@ int16_t retro_input_state(unsigned port, unsigned device, unsigned index, unsign
 			for (int i = 0; i < maxJoyTargets; i++) {
 				if (sdlModifier >= 0 && inputs->mapperCore.getSdlBtn(port, i) == sdlModifier) {
 					if (modAlCore) mask |= (int16_t)(1 << i);
-				} else if (!modHeld && inputs->getCoreAny(port, i)) {
+				} else if (!modHeld && (inputs->getCoreAny(port, i) ||
+			          (port == 0 && keyboardPadBtn(inputs, i)))) {
 					// Disparo rapido: suprime el bit durante medio ciclo
 					if (inputs->rapidFire[port][i] && !inputs->turboPhaseOn) continue;
 					mask |= (int16_t)(1 << i);
@@ -1996,7 +2025,11 @@ int16_t retro_input_state(unsigned port, unsigned device, unsigned index, unsign
 			if (id < maxJoyTargets) {
 				if (sdlModifier >= 0 && inputs->mapperCore.getSdlBtn(port, id) == sdlModifier)
 					return modAlCore ? 1 : 0;
-				if (modHeld || !inputs->getCoreAny(port, id)) return 0;
+				/* 手柄或键盘（玩家 1）任一按下即视为按下；手柄 hotkey 修饰键
+				 * （SELECT）按下时整体屏蔽，键盘不参与该机制。 */
+				const bool padPressed = inputs->getCoreAny(port, id) ||
+				                        (port == 0 && keyboardPadBtn(inputs, id));
+				if (modHeld || !padPressed) return 0;
 				// Disparo rapido: suprime la pulsacion durante medio ciclo
 				if (inputs->rapidFire[port][id] && !inputs->turboPhaseOn) return 0;
 				return 1;

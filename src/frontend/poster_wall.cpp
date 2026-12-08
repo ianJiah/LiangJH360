@@ -43,12 +43,11 @@ static const D3DCOLOR kColorButtonA     = D3DCOLOR_XRGB(0x10, 0x7C, 0x10);
 static const D3DCOLOR kColorButtonY     = D3DCOLOR_XRGB(0xF2, 0xB3, 0x0B);
 static const D3DCOLOR kColorButtonB     = D3DCOLOR_XRGB(0xD1, 0x34, 0x38);
 
-static const GameCategory kCategories[4] =
+static const GameCategory kCategories[3] =
 {
     { "红白机", "NES" },
     { "世嘉",   "SEGA" },
-    { "GBA",    "GBA" },
-    { "街机",   "Arcade" }
+    { "GBA",    "GBA" }
 };
 
 namespace
@@ -267,19 +266,7 @@ void DrawCategoryIcon(D3D9Canvas& canvas, int category, float x, float y, D3DCOL
         canvas.FillRoundedRect(x + 48.0f * s, y + 40.0f * s, 6.0f * s, 6.0f * s,
                                3.0f * s, cutout);
     }
-    else
-    {
-        canvas.FillRoundedRect(x + 15.0f * s, y + 2.0f * s, 43.0f * s, 35.0f * s,
-                               5.0f * s, color);
-        canvas.FillRoundedRect(x + 21.0f * s, y + 8.0f * s, 31.0f * s, 21.0f * s,
-                               2.0f * s, cutout);
-        canvas.FillRoundedRect(x + 25.0f * s, y + 40.0f * s, 6.0f * s, 10.0f * s,
-                               2.0f * s, color);
-        canvas.FillRoundedRect(x + 43.0f * s, y + 40.0f * s, 6.0f * s, 10.0f * s,
-                               2.0f * s, color);
-        canvas.FillRoundedRect(x + 31.0f * s, y + 35.0f * s, 12.0f * s, 5.0f * s,
-                               2.0f * s, color);
-    }
+
 }
 
 void DrawPixelAdventureCover(D3D9Canvas& canvas, int category, bool jungle,
@@ -303,13 +290,7 @@ void DrawPixelAdventureCover(D3D9Canvas& canvas, int category, bool jungle,
         near_hill = D3DCOLOR_XRGB(0x36, 0x73, 0x5A);
         brick = D3DCOLOR_XRGB(0xCB, 0x9A, 0x56);
     }
-    else if (category == 3)
-    {
-        sky = D3DCOLOR_XRGB(0xE6, 0x9B, 0x58);
-        far_hill = D3DCOLOR_XRGB(0xB6, 0x64, 0x3D);
-        near_hill = D3DCOLOR_XRGB(0x6B, 0x54, 0x43);
-        brick = D3DCOLOR_XRGB(0x51, 0x60, 0x52);
-    }
+    /* v1.0 收敛：分类只剩 NES/SEGA/GBA，街机调色分支已随 UI 入口删除。 */
 
     canvas.FillRoundedRect(x, y, w, h, 12.0f, sky);
     canvas.FillRoundedRect(x + w * 0.68f, y + h * 0.12f, 34.0f, 34.0f, 17.0f,
@@ -360,33 +341,15 @@ void DrawPixelAdventureCover(D3D9Canvas& canvas, int category, bool jungle,
     else
     {
         canvas.FillRoundedRect(x, y + h * 0.82f, w, h * 0.18f, 0.0f, brick);
-        if (category == 3)
-        {
-            /* 街机机种使用一辆剪影坦克，和平台跳跃场景区分开。 */
-            float tank_x = x + w * 0.30f;
-            float tank_y = y + h * 0.68f;
-            canvas.FillRoundedRect(tank_x, tank_y + 12.0f, 80.0f, 20.0f, 8.0f,
-                                   D3DCOLOR_XRGB(0x35, 0x58, 0x3F));
-            canvas.FillRoundedRect(tank_x + 14.0f, tank_y, 50.0f, 19.0f, 7.0f,
-                                   D3DCOLOR_XRGB(0x47, 0x72, 0x4F));
-            canvas.FillRoundedRect(tank_x + 42.0f, tank_y - 5.0f, 42.0f, 6.0f, 3.0f,
-                                   D3DCOLOR_XRGB(0x35, 0x58, 0x3F));
-            for (int wheel = 0; wheel < 4; ++wheel)
-                canvas.FillRoundedRect(tank_x + 15.0f + wheel * 15.0f, tank_y + 25.0f,
-                                       10.0f, 10.0f, 5.0f, D3DCOLOR_XRGB(0xD4, 0xB2, 0x76));
-        }
-        else
-        {
-            /* 掌机和世嘉占位图用遗迹与光束构成冒险场景。 */
-            canvas.FillTriangle(x + w * 0.24f, y + h * 0.80f,
-                                x + w * 0.31f, y + h * 0.48f,
-                                x + w * 0.39f, y + h * 0.80f,
-                                D3DCOLOR_XRGB(0xD9, 0xC5, 0x9A));
-            canvas.FillTriangle(x + w * 0.61f, y + h * 0.80f,
-                                x + w * 0.69f, y + h * 0.52f,
-                                x + w * 0.77f, y + h * 0.80f,
-                                D3DCOLOR_XRGB(0xD9, 0xC5, 0x9A));
-        }
+        /* 掌机和世嘉占位图用遗迹与光束构成冒险场景。 */
+        canvas.FillTriangle(x + w * 0.24f, y + h * 0.80f,
+                            x + w * 0.31f, y + h * 0.48f,
+                            x + w * 0.39f, y + h * 0.80f,
+                            D3DCOLOR_XRGB(0xD9, 0xC5, 0x9A));
+        canvas.FillTriangle(x + w * 0.61f, y + h * 0.80f,
+                            x + w * 0.69f, y + h * 0.52f,
+                            x + w * 0.77f, y + h * 0.80f,
+                            D3DCOLOR_XRGB(0xD9, 0xC5, 0x9A));
     }
 
     float hero_x = x + w * (jungle ? 0.46f : 0.39f);
@@ -398,11 +361,7 @@ void DrawPixelAdventureCover(D3D9Canvas& canvas, int category, bool jungle,
         shirt = D3DCOLOR_XRGB(0x79, 0x53, 0xA3);
         pants = D3DCOLOR_XRGB(0x48, 0x48, 0x66);
     }
-    else if (category == 3)
-    {
-        shirt = D3DCOLOR_XRGB(0xD1, 0xC2, 0x93);
-        pants = D3DCOLOR_XRGB(0x49, 0x4E, 0x43);
-    }
+
     canvas.FillRoundedRect(hero_x + 8.0f, hero_y + 14.0f, 24.0f, 26.0f, 5.0f, shirt);
     canvas.FillRoundedRect(hero_x + 9.0f, hero_y + 2.0f, 24.0f, 17.0f, 8.0f,
                            D3DCOLOR_XRGB(0xF2, 0xC2, 0x8A));
@@ -559,8 +518,7 @@ std::string PosterWall::CoverPath(const std::string& short_name,
     {
     case 0: sys_dir = "nes"; break;
     case 1: sys_dir = "md"; break;
-    case 2: sys_dir = "gba"; break;
-    default: sys_dir = "arcade"; break;
+    default: sys_dir = "gba"; break;
     }
 
     /* 纯 short_name 命名（与 ROM 短名一一对应）；共享特判封面降级为渲染层兜底（RenderCards）。
@@ -630,8 +588,8 @@ void PosterWall::BuildPage()
 void PosterWall::ChangeCategory(int delta)
 {
     int next = category_ + delta;
-    if (next < 0) next = 3;
-    if (next > 3) next = 0;
+    if (next < 0) next = 2;
+    if (next > 2) next = 0;
     category_ = next;
     page_ = 0;
     focus_ = 0;
@@ -651,10 +609,10 @@ void PosterWall::MoveFocus(int dx, int dy)
         }
         else if (dy > 0)
         {
-            if (sidebar_sel_ < 4)
+            if (sidebar_sel_ < 3)
                 sidebar_sel_ += 1;
         }
-        else if (dx > 0 && sidebar_sel_ < 4)
+        else if (dx > 0 && sidebar_sel_ < 3)
         {
             in_sidebar_ = false;
         }
@@ -903,7 +861,7 @@ void PosterWall::PollInput()
     {
         if (accept_edge)
         {
-            if (sidebar_sel_ < 4)
+            if (sidebar_sel_ < 3)
             {
                 /* A 确认：切换到侧栏光标所选分类并进入卡片区。 */
                 category_ = sidebar_sel_;
@@ -953,7 +911,7 @@ void PosterWall::TriggerLaunch()
     const char* core_name = "core_nes";
     if (category_ == 1) core_name = "core_sega";
     else if (category_ == 2) core_name = "core_gba";
-    else if (category_ == 3) core_name = "core_arcade";
+
 
     LaunchContext ctx;
     LaunchContext_Init(&ctx);
@@ -1026,8 +984,8 @@ void PosterWall::LaunchFocusedGame()
 
 void PosterWall::DumpRoms()
 {
-    const char* sys_names[4] = { "nes", "md", "gba", "arcade" };
-    for (int c = 0; c < 4; ++c)
+    const char* sys_names[3] = { "nes", "md", "gba" };
+    for (int c = 0; c < 3; ++c)
     {
         std::vector<RomEntry> roms = RomScanner::Scan((SystemKey)c);
         for (size_t i = 0; i < roms.size(); ++i)
@@ -1059,7 +1017,7 @@ void PosterWall::RenderSidebar(D3D9Canvas& canvas)
     /* 高亮对象：卡片区显示当前分类，侧栏内显示光标选择。 */
     int highlight = in_sidebar_ ? sidebar_sel_ : category_;
 
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < 3; ++i)
     {
         float item_y = 40.0f + i * 104.0f;
         bool selected = (i == highlight);
@@ -1090,7 +1048,7 @@ void PosterWall::RenderSidebar(D3D9Canvas& canvas)
     /* 底部 Xbox 入口：打开管理员设置（设计文档 3.2 隐藏高级设置）。 */
     float xb_x = (kSidebarW - 56.0f) * 0.5f;
     float xb_y = 640.0f;
-    bool xb_selected = in_sidebar_ && sidebar_sel_ == 4;
+    bool xb_selected = in_sidebar_ && sidebar_sel_ == 3;
     if (xb_selected)
     {
         canvas.FillRoundedRect(xb_x - 8.0f, xb_y - 8.0f, 72.0f, 72.0f, 24.0f, kColorCard);

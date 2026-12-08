@@ -1,1 +1,56 @@
-﻿感谢开源项目：https://github.com/danibiker/Salvia
+﻿# LiangJH360
+
+Xbox 360 / Windows 双平台复古游戏前端，基于开源项目 [Salvia](https://github.com/danibiker/Salvia) 重构（GPL-3.0）。
+
+**v1.0 聚焦三个平台**：FC（红白机 / Nestopia）、世嘉 MD（Genesis-Plus-GX）、GBA（mGBA）。
+
+## 特性
+
+- 海报墙主界面：3 主机分类 + 4x2 卡片网格，中文标题由 `assets/db/games_index.dat` 离线索引映射，256x256 封面（ASCII 文件名，Xenia 兼容）
+- 多 xex 进程接力架构：前端与核心为独立进程（Xbox 360 无动态库加载能力），游戏内 Back 键呼出 5 按钮悬浮菜单
+- 即时存档 3 槽位：保存/读取进度并生成 PNG 缩略图，换游戏返回主界面自动恢复光标
+- 双语界面（简体中文 / English），管理员设置页切换，悬浮窗文案走 `assets/i18n/zh.ini` / `en.ini`
+- 长辈友好：侧栏"选择 + A 确认"防误触、底部隐藏式管理员设置入口
+
+## 构建
+
+- Windows：Visual Studio 2022（Win32 平台）
+- Xbox 360：Visual Studio 2022 + RXDK（Xbox 360 平台）
+- 一键打包：`tools\package_distro.bat`——构建双端前端与 `core_nes` / `core_sega` / `core_gba` 三个核心，同步产物与资产到部署目录，并执行 UTF-8 编码校验与 FATX 42 字符文件名检查
+- 上游历史构建说明见 `docs/COMPILING.md`（VS2010 时代，仅作参考）
+
+## 部署目录结构（build/bin/*/Release）
+
+```
+LiangJH360.xex / LiangJH360.exe   前端
+cores\core_nes.xex                 FC 核心（Win32 为根目录 core_nes.exe，下同）
+cores\core_sega.xex                MD 核心
+cores\core_gba.xex                 GBA 核心
+system\                            可选 BIOS（放入 gba_bios.bin 提升 GBA 兼容度，缺失时 mGBA 内置 HLE）
+Roms\nes / md / gba                游戏 ROM（短 ASCII 文件名，FATX 42 字节上限内）
+assets\covers\nes / md / gba       256x256 PNG 封面（<short_name>.png）
+assets\db\games_index.dat          中文标题索引（crc32,short_name,title_zh,title_en）
+assets\i18n\*.ini                  多语言文案
+```
+
+封面批量生成：`python tools/make_covers.py <源图目录> <输出目录>`（需 Pillow，输出 256x256 PNG，文件名 = short_name）。
+
+## 手柄键位（docs/使用说明.md 6.1）
+
+| 操作 | 手柄 | 键盘 |
+|---|---|---|
+| 方向 / 移动 | 十字键 / 左摇杆 | 方向键 或 W/A/S/D |
+| B（跳跃/取消） | B | Z |
+| A（射击/确认） | A | X |
+| Y / X | Y / X | C / V |
+| SELECT / START | Select / Start | Shift / Enter |
+| L / R | LB / RB | Q / E |
+| 退出游戏回前端 | Select + Start | Alt+F4 |
+| 即时存档 / 读档 | Select + LB / Select + RB | — |
+
+游戏内悬浮菜单：Back 键呼出（继续游戏 / 保存进度 / 读取进度 / 画面与辅助 / 换个游戏）。
+
+## 许可
+
+- 本项目遵循 GPL-3.0（见 LICENSE）；上游 Salvia 同为 GPL。
+- 仓库不含任何游戏 ROM、BIOS 或受版权保护的资产；测试 ROM 目录（`test/roms/`、原始封面素材 `test/covers/`）已被 .gitignore 排除。

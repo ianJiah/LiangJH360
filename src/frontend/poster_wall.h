@@ -93,7 +93,7 @@ private:
     int         focus_;
     int         page_count_;
     int         language_;   /* 0 = zh_CN, 1 = en_US */
-    int         sidebar_sel_;     /* 侧栏光标：0~3 分类，4 = Xbox 设置入口 */
+    int         sidebar_sel_;     /* 侧栏光标：0~2 分类，3 = Xbox 设置入口 */
     bool        settings_open_;   /* 管理员设置页（设计文档 3.2 隐藏高级设置） */
     int         settings_sel_;    /* 设置页菜单项 0~2 */
     bool        save_panel_;      /* Y 键存档缩略图预览面板 */

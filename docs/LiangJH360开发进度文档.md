@@ -1,9 +1,9 @@
 # LiangJH360 开发进度文档
 
-- 文档版本：v0.8
+- 文档版本：v0.9
 - 更新日期：2026-12-08
-- 对应设计文档：`doc/LiangJH360设计文档v1.2.md`
-- 当前阶段：阶段八（UTF-8 资产强校验 / 汉字右 bearing 修复）完成，Xenia/真机视觉复测待执行
+- 对应设计文档：`docs/LiangJH360设计文档v1.2.md`
+- 当前阶段：阶段九（目标界面视觉对齐：窄侧栏 / Xbox 设置入口 / 封面 1:1）完成，Xenia/真机视觉复测待执行
 
 ---
 
@@ -325,6 +325,92 @@ LiangJH360 是基于 Salvia 源码基线的 Xbox 360 复古游戏模拟器前端
 - Xenia / 真机复测末字右侧 4 像素边距是否彻底消除裁切。
 - Xbox FatX 中文 ROM 文件名按原样走 GBK 兜底路径的显示效果。
 - 真机验证 LB+RB 热刷新（运行中向 `UsbN:\Roms\<sys>` 拷入 ROM 后无需重启）与 `game:\log\liangjh360.log` 是否可写。
+
+---
+
+### 阶段九：目标界面视觉对齐（2026-12-08）
+
+**目标**：按用户提供的最终界面设计稿对齐前端视觉：窄侧栏白色横条卡片、侧栏底部 Xbox 管理员设置入口、卡片封面统一 1:1 规格。
+
+**已完成**：
+
+- **侧栏重构**（`src/frontend/poster_wall.cpp::RenderSidebar`）：
+  - `kSidebarW` 192→148，网格 `kGridX` 相应 216→172；
+  - 分类条目改为白色圆角横条卡片（132×84，圆角 16）：图标居左（`DrawCategoryIcon` 新增 `scale` 参数，0.55 缩放）、文字居右（24px，垂直居中），符合"主交互文字 ≥20px"规范；
+  - 选中态：柔和投影 + 纯白胶囊；未选中：70 alpha 淡白横条；
+  - 交互改为"选择 + A 确认"模式：`MoveFocus` 侧栏分支上下移动 `sidebar_sel_`（0~3 分类、4 = Xbox 入口），不再"上下即切分类"，防长辈误触；右推返回卡片区保留。
+- **侧栏底部 Xbox 设置入口**（绿圆 `#107C10` + 白色 X，56×56）：
+  - `sidebar_sel_ == 4` 选中时显示白胶囊底 + 绿描边；
+  - A 键打开管理员设置页（替代原纯装饰品牌图标）。
+- **新增管理员设置页**（`RenderSettings`）：
+  - 全屏 `#F7F6F2` 面板，3 个菜单项：界面语言（A 切换中英文并热重载）、刷新游戏列表、返回海报墙；
+  - 焦点项绿描边 + 外发光；B 返回；`PollInput` 前置独立分支，输入不穿透到底层海报墙；
+  - 页脚版本号；渲染顺序置于 `RenderToast` 之前，语言切换 toast 在设置页上可见。
+- **卡片封面统一 1:1（256×256 资源规格）**：
+  - `RenderCards` 中 `cover_h = cover_w`（220×220），标题条下移至 `y+h-44 .. y+h-4`，正方形封面 + 底部白色名条与设计稿一致；
+- 新增成员：`sidebar_sel_` / `settings_open_` / `settings_sel_` / `prev_up_` / `prev_down_`（`src/frontend/poster_wall.h`）。
+
+**验证结果**：
+
+- `Release|Win32` 构建 EXIT 0（仅 Windows SDK 7.0A 固有 C4005 警告，非本次新增）；
+- 首帧截图（`build/bin/Win32/Release/regress_sidebar.png`）PowerShell 像素采样：侧栏 `#EFECE6`、选中胶囊 `#FFFFFF`、未选中淡白混合值与 70 alpha 理论值吻合、Xbox 入口 `#107C10`、焦点卡绿描边/外发光落位正确、封面纹理与标题条渲染正常；
+- `--frames 120 --stats`：avg 3.93ms / max 16ms，无崩溃，性能与阶段六基线同量级。
+
+**Xenia Canary 实测反馈（2026-12-08，canary_experimental@47c5fe5dc，D3D12 + XAudio2，55.86 FPS）**：
+
+- 前端 UI 全链路在 Xenia 上成功运行：新侧栏横条卡片、4×2 网格、焦点绿描边、中文渲染、底部按键提示均正常，帧率接近满帧。
+- **问题 1：卡片封面全部为占位插画。** 根因：`CoverPath` 硬编码特判名（`super_mario_cover` / `donkey_kong_3_cover`）与 `assets/covers/nes/` 实际文件名（`super_mario.png` 等）不匹配，全部降级占位。
+  **修复**：特判名改为与实际文件一致（`super_mario` / `donkey_kong_3`）；Win32 验证 `--dump-cache` 输出 `entries=4 hit=116 miss=4 created=4`，封面真实加载。
+- **问题 2：侧栏分类名末字被裁**（"红白机"→"红白"+残迹、"世嘉"→"世"+残迹）。这是阶段八"末字右侧裁切"问题的 Xenia 实测结论：全角补位方案**未能根治**。
+  **根因分析**：卡片标题（索引资产 UTF-8 路径）尾字完整，仅 GBK 分支（`TTF_RenderUNICODE_Blended` + `TTF_SizeUNICODE`）缺尾字——问题锁定在 GBK 渲染分叉。
+  **修复**：`d3d9_canvas.cpp` 消灭 GBK 渲染分叉——新增 `GbkToUtf8()`（内置码表 GBK→Unicode→UTF-8 重编码，纯算法），GBK 字面量渲染前统一转 UTF-8，两条路径共用 `TTF_RenderUTF8_Blended` + `TTF_SizeUTF8`；补位字符从半角空格升级为全角空格（U+3000 UTF-8 编码，一整字宽余量）。
+- **附带修复**：`main.cpp` 中 `--dump-cache` 参数解析后从未消费（阶段五遗漏），退出前输出封面 LRU 统计。
+- Xenia 运行目录已就绪：`build/bin/Xbox360/Release/`（阶段九版本 .xex + 7 个 NES ROM + log/ 目录）。
+
+**Windows 端实测反馈：连按回车多开游戏（2026-12-08 修复）**：
+
+- **现象**：Win32 端按回车启动游戏后，主循环继续响应回车，连按即启动多个核心进程实例；且核心退出时 `ReturnToMenu` 会再启动一个前端实例（双前端）。
+- **根因**：Windows 端 `CreateProcessA` 异步返回后前端不等待核心（`hProcess` 直接 `CloseHandle`）；Xbox 端 `XLaunchNewImage` 为替换进程语义，天然无此问题。
+- **修复**（改动收敛在 `platform_launcher_win32.cpp`，调用方零改动）：
+  - `LaunchGame` 新增 `wait_exit` 参数：前端阻塞等待核心退出（每 50ms `WaitForSingleObject` + 泵消息防窗口假死），期间输入无响应，连按回车不再多开；
+  - `ReturnToMenu` 环境变量协调：父前端启动核心前设置 `LIANGJH_NO_RELAUNCH=1`，核心退出时检测到标记则**写回归跳上下文到 `--launch-context` 文件**而非启动新前端；父前端等待返回后读同一文件 `ApplyReturnContext` 恢复海报墙焦点（对齐 Xbox 端 `XGetLaunchData` 闭环）；
+  - 双端接口统一：`platform_launcher_xbox.cpp` 签名加第三参（忽略）。
+
+**键盘 → 手柄默认绑定（2026-12-08 新增）**：
+
+- **背景**：Salvia 基线的游戏输入只读 SDL_Joystick（`retro_input_state` 的 JOYPAD 分支仅 `getCoreBtn`），PC 端没有手柄的用户无法操作游戏；键盘仅用于菜单 Esc 和核心键盘回调。
+- **实现**（`src/salvia/salvia.cpp`）：新增 `keyboardPadBtn()`（RetroArch 惯例键位：Z=B、X=A、A/Y、S/X、Shift=SELECT、Enter=START、方向键、Q/E=L/R），在 `retro_input_state` 的 JOYPAD 单查询与 MASK 两个分支与物理手柄状态 OR 合并，仅 port 0 生效；Xbox 端无键盘事件恒 false，无行为影响（core_*.xex 待下次统一构建带上）。
+- **重建产物**：`Release_Nestopia`→core_nes.exe、`Release`→core_sega.exe、`Release_mgba`→core_gba.exe（Win32，已复制至运行目录）。
+- 键盘版热键（存/读档/退出）尚未接入，键盘用户暂用 Alt+F4 退出。
+
+**Xenia 封面编码根因定位与修复（2026-12-08）**：
+
+- **实验闭环**：Xenia 下 ASCII 名对照（test.nes + test.png）封面正常加载、中文名封面全部失败 → **编码问题实锤**，加载管线（fopen/InMemory/D3DX）无恙。
+- **根因**：Xenia 的 `FindFirstFileA` 返回的 cFileName 为宿主码页字节（short_name 非 UTF-8），而 fopen 路径按 UTF-8 解释——两者不自洽，中文路径全部找不到（ASCII 无码页差异故 test 成功；Win32 端两者同用 ACP 自洽故正常）。
+- **诊断手段沉淀**：Xenia 下 printf 不进 xenia.log（需 `--config` toml 开 `log_to_file` 落盘到 exe 目录）、`game:\` 写打开被拒（`w> Attempted to open the file/dir for create/write`，LJLog 不落盘）、`NtQueryAttributesFile` 不可用（GetFileAttributesA 恒 false，已全面移除前置检查改用 fopen）、`LoadTextureFile` 入口探测 fopen（Xenia 日志 ResolvePath 计数）可验证代码执行。
+- **修复**（`src/frontend/poster_wall.cpp` CoverPath）：Xbox 分支对 short_name 做 `IsValidUtf8` 分流，非法（宿主码页字节）时经 `GbkToUtf8`（内置码表，已从 d3d9_canvas 匿名命名空间导出包装）转 UTF-8 再拼路径；ASCII 名直通不受影响；Win32 分支不变。
+- 同步修复 `Salvia.vcxproj` 的 `Release|Xbox 360` 配置：libchdr include 路径指向已丢失的 `include_2`（重构时未入 git），改指 `include`，core_sega.xex 恢复可编译。
+
+**方向 A 定案与收尾（2026-12-08 用户拍板）**：
+
+- **决策**：资产文件名 ASCII 化 + games_index.dat 映射中文标题（RetroArch 惯例）。理由：① 规避 Xenia/XDK CRT 对非 ASCII 路径打开失败的模拟层缺陷（ANSI/宽字符均绕不开）；② 规避真机 FATX 42 字节文件名限制与自制系统 FTP 多字节支持差的问题；③ 双端 100% 确定性（test 实验已证明 ASCII 全链路零损耗）；④ 与索引库原始设计一致。
+- **根因闭环**（遗留矛盾点）：Xenia 宿主 VFS 的 ANSI 桥接按宿主 CP_ACP 转换——FindFirstFileA 枚举给 GBK 原始字节、核心的 ROM 路径原样字节往返（NtOpenFile 按 CP_ACP 还原）所以能打开；而前端 short_name 在扫描器中归一化为 UTF-8（显示层需要），fopen 传 UTF-8 字节被按 GBK 解码成乱码路径。v2（short_name 已是合法 UTF-8，IsValidUtf8 直通）与 v3（XDK CRT _wfopen 退化到 CP1252 窄字符）均无法触达正确字节。
+- **收尾执行**：
+  - 回退 v2/v3 补丁：CoverPath 恢复纯 short_name 拼接；texture_lru_cache 恢复 fopen（移除 _wfopen 分支与探测块）；删除 text_encoding.h 的 Utf8ToWide16、d3d9_canvas 的 GbkToUtf8 导出包装与头声明。**渲染层保留**：GbkToUtf8Impl（GetTextTexture 的 GBK 兜底）、中文末字边距、统一 UTF-8 渲染路径。
+  - 资产规范化（两运行目录同步）：test.nes/test.png 删除；5 ROM + 5 封面重命名（castlevania2/smb1/smb2/smb3/super_contra）。
+  - games_index.dat 追加 5 条（UTF-8 文本 CSV）：castlevania2→恶魔城II、smb1/2/3→超级马里奥兄弟 1/2/3、super_contra→超级魂斗罗。
+  - 双端全链重建（前端 + 三核心 × 双平台，8 构建 EXIT 0）+ 部署同步（.xex/cores 22:08+）。
+- **Win32 数据级回归**：`--dump-roms` 全部 HIT=1（中文标题正确）；`--dump-cache` created=5（封面全加载）。
+- **未来可选兜底**（未实现，5 行级）：扫描器保留 raw_stem（cFileName 原始字节），封面探测按 `<short_name>.png → <raw_stem>.png` 顺序——支持中文散装 ROM 的封面命中（原样字节往返与核心同原理）。
+
+- **Xenia 最终验证通过（2026-12-08 22:35 用户实测）**：5 张卡片封面全部显示（恶魔城II 卡带图、超级马里奥系列、超级魂斗罗）、卡片标题中文映射全部正确、59.30 FPS 接近满帧。Xenia 封面问题闭环。
+
+**待验证/待办**：
+
+- Xenia / Xbox 360 真机复测：确认统一 UTF-8 渲染路径后侧栏分类名末字完整、封面正常显示（新侧栏与设置页视觉一并确认）；
+- 管理员设置页手柄实测：侧栏 Xbox 入口 → A → 三项菜单 → B 返回；
+- 封面资源批量补齐（256×256 DXT1/PNG，目标图 8 款中赤色要塞/双截龙/冒险岛/松鼠大战/沙罗曼蛇缺 5 款）；
+- `CoverPath` 中马里奥/大金刚硬编码特判迁入 `games_index.dat` 封面字段。
 
 ---
 

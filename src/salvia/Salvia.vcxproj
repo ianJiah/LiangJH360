@@ -8046,6 +8046,8 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="$(LJHRootDir)third_party\libs\libretro-common\formats\mp3\rmp3.c" />
+    <ClCompile Include="$(LJHRootDir)src\common\locale_manager.cpp" />
+
     <ClCompile Include="audio\mt32synth.cpp" />
     <ClCompile Include="audio\mt32_frontend.cpp" />
     <ClCompile Include="audio\mt32_frontend2.cpp" />

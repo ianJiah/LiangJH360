@@ -19,6 +19,10 @@
 # --- Test ROMs (copyrighted, never upload to hosting) ---
 test/roms/
 
+# --- Raw cover assets (large binaries, third-party copyright) ---
+# 仓库只保留 tools/make_covers.py 与 test/unit/；256x256 PNG 转换产物直接进本地部署目录。
+test/covers/
+
 # --- Exception: prebuilt SDK libs from third-party dev packages (not rebuildable in-tree) ---
 !third_party/libs/SDL-1.2.14/lib/*.lib
 !third_party/libs/SDL_ttf-2.0.11/lib/x86/*.lib

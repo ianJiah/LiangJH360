@@ -5,6 +5,7 @@
 #include <io/statesram.h>
 #include <const/constant.h>
 #include <font/fonts.h>
+#include "locale_manager.h" /* 公共库单例：$(LJHRootDir)include\liangjh 已在包含路径 */
 
 #include <SDL.h>
 #include <SDL_image.h>
@@ -55,22 +56,45 @@ void DrawTextCentered(SDL_Surface* surface, TTF_Font* font, const char* text,
                                    true, true, color, -1);
 }
 
-const char* LabelZh(int index)
+/* 悬浮窗文案键：值统一维护在 assets\i18n\zh.ini / en.ini 的 [Labels] 段。 */
+const char* kOverlayKeys[10] = {
+    "overlay.resume",       /* 0 */
+    "overlay.save",         /* 1 */
+    "overlay.load",         /* 2 */
+    "overlay.video",        /* 3 */
+    "overlay.change",       /* 4 */
+    "overlay.paused",       /* 5 */
+    "overlay.slot.title",   /* 6 */
+    "overlay.slot.empty",   /* 7 */
+    "overlay.slot.label",   /* 8 */
+    "overlay.slot.hint"     /* 9 */
+};
+
+/* 打开悬浮窗时按语言码一次性加载并缓存 10 条文案，避免每帧渲染查表。 */
+std::string g_overlay_texts[10];
+std::string g_overlay_loaded_lang;
+
+void LoadOverlayLocale(const char* lang_code)
 {
-    static const char* labels[5] = {
-        "\xE7\xBB\xA7\xE7\xBB\xAD\xE6\xB8\xB8\xE6\x88\x8F",
-        "\xE4\xBF\x9D\xE5\xAD\x98\xE8\xBF\x9B\xE5\xBA\xA6",
-        "\xE8\xAF\xBB\xE5\x8F\x96\xE8\xBF\x9B\xE5\xBA\xA6",
-        "\xE7\x94\xBB\xE9\x9D\xA2\xE4\xB8\x8E\xE8\xBE\x85\xE5\x8A\xA9",
-        "\xE6\x8D\xA2\xE4\xB8\xAA\xE6\xB8\xB8\xE6\x88\x8F"
-    };
-    return labels[index];
+    std::string lang = (lang_code != NULL) ? lang_code : "en_US";
+    if (lang == g_overlay_loaded_lang)
+        return; /* 语言未变，命中缓存 */
+
+    const char* ini_path = (lang.compare(0, 2, "zh") == 0)
+        ? "assets\\i18n\\zh.ini" : "assets\\i18n\\en.ini";
+    LocaleManager& locale = LocaleManager::Instance();
+    locale.Load(ini_path);
+    locale.SetLanguage(lang);
+    for (int i = 0; i < 10; ++i)
+        g_overlay_texts[i] = locale.Get(kOverlayKeys[i]);
+    g_overlay_loaded_lang = lang;
 }
 
-const char* LabelEn(int index)
+const char* OverlayText(int index)
 {
-    static const char* labels[5] = { "Resume", "Save State", "Load State", "Video & Options", "Change Game" };
-    return labels[index];
+    if (index < 0 || index > 9)
+        return "";
+    return g_overlay_texts[index].c_str();
 }
 
 std::string SlotStatePath(int slot)
@@ -87,12 +111,11 @@ std::string SlotStatePath(int slot)
 
 /* Draw the 3 savestate slots, including their PNG thumbnails when present. */
 void DrawSlotSelector(SDL_Surface* surface, GameMenu* gameMenu, int mode, int selected,
-                      bool zh, SDL_Color text_color, Uint32 white, Uint32 button_bg,
+                      SDL_Color text_color, Uint32 white, Uint32 button_bg,
                       Uint32 border_green, Uint32 border_gray)
 {
     Fonts::drawTextCentTransparent(surface, Fonts::getFont(Fonts::FONTBIG),
-                                   zh ? "\xE9\x80\x89\xE6\x8B\xA9\xE5\xAD\x98\xE6\xA1\xA3\xE4\xBD\x8D"
-                                      : "SELECT SAVE SLOT",
+                                   OverlayText(6),
                                    0, 70, true, false, text_color, -1);
 
     FillRect(surface, kPanelX, kPanelY, kPanelW, 250, white);
@@ -129,21 +152,19 @@ void DrawSlotSelector(SDL_Surface* surface, GameMenu* gameMenu, int mode, int se
             FillRect(surface, thumb_rect.x, thumb_rect.y, thumb_rect.w, thumb_rect.h,
                      SDL_MapRGB(surface->format, 0xD9, 0xD9, 0xD9));
             DrawTextCentered(surface, Fonts::getFont(Fonts::FONTSMALL),
-                             zh ? "\xE6\x97\xA0\xE7\xBC\xA9\xE7\x95\xA5\xE5\x9B\xBE"
-                                : "NO PREVIEW",
+                             OverlayText(7),
                              card_x + card_w / 2, thumb_rect.y + thumb_rect.h / 2,
                              text_color);
         }
 
         char slot_label[32];
-        sprintf(slot_label, "%s %d", zh ? "\xE6\xA7\xBD\xE4\xBD\x8D" : "SLOT", slot + 1);
+        sprintf(slot_label, "%s %d", OverlayText(8), slot + 1);
         DrawTextCentered(surface, Fonts::getFont(Fonts::FONTBIG), slot_label,
                          card_x + card_w / 2, card_y + card_h - 30, text_color);
     }
 
     Fonts::drawTextCentTransparent(surface, Fonts::getFont(Fonts::FONTSMALL),
-                                   zh ? "A \xE7\xA1\xAE\xE5\xAE\x9A    B \xE8\xBF\x94\xE5\x9B\x9E"
-                                      : "A Select    B Back",
+                                   OverlayText(9),
                                    0, 300, true, false, text_color, -1);
 }
 } /* namespace */
@@ -263,7 +284,8 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
     else
         SDL_FillRect(surface, NULL, SDL_MapRGB(surface->format, 0xF7, 0xF6, 0xF2));
 
-    const bool zh = (strncmp(liangjhLanguageCode(), "zh", 2) == 0);
+    /* 按核心启动语言码加载悬浮窗文案（同语言复用缓存）。 */
+    LoadOverlayLocale(liangjhLanguageCode());
     SDL_Color text_color = { 0x1A, 0x1A, 0x1A, 255 };
     Uint32 white = SDL_MapRGB(surface->format, 0xFF, 0xFF, 0xFF);
     Uint32 button_bg = SDL_MapRGB(surface->format, 0xEF, 0xEC, 0xE6);
@@ -272,14 +294,13 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
 
     if (slot_mode != 0)
     {
-        DrawSlotSelector(surface, gameMenu, slot_mode, slot_selected, zh, text_color,
+        DrawSlotSelector(surface, gameMenu, slot_mode, slot_selected, text_color,
                          white, button_bg, border_green, border_gray);
     }
     else
     {
         Fonts::drawTextCentTransparent(surface, Fonts::getFont(Fonts::FONTBIG),
-                                       zh ? "\xE6\xB8\xB8\xE6\x88\x8F\xE6\x9A\x82\xE5\x81\x9C"
-                                          : "GAME PAUSED",
+                                       OverlayText(5),
                                        0, 70, true, false, text_color, -1);
 
         FillRect(surface, kPanelX, kPanelY, kPanelW, kPanelH, white);
@@ -295,14 +316,13 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
                        (i == selected) ? border_green : border_gray,
                        (i == selected) ? 4 : 2);
 
-            const char* label = zh ? LabelZh(i) : LabelEn(i);
+            const char* label = OverlayText(i);
             DrawTextCentered(surface, Fonts::getFont(Fonts::FONTBIG), label,
                              bx + kButtonW / 2, kButtonY + kButtonH / 2, text_color);
         }
 
         Fonts::drawTextCentTransparent(surface, Fonts::getFont(Fonts::FONTSMALL),
-                                       zh ? "A \xE7\xA1\xAE\xE5\xAE\x9A    B \xE8\xBF\x94\xE5\x9B\x9E"
-                                          : "A Select    B Back",
+                                       OverlayText(9),
                                        0, 300, true, false, text_color, -1);
     }
 

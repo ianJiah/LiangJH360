@@ -1,9 +1,7 @@
 ﻿#include "texture_lru_cache.h"
 #include "log_util.h"
-#include "text_encoding.h"
 
 #include <stdio.h>
-#include <wchar.h>
 #include <vector>
 
 #ifndef INVALID_FILE_ATTRIBUTES
@@ -85,19 +83,10 @@ IDirect3DTexture9* TextureLRUCache::LoadTextureFile(const std::string& path,
     /*
      * 先读入内存，再走 D3DXCreateTextureFromFileInMemoryEx：
      * 纹理池用 D3DPOOL_DEFAULT（GetTextTexture 同款，Xenia/真机已验证）。
-     *
-     * 文件打开：Xenia 实测（2026-12-08）XDK CRT 的 fopen 对非 ASCII 路径字节
-     * 失败（ANSI 路径被字节直 widen 成乱码 UTF-16），中文封面路径全部打不开；
-     * Xbox 分支改用 _wfopen（UTF-8 → UTF-16LE 宽路径走 UNICODE_STRING，
-     * Xenia/真机支持正确）。Windows 端 CRT fopen 按 ACP 解释，与
-     * FindFirstFileA 同码页自洽，保持不变。
+     * 2026-12-08 方向 A 定案：封面/ROM 文件名 ASCII 化，规避 Xenia/XDK CRT
+     * 对非 ASCII 路径（ANSI 与宽字符通道均）打开失败的模拟层缺陷。
      */
-#ifdef _XBOX
-    std::wstring wide_path = Utf8ToWide16(path.c_str());
-    FILE* fp = _wfopen(wide_path.c_str(), L"rb");
-#else
     FILE* fp = fopen(path.c_str(), "rb");
-#endif
     if (fp == NULL)
     {
         if (log_diag)

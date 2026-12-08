@@ -545,16 +545,11 @@ std::string PosterWall::CoverPath(const std::string& short_name,
     default: sys_dir = "arcade"; break;
     }
 
-    /* 纯 short_name 命名（与 ROM 短名一一对应）；共享特判封面降级为渲染层兜底（RenderCards）。 */
-    std::string cover_short = short_name;
-#ifdef _XBOX
-    /* Xenia/真机的 FindFirstFileA 返回宿主码页字节，而 fopen 的路径按 UTF-8 解释：
-     * 短名非法 UTF-8 时经内置码表转 UTF-8（ASCII 名 IsValidUtf8 直通，不受影响）。
-     * 2026-12-08 Xenia 实测：test.png（ASCII 名）加载成功、中文名封面全部失败。 */
-    if (!IsValidUtf8(cover_short.c_str()))
-        cover_short = GbkToUtf8(cover_short.c_str());
-#endif
-    return asset_dir_ + "assets\\covers\\" + sys_dir + "\\" + cover_short + ext;
+    /* 纯 short_name 命名（与 ROM 短名一一对应）；共享特判封面降级为渲染层兜底（RenderCards）。
+     * 2026-12-08 方向 A 定案：资产文件名 ASCII 化，中文标题由 games_index.dat 映射。
+     * Xenia 的 fopen 对非 ASCII 路径字节失败（ANSI/宽字符均绕不开，实测三层验证），
+     * 短名保持原始字节不再做任何转码。 */
+    return asset_dir_ + "assets\\covers\\" + sys_dir + "\\" + short_name + ext;
 }
 
 void PosterWall::ReloadCategory()

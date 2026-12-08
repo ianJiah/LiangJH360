@@ -546,7 +546,15 @@ std::string PosterWall::CoverPath(const std::string& short_name,
     }
 
     /* 纯 short_name 命名（与 ROM 短名一一对应）；共享特判封面降级为渲染层兜底（RenderCards）。 */
-    return asset_dir_ + "assets\\covers\\" + sys_dir + "\\" + short_name + ext;
+    std::string cover_short = short_name;
+#ifdef _XBOX
+    /* Xenia/真机的 FindFirstFileA 返回宿主码页字节，而 fopen 的路径按 UTF-8 解释：
+     * 短名非法 UTF-8 时经内置码表转 UTF-8（ASCII 名 IsValidUtf8 直通，不受影响）。
+     * 2026-12-08 Xenia 实测：test.png（ASCII 名）加载成功、中文名封面全部失败。 */
+    if (!IsValidUtf8(cover_short.c_str()))
+        cover_short = GbkToUtf8(cover_short.c_str());
+#endif
+    return asset_dir_ + "assets\\covers\\" + sys_dir + "\\" + cover_short + ext;
 }
 
 void PosterWall::ReloadCategory()
@@ -1103,11 +1111,13 @@ void PosterWall::RenderCards(D3D9Canvas& canvas)
         /* 封面统一正方形 1:1（256x256 资源规格），底部为游戏名条。 */
         float cover_h = cover_w;
 
+        /* 直接交给 LRU 加载（内部 fopen 判存在）：Xenia 的 GetFileAttributesA
+         * 不可用（NtQueryAttributesFile 未实现），FileExists 恒 false 会误杀
+         * 真实封面——2026-12-08 Xenia 日志实测封面路径零文件访问痕迹。 */
         TextureInfo info;
         std::string dds_path = CoverPath(card.short_name, card.display_name, ".dds");
         std::string png_path = CoverPath(card.short_name, card.display_name, ".png");
-        bool has_cover = (FileExists(dds_path) || FileExists(png_path)) &&
-                         cover_cache_.GetInfo(card.cover_key, dds_path, png_path, &info);
+        bool has_cover = cover_cache_.GetInfo(card.cover_key, dds_path, png_path, &info);
         if (!has_cover && category_ == SYS_NES)
         {
             /* short_name 封面未命中时回退共享特判封面（super_mario / donkey_kong_3 旧布局兼容），
@@ -1122,8 +1132,7 @@ void PosterWall::RenderCards(D3D9Canvas& canvas)
                 std::string shared_dir = asset_dir_ + "assets\\covers\\nes\\";
                 dds_path = shared_dir + shared_cover + ".dds";
                 png_path = shared_dir + shared_cover + ".png";
-                has_cover = (FileExists(dds_path) || FileExists(png_path)) &&
-                            cover_cache_.GetInfo(card.cover_key, dds_path, png_path, &info);
+                has_cover = cover_cache_.GetInfo(card.cover_key, dds_path, png_path, &info);
             }
         }
         if (has_cover)

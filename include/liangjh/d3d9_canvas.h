@@ -39,6 +39,12 @@ typedef struct _TTF_Font TTF_Font;
 #define DT_END_ELLIPSIS 0x00008000
 #endif
 
+/* Xbox 专用：GBK 字节 → UTF-8（内置码表，依赖 InitXboxText 已完成码表加载）。
+ * 供封面路径等场景把 FindFirstFileA 返回的宿主码页短名转成 UTF-8。 */
+#ifdef _XBOX
+std::string GbkToUtf8(const char* text);
+#endif
+
 /*
  * 轻量 D3D9 2D 画布：负责主海报墙所需的圆角矩形、描边、外发光与文字绘制。
  * 坐标使用 1280x720 逻辑像素，窗口/后缓冲由 Init 决定。

@@ -114,3 +114,65 @@ inline std::string SanitizeToUtf8(const std::string& input)
     }
     return fallback;
 }
+/*
+ * Xbox 专用：UTF-8 → UTF-16LE（std::wstring，wchar_t 为 16 位）。
+ * XDK 的 MultiByteToWideChar 不保证 CP_UTF8 支持，手写解码；
+ * BMP 内最多 3 字节，非法/4 字节序列用 '?' 占位（与 GbkToUtf8Impl 对称）。
+ * 用途：Xenia 下 fopen 对非 ASCII 路径字节失败（XDK CRT 字节直 widen），
+ * 中文文件路径必须转宽字符走 _wfopen（UNICODE_STRING 路径 Xenia 支持正确）。
+ */
+#if defined(_XBOX)
+inline std::wstring Utf8ToWide16(const char* text)
+{
+    std::wstring out;
+    if (text == NULL)
+        return out;
+
+    const unsigned char* p = (const unsigned char*)text;
+    while (*p != 0)
+    {
+        unsigned int c = *p++;
+        if (c < 0x80)
+        {
+            out += (wchar_t)c;
+            continue;
+        }
+
+        unsigned int cp = 0;
+        int extra = 0;
+        if ((c & 0xE0) == 0xC0)
+        {
+            cp = c & 0x1F;
+            extra = 1;
+        }
+        else if ((c & 0xF0) == 0xE0)
+        {
+            cp = c & 0x0F;
+            extra = 2;
+        }
+        else
+        {
+            out += (wchar_t)'?';
+            continue;
+        }
+
+        bool bad = false;
+        for (int i = 0; i < extra; ++i)
+        {
+            if ((*p & 0xC0) != 0x80)
+            {
+                bad = true;
+                break;
+            }
+            cp = (cp << 6) | (*p++ & 0x3F);
+        }
+        if (bad || cp > 0xFFFF)
+        {
+            out += (wchar_t)'?';
+            continue;
+        }
+        out += (wchar_t)cp;
+    }
+    return out;
+}
+#endif

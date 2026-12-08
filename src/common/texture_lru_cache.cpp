@@ -1,7 +1,9 @@
 ﻿#include "texture_lru_cache.h"
 #include "log_util.h"
+#include "text_encoding.h"
 
 #include <stdio.h>
+#include <wchar.h>
 #include <vector>
 
 #ifndef INVALID_FILE_ATTRIBUTES
@@ -75,23 +77,27 @@ IDirect3DTexture9* TextureLRUCache::LoadTextureFile(const std::string& path,
     static int diag_count = 0;
     bool log_diag = (diag_count < 32);
 
-    if (GetFileAttributesA(path.c_str()) == INVALID_FILE_ATTRIBUTES)
-    {
-        if (log_diag)
-        {
-            ++diag_count;
-            printf("[lru] file not found: %s\n", path.c_str());
-        }
-        return NULL;
-    }
+    /* 注意：不要用 GetFileAttributesA 做存在性前置检查——Xenia 的
+     * NtQueryAttributesFile 不可用（2026-12-08 实测：封面访问在 Xenia 日志
+     * 中零 ResolvePath 痕迹、FileExists 恒 false），fopen（NtCreateFile）才是
+     * 双端可靠的存在性判断；文件不存在时下方 fopen 失败并输出诊断。 */
 
     /*
-     * 先用 fopen 读入内存，再走 D3DXCreateTextureFromFileInMemoryEx：
-     * fopen 对 game:\ 路径已在 gbk_map.dat 加载中验证可用，避开 XDK D3DX
-     * 内部文件打开语义差异；纹理池用 D3DPOOL_DEFAULT（GetTextTexture 同款，
-     * Xenia/真机已验证），替代 XDK 语义不明的 D3DPOOL_MANAGED。
+     * 先读入内存，再走 D3DXCreateTextureFromFileInMemoryEx：
+     * 纹理池用 D3DPOOL_DEFAULT（GetTextTexture 同款，Xenia/真机已验证）。
+     *
+     * 文件打开：Xenia 实测（2026-12-08）XDK CRT 的 fopen 对非 ASCII 路径字节
+     * 失败（ANSI 路径被字节直 widen 成乱码 UTF-16），中文封面路径全部打不开；
+     * Xbox 分支改用 _wfopen（UTF-8 → UTF-16LE 宽路径走 UNICODE_STRING，
+     * Xenia/真机支持正确）。Windows 端 CRT fopen 按 ACP 解释，与
+     * FindFirstFileA 同码页自洽，保持不变。
      */
+#ifdef _XBOX
+    std::wstring wide_path = Utf8ToWide16(path.c_str());
+    FILE* fp = _wfopen(wide_path.c_str(), L"rb");
+#else
     FILE* fp = fopen(path.c_str(), "rb");
+#endif
     if (fp == NULL)
     {
         if (log_diag)

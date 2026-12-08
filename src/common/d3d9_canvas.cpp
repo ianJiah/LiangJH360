@@ -138,7 +138,7 @@ void LoadGbkMap()
     }
 }
 
-std::string GbkToUtf8(const char* text)
+std::string GbkToUtf8Impl(const char* text)
 {
     std::string out;
     if (text == NULL || text[0] == '\0' || g_gbk_map == NULL)
@@ -804,6 +804,17 @@ bool XboxFileExists(const char* path)
 }
 } /* namespace */
 
+#ifdef _XBOX
+/*
+ * 匿名命名空间内 GbkToUtf8Impl 的导出包装：供封面路径等场景把
+ * FindFirstFileA 返回的宿主码页短名转成 UTF-8（依赖 InitXboxText 已加载码表）。
+ */
+std::string GbkToUtf8(const char* text)
+{
+    return GbkToUtf8Impl(text);
+}
+#endif
+
 void D3D9Canvas::InitXboxText()
 {
     LoadGbkMap();
@@ -957,7 +968,7 @@ IDirect3DTexture9* D3D9Canvas::GetTextTexture(int size, const char* text,
     }
     else
     {
-        utf8_text = GbkToUtf8(text);
+        utf8_text = GbkToUtf8Impl(text);
         if (utf8_text.empty())
             return NULL;
     }

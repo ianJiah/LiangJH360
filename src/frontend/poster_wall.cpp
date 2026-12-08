@@ -944,18 +944,41 @@ void PosterWall::TriggerLaunch()
     }
 #endif
 
-    bool ok = PlatformLauncher::LaunchGame(core_path.c_str(), ctx);
+    bool ok = PlatformLauncher::LaunchGame(core_path.c_str(), ctx, true);
     if (diagnostics_)
         printf("[dump-launch] core=%s rom=%s lang=%s ok=%d\n",
                core_path.c_str(), card.full_path.c_str(),
                (language_ == 0) ? "zh_CN" : "en_US", ok ? 1 : 0);
 
-    char toast[512];
-    _snprintf(toast, sizeof(toast) - 1, "%s: %s %s",
-              T("启动", "Launch"), card.title.c_str(),
-              ok ? T("成功", "OK") : T("失败", "FAILED"));
-    toast[sizeof(toast) - 1] = '\0';
-    toast_ = toast;
+#ifndef _XBOX
+    if (ok)
+    {
+        /* Windows 端 wait_exit：阻塞等待期间输入无响应，连按回车不会重复启动（多实例修复）。
+         * 核心退出后读回跳上下文，恢复海报墙焦点（对应 Xbox 端 XGetLaunchData 闭环）。 */
+        LaunchContext return_ctx;
+        if (PlatformLauncher::ReadLaunchContext(&return_ctx) &&
+            return_ctx.mode == MODE_RETURN_MENU)
+        {
+            ApplyReturnContext(return_ctx);
+            toast_ = T("已从游戏返回", "Returned from game");
+        }
+        else
+        {
+            /* 核心异常退出或未写回跳上下文：仍回到海报墙，不恢复焦点。 */
+            toast_ = T("游戏已退出", "Game exited");
+        }
+        toast_timer_ = 2.0f;
+        return;
+    }
+#else
+    if (ok)
+    {
+        /* Xbox：XLaunchNewImage 成功后本进程即被系统替换，无需后续 UI 状态。 */
+        return;
+    }
+#endif
+
+    toast_ = T("启动失败", "Launch FAILED");
     toast_timer_ = 2.0f;
 }
 

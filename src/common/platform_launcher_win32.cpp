@@ -58,7 +58,8 @@ bool ExtractContextPath(char* out_path, size_t out_size)
 }
 } /* namespace */
 
-bool PlatformLauncher::LaunchGame(const char* core_image_path, const LaunchContext& ctx)
+bool PlatformLauncher::LaunchGame(const char* core_image_path, const LaunchContext& ctx,
+                                  bool wait_exit)
 {
     if (core_image_path == NULL || core_image_path[0] == '\0')
         return false;
@@ -72,6 +73,12 @@ bool PlatformLauncher::LaunchGame(const char* core_image_path, const LaunchConte
               core_image_path, ctx_path);
     cmd_line[sizeof(cmd_line) - 1] = '\0';
 
+    if (wait_exit)
+    {
+        /* 标记子核心：退出时写回回跳上下文而非启动新前端（防双前端）。 */
+        SetEnvironmentVariableA("LIANGJH_NO_RELAUNCH", "1");
+    }
+
     STARTUPINFOA si;
     PROCESS_INFORMATION pi;
     ZeroMemory(&si, sizeof(si));
@@ -79,11 +86,34 @@ bool PlatformLauncher::LaunchGame(const char* core_image_path, const LaunchConte
     ZeroMemory(&pi, sizeof(pi));
 
     BOOL ok = CreateProcessA(NULL, cmd_line, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi);
-    if (ok)
+    if (!ok)
+        return false;
+    CloseHandle(pi.hThread);
+
+    if (wait_exit)
     {
-        CloseHandle(pi.hThread);
+        /*
+         * 阻塞等待核心退出；期间泵消息避免前端窗口被系统标记"未响应"。
+         * 主循环暂停 → 键盘/手柄输入无响应 → 连按回车不会重复启动（多实例修复）。
+         */
+        for (;;)
+        {
+            DWORD wait_result = WaitForSingleObject(pi.hProcess, 50);
+            if (wait_result == WAIT_OBJECT_0)
+                break;
+
+            MSG msg;
+            while (PeekMessageA(&msg, NULL, 0, 0, PM_REMOVE))
+            {
+                TranslateMessage(&msg);
+                DispatchMessageA(&msg);
+            }
+        }
         CloseHandle(pi.hProcess);
+        return true;
     }
+
+    CloseHandle(pi.hProcess);
     return ok != FALSE;
 }
 
@@ -91,6 +121,27 @@ bool PlatformLauncher::ReturnToMenu(const LaunchContext& ctx)
 {
     LaunchContext copy = ctx;
     copy.mode = MODE_RETURN_MENU;
+
+    /*
+     * wait_exit 协调：父前端通过 LIANGJH_NO_RELAUNCH 环境变量声明"我在等待"。
+     * 此时不再启动新前端实例，而是把回跳上下文覆写进自己的 --launch-context
+     * 文件；父前端 WaitForSingleObject 返回后读同一文件恢复海报墙焦点。
+     */
+    char flag_buf[8];
+    if (GetEnvironmentVariableA("LIANGJH_NO_RELAUNCH", flag_buf, sizeof(flag_buf)) > 0)
+    {
+        char ctx_path[MAX_PATH];
+        if (!ExtractContextPath(ctx_path, sizeof(ctx_path)))
+            return false;
+
+        FILE* f = fopen(ctx_path, "wb");
+        if (f == NULL)
+            return false;
+        size_t written = fwrite(&copy, 1, sizeof(LaunchContext), f);
+        fclose(f);
+        return written == sizeof(LaunchContext);
+    }
+
     return LaunchGame("LiangJH360.exe", copy);
 }
 

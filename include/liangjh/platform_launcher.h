@@ -16,8 +16,15 @@
 class PlatformLauncher
 {
 public:
-    /* 启动子核心执行器。成功时不返回（Xbox）或已创建子进程（Windows）。 */
-    static bool LaunchGame(const char* core_image_path, const LaunchContext& ctx);
+    /*
+     * 启动子核心执行器。
+     * Xbox：成功时本进程被系统替换，wait_exit 被忽略。
+     * Windows：wait_exit=false 仅创建子进程立即返回；wait_exit=true 阻塞等待
+     *   子核心退出（期间泵消息防窗口假死），并通过环境变量协调子核心退出时
+     *   写回归跳上下文而非再启动一个前端实例（防连按回车多开 / 双前端）。
+     */
+    static bool LaunchGame(const char* core_image_path, const LaunchContext& ctx,
+                           bool wait_exit = false);
 
     /* 从子核心返回主海报墙。 */
     static bool ReturnToMenu(const LaunchContext& ctx);

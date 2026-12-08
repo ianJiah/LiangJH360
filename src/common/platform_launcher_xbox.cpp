@@ -4,8 +4,10 @@
 
 #include <xtl.h>
 
-bool PlatformLauncher::LaunchGame(const char* core_image_path, const LaunchContext& ctx)
+bool PlatformLauncher::LaunchGame(const char* core_image_path, const LaunchContext& ctx,
+                                  bool wait_exit)
 {
+    (void)wait_exit; /* Xbox 端 XLaunchNewImage 为替换进程语义，等待无意义。 */
     if (core_image_path == NULL || core_image_path[0] == '\0')
         return false;
 

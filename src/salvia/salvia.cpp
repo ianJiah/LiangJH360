@@ -1957,19 +1957,25 @@ void retro_input_poll(void) {
  */
 static bool keyboardPadBtn(t_joy_state* inputs, unsigned joypadId)
 {
+    /* 方向键与 WASD 并行支持（前端海报墙同款键位习惯，长辈上手零迁移）；
+     * 原 Y/X 按钮的 A/S 键位让位给 WASD 方向，改绑 C/V。 */
     switch (joypadId)
     {
     case RETRO_DEVICE_ID_JOYPAD_B:      return inputs->keyboard_state[RETROK_z].keyjoydown;
     case RETRO_DEVICE_ID_JOYPAD_A:      return inputs->keyboard_state[RETROK_x].keyjoydown;
-    case RETRO_DEVICE_ID_JOYPAD_Y:      return inputs->keyboard_state[RETROK_a].keyjoydown;
-    case RETRO_DEVICE_ID_JOYPAD_X:      return inputs->keyboard_state[RETROK_s].keyjoydown;
+    case RETRO_DEVICE_ID_JOYPAD_Y:      return inputs->keyboard_state[RETROK_c].keyjoydown;
+    case RETRO_DEVICE_ID_JOYPAD_X:      return inputs->keyboard_state[RETROK_v].keyjoydown;
     case RETRO_DEVICE_ID_JOYPAD_SELECT: return inputs->keyboard_state[RETROK_LSHIFT].keyjoydown ||
                                                inputs->keyboard_state[RETROK_RSHIFT].keyjoydown;
     case RETRO_DEVICE_ID_JOYPAD_START:  return inputs->keyboard_state[RETROK_RETURN].keyjoydown;
-    case RETRO_DEVICE_ID_JOYPAD_UP:     return inputs->keyboard_state[RETROK_UP].keyjoydown;
-    case RETRO_DEVICE_ID_JOYPAD_DOWN:   return inputs->keyboard_state[RETROK_DOWN].keyjoydown;
-    case RETRO_DEVICE_ID_JOYPAD_LEFT:   return inputs->keyboard_state[RETROK_LEFT].keyjoydown;
-    case RETRO_DEVICE_ID_JOYPAD_RIGHT:  return inputs->keyboard_state[RETROK_RIGHT].keyjoydown;
+    case RETRO_DEVICE_ID_JOYPAD_UP:     return inputs->keyboard_state[RETROK_UP].keyjoydown ||
+                                               inputs->keyboard_state[RETROK_w].keyjoydown;
+    case RETRO_DEVICE_ID_JOYPAD_DOWN:   return inputs->keyboard_state[RETROK_DOWN].keyjoydown ||
+                                               inputs->keyboard_state[RETROK_s].keyjoydown;
+    case RETRO_DEVICE_ID_JOYPAD_LEFT:   return inputs->keyboard_state[RETROK_LEFT].keyjoydown ||
+                                               inputs->keyboard_state[RETROK_a].keyjoydown;
+    case RETRO_DEVICE_ID_JOYPAD_RIGHT:  return inputs->keyboard_state[RETROK_RIGHT].keyjoydown ||
+                                               inputs->keyboard_state[RETROK_d].keyjoydown;
     case RETRO_DEVICE_ID_JOYPAD_L:      return inputs->keyboard_state[RETROK_q].keyjoydown;
     case RETRO_DEVICE_ID_JOYPAD_R:      return inputs->keyboard_state[RETROK_e].keyjoydown;
     default:                            return false;

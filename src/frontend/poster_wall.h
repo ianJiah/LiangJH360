@@ -71,6 +71,7 @@ private:
     void RenderCards(D3D9Canvas& canvas);
     void RenderHints(D3D9Canvas& canvas);
     void RenderToast(D3D9Canvas& canvas);
+    void RenderSettings(D3D9Canvas& canvas);
     void RenderExitConfirm(D3D9Canvas& canvas);
     void RenderShapeProbe(D3D9Canvas& canvas);
 
@@ -90,6 +91,9 @@ private:
     int         focus_;
     int         page_count_;
     int         language_;   /* 0 = zh_CN, 1 = en_US */
+    int         sidebar_sel_;     /* 侧栏光标：0~3 分类，4 = Xbox 设置入口 */
+    bool        settings_open_;   /* 管理员设置页（设计文档 3.2 隐藏高级设置） */
+    int         settings_sel_;    /* 设置页菜单项 0~2 */
     bool        in_sidebar_;
     bool        exit_;
     bool        confirm_exit_;
@@ -117,4 +121,6 @@ private:
     bool prev_lang_;
     bool prev_quit_;
     bool prev_refresh_;
+    bool prev_up_;
+    bool prev_down_;
 };

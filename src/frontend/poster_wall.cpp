@@ -21,7 +21,7 @@
 /* 基准分辨率：1280x720（设计文档 3.1）。 */
 static const float kScreenW  = 1280.0f;
 static const float kScreenH  = 720.0f;
-static const float kSidebarW = 192.0f;
+static const float kSidebarW = 148.0f;
 static const float kCardW    = 236.0f;
 static const float kCardH    = 276.0f;
 static const float kGapX     = 32.0f;
@@ -223,38 +223,58 @@ const char* ResolveRomTitle(const std::string& name, int language)
     return NULL;
 }
 
-void DrawCategoryIcon(D3D9Canvas& canvas, int category, float x, float y, D3DCOLOR color)
+void DrawCategoryIcon(D3D9Canvas& canvas, int category, float x, float y, D3DCOLOR color,
+                      float scale)
 {
+    float s = (scale > 0.0f) ? scale : 1.0f;
     D3DCOLOR cutout = D3DCOLOR_XRGB(0xFF, 0xFF, 0xFF);
     if (category == 0)
     {
-        canvas.DrawRoundedRectOutline(x + 7.0f, y + 6.0f, 58.0f, 42.0f, 8.0f, 5.0f, color);
-        canvas.FillRoundedRect(x + 16.0f, y + 14.0f, 40.0f, 5.0f, 2.0f, color);
-        canvas.FillRoundedRect(x + 16.0f, y + 27.0f, 25.0f, 5.0f, 2.0f, color);
+        canvas.DrawRoundedRectOutline(x + 7.0f * s, y + 6.0f * s, 58.0f * s, 42.0f * s,
+                                      8.0f * s, 5.0f * s, color);
+        canvas.FillRoundedRect(x + 16.0f * s, y + 14.0f * s, 40.0f * s, 5.0f * s,
+                               2.0f * s, color);
+        canvas.FillRoundedRect(x + 16.0f * s, y + 27.0f * s, 25.0f * s, 5.0f * s,
+                               2.0f * s, color);
     }
     else if (category == 1)
     {
-        canvas.FillRoundedRect(x + 4.0f, y + 13.0f, 64.0f, 35.0f, 16.0f, color);
-        canvas.FillRoundedRect(x + 15.0f, y + 22.0f, 6.0f, 20.0f, 2.0f, cutout);
-        canvas.FillRoundedRect(x + 8.0f, y + 29.0f, 20.0f, 6.0f, 2.0f, cutout);
-        canvas.FillRoundedRect(x + 47.0f, y + 23.0f, 8.0f, 8.0f, 4.0f, cutout);
-        canvas.FillRoundedRect(x + 57.0f, y + 33.0f, 8.0f, 8.0f, 4.0f, cutout);
+        canvas.FillRoundedRect(x + 4.0f * s, y + 13.0f * s, 64.0f * s, 35.0f * s,
+                               16.0f * s, color);
+        canvas.FillRoundedRect(x + 15.0f * s, y + 22.0f * s, 6.0f * s, 20.0f * s,
+                               2.0f * s, cutout);
+        canvas.FillRoundedRect(x + 8.0f * s, y + 29.0f * s, 20.0f * s, 6.0f * s,
+                               2.0f * s, cutout);
+        canvas.FillRoundedRect(x + 47.0f * s, y + 23.0f * s, 8.0f * s, 8.0f * s,
+                               4.0f * s, cutout);
+        canvas.FillRoundedRect(x + 57.0f * s, y + 33.0f * s, 8.0f * s, 8.0f * s,
+                               4.0f * s, cutout);
     }
     else if (category == 2)
     {
-        canvas.FillRoundedRect(x + 9.0f, y + 1.0f, 54.0f, 52.0f, 11.0f, color);
-        canvas.FillRoundedRect(x + 18.0f, y + 8.0f, 36.0f, 26.0f, 4.0f, cutout);
-        canvas.FillRoundedRect(x + 17.0f, y + 40.0f, 7.0f, 7.0f, 3.0f, cutout);
-        canvas.FillRoundedRect(x + 26.0f, y + 42.0f, 15.0f, 4.0f, 2.0f, cutout);
-        canvas.FillRoundedRect(x + 48.0f, y + 40.0f, 6.0f, 6.0f, 3.0f, cutout);
+        canvas.FillRoundedRect(x + 9.0f * s, y + 1.0f * s, 54.0f * s, 52.0f * s,
+                               11.0f * s, color);
+        canvas.FillRoundedRect(x + 18.0f * s, y + 8.0f * s, 36.0f * s, 26.0f * s,
+                               4.0f * s, cutout);
+        canvas.FillRoundedRect(x + 17.0f * s, y + 40.0f * s, 7.0f * s, 7.0f * s,
+                               3.0f * s, cutout);
+        canvas.FillRoundedRect(x + 26.0f * s, y + 42.0f * s, 15.0f * s, 4.0f * s,
+                               2.0f * s, cutout);
+        canvas.FillRoundedRect(x + 48.0f * s, y + 40.0f * s, 6.0f * s, 6.0f * s,
+                               3.0f * s, cutout);
     }
     else
     {
-        canvas.FillRoundedRect(x + 15.0f, y + 2.0f, 43.0f, 35.0f, 5.0f, color);
-        canvas.FillRoundedRect(x + 21.0f, y + 8.0f, 31.0f, 21.0f, 2.0f, cutout);
-        canvas.FillRoundedRect(x + 25.0f, y + 40.0f, 6.0f, 10.0f, 2.0f, color);
-        canvas.FillRoundedRect(x + 43.0f, y + 40.0f, 6.0f, 10.0f, 2.0f, color);
-        canvas.FillRoundedRect(x + 31.0f, y + 35.0f, 12.0f, 5.0f, 2.0f, color);
+        canvas.FillRoundedRect(x + 15.0f * s, y + 2.0f * s, 43.0f * s, 35.0f * s,
+                               5.0f * s, color);
+        canvas.FillRoundedRect(x + 21.0f * s, y + 8.0f * s, 31.0f * s, 21.0f * s,
+                               2.0f * s, cutout);
+        canvas.FillRoundedRect(x + 25.0f * s, y + 40.0f * s, 6.0f * s, 10.0f * s,
+                               2.0f * s, color);
+        canvas.FillRoundedRect(x + 43.0f * s, y + 40.0f * s, 6.0f * s, 10.0f * s,
+                               2.0f * s, color);
+        canvas.FillRoundedRect(x + 31.0f * s, y + 35.0f * s, 12.0f * s, 5.0f * s,
+                               2.0f * s, color);
     }
 }
 
@@ -407,12 +427,13 @@ void DrawPixelAdventureCover(D3D9Canvas& canvas, int category, bool jungle,
 
 PosterWall::PosterWall()
     : category_(0), page_(0), focus_(0), page_count_(1), language_(0),
+      sidebar_sel_(0), settings_open_(false), settings_sel_(0),
       in_sidebar_(false), exit_(false), confirm_exit_(false),
       diagnostics_(false), input_log_(false), shape_probe_(false),
       focus_scale_(1.05f), toast_timer_(0.0f),
       prev_accept_(false), prev_back_(false), prev_save_(false),
       prev_lb_(false), prev_rb_(false), prev_lang_(false), prev_quit_(false),
-      prev_refresh_(false)
+      prev_refresh_(false), prev_up_(false), prev_down_(false)
 {
 }
 
@@ -423,6 +444,9 @@ void PosterWall::Init(IDirect3DDevice9* device)
     focus_ = 0;
     page_count_ = 1;
     language_ = 0;
+    sidebar_sel_ = 0;
+    settings_open_ = false;
+    settings_sel_ = 0;
     in_sidebar_ = false;
     exit_ = false;
     confirm_exit_ = false;
@@ -430,6 +454,8 @@ void PosterWall::Init(IDirect3DDevice9* device)
     toast_timer_ = 0.0f;
     toast_.clear();
     prev_refresh_ = false;
+    prev_up_ = false;
+    prev_down_ = false;
 
     app_dir_ = ExeDirectory();
     cover_cache_.Init(device, 24);
@@ -520,10 +546,11 @@ std::string PosterWall::CoverPath(const std::string& short_name,
     }
 
     std::string cover_name = short_name;
+    /* 特判名与 assets/covers/nes/ 实际文件名保持一致（Xenia 实测：cover 名不匹配导致全部占位图）。 */
     if (category_ == SYS_NES && IsMarioRom(display_name))
-        cover_name = "super_mario_cover";
+        cover_name = "super_mario";
     else if (category_ == SYS_NES && IsDonkeyKongRom(display_name))
-        cover_name = "donkey_kong_3_cover";
+        cover_name = "donkey_kong_3";
 
     return asset_dir_ + "assets\\covers\\" + sys_dir + "\\" + cover_name + ext;
 }
@@ -601,10 +628,21 @@ void PosterWall::MoveFocus(int dx, int dy)
 {
     if (in_sidebar_)
     {
-        if (dy != 0)
-            ChangeCategory((dy < 0) ? -1 : 1);
-        else if (dx > 0)
+        /* 侧栏采用"选择 + A 确认"模式，防止长辈误触连跳分类。 */
+        if (dy < 0)
+        {
+            if (sidebar_sel_ > 0)
+                sidebar_sel_ -= 1;
+        }
+        else if (dy > 0)
+        {
+            if (sidebar_sel_ < 4)
+                sidebar_sel_ += 1;
+        }
+        else if (dx > 0 && sidebar_sel_ < 4)
+        {
             in_sidebar_ = false;
+        }
         return;
     }
 
@@ -618,7 +656,10 @@ void PosterWall::MoveFocus(int dx, int dy)
     if (dx < 0)
     {
         if (col == 0)
+        {
             in_sidebar_ = true;
+            sidebar_sel_ = category_;
+        }
         else if (focus_ > 0)
             focus_ -= 1;
     }
@@ -725,6 +766,8 @@ void PosterWall::PollInput()
     prev_lang_ = in.lang;
     prev_quit_ = in.quit;
     prev_refresh_ = combo_refresh;
+    prev_up_ = in.up;
+    prev_down_ = in.down;
 
     if (confirm_exit_)
     {
@@ -732,6 +775,40 @@ void PosterWall::PollInput()
             exit_ = true;
         else if (back_edge || quit_edge)
             confirm_exit_ = false;
+        return;
+    }
+
+    if (settings_open_)
+    {
+        /* 管理员设置页：输入不穿透到底层海报墙。 */
+        if (back_edge)
+            settings_open_ = false;
+        else if (accept_edge)
+        {
+            if (settings_sel_ == 0)
+            {
+                language_ = (language_ == 0) ? 1 : 0;
+                BuildPage();
+                toast_ = T("语言：简体中文", "Language: English");
+                toast_timer_ = 1.6f;
+            }
+            else if (settings_sel_ == 1)
+            {
+                ReloadCategory();
+                char toast_buf[96];
+                _snprintf(toast_buf, sizeof(toast_buf) - 1,
+                          T("已刷新：%d 个游戏", "Refreshed: %d games"), (int)roms_.size());
+                toast_buf[sizeof(toast_buf) - 1] = '\0';
+                toast_ = toast_buf;
+                toast_timer_ = 1.6f;
+            }
+            else
+                settings_open_ = false;
+        }
+        else if (in.up && !prev_up_ && settings_sel_ > 0)
+            settings_sel_ -= 1;
+        else if (in.down && !prev_down_ && settings_sel_ < 2)
+            settings_sel_ += 1;
         return;
     }
 
@@ -789,7 +866,25 @@ void PosterWall::PollInput()
 
     if (in_sidebar_)
     {
-        if (back_edge)
+        if (accept_edge)
+        {
+            if (sidebar_sel_ < 4)
+            {
+                /* A 确认：切换到侧栏光标所选分类并进入卡片区。 */
+                category_ = sidebar_sel_;
+                page_ = 0;
+                focus_ = 0;
+                in_sidebar_ = false;
+                ReloadCategory();
+            }
+            else
+            {
+                /* Xbox 入口：打开管理员设置页。 */
+                settings_open_ = true;
+                settings_sel_ = 0;
+            }
+        }
+        else if (back_edge)
         {
             confirm_exit_ = true;
             toast_timer_ = 0.0f;
@@ -907,29 +1002,50 @@ void PosterWall::RenderSidebar(D3D9Canvas& canvas)
     canvas.FillRoundedRect(kSidebarW - 1.0f, 0.0f, 1.0f, kScreenH, 0.0f,
                            D3DCOLOR_XRGB(0xE5, 0xE2, 0xDC));
 
+    /* 高亮对象：卡片区显示当前分类，侧栏内显示光标选择。 */
+    int highlight = in_sidebar_ ? sidebar_sel_ : category_;
+
     for (int i = 0; i < 4; ++i)
     {
-        float item_y = 64.0f + i * 150.0f;
-        bool selected = (i == category_);
+        float item_y = 40.0f + i * 104.0f;
+        bool selected = (i == highlight);
 
         if (selected)
-            canvas.FillRoundedRect(12.0f, item_y - 10.0f, 168.0f, 132.0f, 28.0f, kColorCard);
+        {
+            /* 柔和投影 + 纯白胶囊：当前选中主机分类。 */
+            canvas.FillRoundedRect(11.0f, item_y + 3.0f, 132.0f, 84.0f, 16.0f,
+                                   D3DCOLOR_ARGB(20, 0, 0, 0));
+            canvas.FillRoundedRect(8.0f, item_y, 132.0f, 84.0f, 16.0f, kColorCard);
+        }
+        else
+        {
+            /* 未选中：淡白横条卡片，与暖米色背景形成层次。 */
+            canvas.FillRoundedRect(8.0f, item_y, 132.0f, 84.0f, 16.0f,
+                                   D3DCOLOR_ARGB(70, 0xFF, 0xFF, 0xFF));
+        }
 
         D3DCOLOR icon_color = selected ? D3DCOLOR_XRGB(0x24, 0x2A, 0x24)
                                        : D3DCOLOR_XRGB(0x55, 0x58, 0x55);
-        DrawCategoryIcon(canvas, i, 60.0f, item_y + 8.0f, icon_color);
-        if (selected)
-            canvas.FillRoundedRect(12.0f, item_y + 25.0f, 4.0f, 38.0f, 2.0f, kColorFocus);
+        DrawCategoryIcon(canvas, i, 16.0f, item_y + 27.0f, icon_color, 0.55f);
 
-        RECT name_rect = { 0, (LONG)item_y + 80, (LONG)kSidebarW, (LONG)item_y + 120 };
-        canvas.DrawText(26, T(kCategories[i].name_zh, kCategories[i].name_en), name_rect,
-                        kColorText, DT_CENTER | DT_TOP | DT_SINGLELINE);
+        RECT name_rect = { 56, (LONG)item_y, (LONG)(kSidebarW - 6), (LONG)(item_y + 84.0f) };
+        canvas.DrawText(24, T(kCategories[i].name_zh, kCategories[i].name_en), name_rect,
+                        kColorText, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     }
 
-    canvas.FillRoundedRect(72.0f, 658.0f, 48.0f, 48.0f, 24.0f,
-                           D3DCOLOR_XRGB(0x80, 0xC7, 0x88));
-    RECT brand_rect = { 72, 658, 120, 706 };
-    canvas.DrawText(28, "X", brand_rect, D3DCOLOR_XRGB(0xFF, 0xFF, 0xFF),
+    /* 底部 Xbox 入口：打开管理员设置（设计文档 3.2 隐藏高级设置）。 */
+    float xb_x = (kSidebarW - 56.0f) * 0.5f;
+    float xb_y = 640.0f;
+    bool xb_selected = in_sidebar_ && sidebar_sel_ == 4;
+    if (xb_selected)
+    {
+        canvas.FillRoundedRect(xb_x - 8.0f, xb_y - 8.0f, 72.0f, 72.0f, 24.0f, kColorCard);
+        canvas.DrawRoundedRectOutline(xb_x - 8.0f, xb_y - 8.0f, 72.0f, 72.0f, 24.0f,
+                                      3.0f, kColorFocus);
+    }
+    canvas.FillRoundedRect(xb_x, xb_y, 56.0f, 56.0f, 28.0f, kColorFocus);
+    RECT xb_rect = { (LONG)xb_x, (LONG)xb_y, (LONG)(xb_x + 56.0f), (LONG)(xb_y + 56.0f) };
+    canvas.DrawText(30, "X", xb_rect, D3DCOLOR_XRGB(0xFF, 0xFF, 0xFF),
                     DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 }
 
@@ -967,7 +1083,8 @@ void PosterWall::RenderCards(D3D9Canvas& canvas)
 
         float pad = 8.0f;
         float cover_w = w - pad * 2.0f;
-        float cover_h = h - 70.0f;
+        /* 封面统一正方形 1:1（256x256 资源规格），底部为游戏名条。 */
+        float cover_h = cover_w;
 
         TextureInfo info;
         std::string dds_path = CoverPath(card.short_name, card.display_name, ".dds");
@@ -1006,8 +1123,8 @@ void PosterWall::RenderCards(D3D9Canvas& canvas)
         if (max_chars > 0 && title_len > max_chars)
             title_text = TextTruncate(title_text, max_chars);
 
-        RECT title_rect = { (LONG)(x + pad), (LONG)(y + h - 58.0f),
-                            (LONG)(x + w - pad), (LONG)(y + h - 8.0f) };
+        RECT title_rect = { (LONG)(x + pad), (LONG)(y + h - 44.0f),
+                            (LONG)(x + w - pad), (LONG)(y + h - 4.0f) };
         canvas.DrawText(title_size, title_text.c_str(), title_rect,
                         kColorText, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 
@@ -1122,6 +1239,64 @@ void PosterWall::RenderExitConfirm(D3D9Canvas& canvas)
                     DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 }
 
+void PosterWall::RenderSettings(D3D9Canvas& canvas)
+{
+    if (!settings_open_)
+        return;
+
+    /* 全屏浅色面板：管理员高级设置（默认隐藏，防长辈误触）。 */
+    canvas.FillRoundedRect(0.0f, 0.0f, kScreenW, kScreenH, 0.0f,
+                           D3DCOLOR_ARGB(235, 0xF7, 0xF6, 0xF2));
+
+    RECT title_rect = { 80, 44, 1200, 106 };
+    canvas.DrawText(34, T("设置", "Settings"), title_rect, kColorText,
+                    DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+
+    const char* item_texts[3];
+    item_texts[0] = T("界面语言", "Language");
+    item_texts[1] = T("刷新游戏列表", "Refresh game list");
+    item_texts[2] = T("返回海报墙", "Back to poster wall");
+    const char* lang_value = (language_ == 0) ? T("简体中文", "English")
+                                              : T("English", "简体中文");
+
+    float panel_w = 640.0f;
+    float panel_x = (kScreenW - panel_w) * 0.5f;
+    for (int i = 0; i < 3; ++i)
+    {
+        float item_y = 160.0f + i * 116.0f;
+        bool sel = (i == settings_sel_);
+
+        canvas.FillRoundedRect(panel_x + 3.0f, item_y + 4.0f, panel_w, 84.0f, 16.0f,
+                               D3DCOLOR_ARGB(20, 0, 0, 0));
+        canvas.FillRoundedRect(panel_x, item_y, panel_w, 84.0f, 16.0f, kColorCard);
+        if (sel)
+        {
+            canvas.DrawGlowRoundedRect(panel_x - 2.0f, item_y - 2.0f, panel_w + 4.0f, 88.0f,
+                                       18.0f, 4.0f, kColorFocusGlow, 4, 2.0f);
+            canvas.DrawRoundedRectOutline(panel_x - 2.0f, item_y - 2.0f, panel_w + 4.0f, 88.0f,
+                                          18.0f, 4.0f, kColorFocus);
+        }
+
+        RECT text_rect = { (LONG)(panel_x + 28.0f), (LONG)item_y,
+                           (LONG)(panel_x + panel_w - 160.0f), (LONG)(item_y + 84.0f) };
+        canvas.DrawText(26, item_texts[i], text_rect, kColorText,
+                        DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+
+        RECT value_rect = { (LONG)(panel_x + panel_w - 180.0f), (LONG)item_y,
+                            (LONG)(panel_x + panel_w - 28.0f), (LONG)(item_y + 84.0f) };
+        canvas.DrawText(24, (i == 0) ? lang_value : T("A 确认", "A OK"), value_rect,
+                        kColorTextMuted, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+    }
+
+    RECT hint_rect = { 320, 540, 960, 590 };
+    canvas.DrawText(24, T("A 确认    B 返回", "A Confirm    B Back"), hint_rect,
+                    kColorTextMuted, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+
+    RECT ver_rect = { 80, 640, 1200, 690 };
+    canvas.DrawText(20, "LiangJH360 v0.8", ver_rect, kColorTextMuted,
+                    DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+}
+
 void PosterWall::RenderShapeProbe(D3D9Canvas& canvas)
 {
     RECT title_rect = { 20, 12, 700, 52 };
@@ -1217,6 +1392,7 @@ void PosterWall::Render(D3D9Canvas& canvas)
     RenderSidebar(canvas);
     RenderCards(canvas);
     RenderHints(canvas);
+    RenderSettings(canvas);
     RenderToast(canvas);
     RenderExitConfirm(canvas);
 }

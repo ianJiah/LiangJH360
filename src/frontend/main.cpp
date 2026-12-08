@@ -636,6 +636,10 @@ int main(int argc, char* argv[])
         printf("[stats] frames=%d avg_ms=%.2f max_ms=%.2f\n", frames, avg_ms, max_frame_ms);
     }
 
+    /* 阶段五遗漏修复：--dump-cache 解析后未消费，退出前输出封面 LRU 统计。 */
+    if (dump_cache)
+        wall.DumpCache();
+
     canvas.Shutdown();
 
     if (shape_stats)

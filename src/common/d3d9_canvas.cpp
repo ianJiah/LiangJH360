@@ -67,7 +67,11 @@ return 0;
 /*
  * XDK 编译器不支持 execution_character_set，Xbox 端源码字面量为本地 GBK。
  * 这里加载内置 GBK→Unicode 码表（assets/db/gbk_map.dat，小端 23940 项），
- * 运行时转换后交给 TTF_RenderUNICODE_Blended，避免依赖 XDK 可能缺失的 CP936。
+ * 运行时把 GBK 字面量重编码为 UTF-8 后统一走 TTF_RenderUTF8_Blended，
+ * 避免依赖 XDK 可能缺失的 CP936。
+ * （Xenia 实测 2026-12-08：TTF_RenderUNICODE_Blended + TTF_SizeUNICODE 分支
+ *  存在末字被裁问题，全角补位也无法根治（"世嘉"仍显示"世"+残迹）；而
+ *  TTF_RenderUTF8_Blended + TTF_SizeUTF8 分支尾字完整，故收敛为单一路径。）
  */
 const int kGbkMapSize = 126 * 190;
 unsigned short* g_gbk_map = NULL;
@@ -77,6 +81,9 @@ unsigned short* g_gbk_map = NULL;
  * 四边形光栅化与 POINT 采样在半像素边界会削掉最右 1~2 列。
  */
 const int kTextRightPad = 4;
+
+/* 全角空格 U+3000 的 UTF-8 编码，渲染时尾随一整字宽，为末字形 bearing 留位。 */
+static const char kFullWidthSpaceUtf8[] = "\xE3\x80\x80";
 
 void FreeGbkMap()
 {
@@ -131,13 +138,11 @@ void LoadGbkMap()
     }
 }
 
-std::vector<Uint16> GbkToUnicode(const char* text, bool append_pad)
+std::string GbkToUtf8(const char* text)
 {
-    std::vector<Uint16> out;
+    std::string out;
     if (text == NULL || text[0] == '\0' || g_gbk_map == NULL)
         return out;
-
-    out.push_back((Uint16)UNICODE_BOM_NATIVE);
 
     const unsigned char* p = (const unsigned char*)text;
     while (*p != 0)
@@ -145,36 +150,40 @@ std::vector<Uint16> GbkToUnicode(const char* text, bool append_pad)
         unsigned int c = *p++;
         if (c < 0x80)
         {
-            out.push_back((Uint16)c);
+            out += (char)c;
             continue;
         }
         if (c == 0x80)
         {
-            out.push_back((Uint16)0x20AC);
-            continue;
+            c = 0x20AC; /* €：GBK 0x80 的官方映射 */
         }
-        if (c >= 0x81 && c <= 0xFE && *p >= 0x40 && *p <= 0xFE && *p != 0x7F)
+        else if (c >= 0x81 && c <= 0xFE && *p >= 0x40 && *p <= 0xFE && *p != 0x7F)
         {
             unsigned int lead = c;
             unsigned int trail = *p++;
             int index = (int)(lead - 0x81) * 190 +
                         (int)(trail < 0x80 ? (trail - 0x40) : (trail - 0x41));
-            Uint16 mapped = g_gbk_map[index];
-            out.push_back(mapped != 0 ? mapped : (Uint16)'?');
+            unsigned short mapped = g_gbk_map[index];
+            c = (mapped != 0) ? (unsigned int)mapped : (unsigned int)'?';
         }
         else
         {
-            out.push_back((Uint16)'?');
+            c = (unsigned int)'?';
+        }
+
+        /* Unicode 码点 → UTF-8 字节序列（BMP 内最多 3 字节）。 */
+        if (c < 0x800)
+        {
+            out += (char)(0xC0 | (c >> 6));
+            out += (char)(0x80 | (c & 0x3F));
+        }
+        else
+        {
+            out += (char)(0xE0 | (c >> 12));
+            out += (char)(0x80 | ((c >> 6) & 0x3F));
+            out += (char)(0x80 | (c & 0x3F));
         }
     }
-    /*
-     * 末尾补一个全角空格（U+3000，宽=1 汉字）：SDL_ttf360 对最后一个字形的尺寸/
-     * 渲染存在 off-by-one，半角空格宽度不足以补齐 CJK 字宽（Xenia 复测：2 字词恢复、
-     * 3 字以上仍缺尾字）。全角空格可覆盖一整字宽，视觉上为空白。
-     */
-    if (append_pad)
-        out.push_back((Uint16)0x3000);
-    out.push_back(0);
     return out;
 }
 #endif
@@ -933,37 +942,32 @@ IDirect3DTexture9* D3D9Canvas::GetTextTexture(int size, const char* text,
     sdl_color.unused = 0;
 
     /*
-     * 外部资产（games_index.dat / 语言文件 / ROM 名）必须为 UTF-8：
-     * 合法 UTF-8 直接走 TTF_RenderUTF8_Blended，禁止再按 936 二次转码。
-     * Xbox 源码内联字面量仍为 GBK（XDK 无 UTF-8 执行字符集），
-     * 此时才回退内置 GBK 码表 → TTF_RenderUNICODE_Blended。
+     * 统一渲染路径：合法 UTF-8（外部资产）直接使用；Xbox 源码内联 GBK 字面量
+     * 先经内置码表重编码为 UTF-8。两条路径共用 TTF_RenderUTF8_Blended +
+     * TTF_SizeUTF8，消除 TTF_RenderUNICODE_Blended / TTF_SizeUNICODE 分支在
+     * Xenia 上的末字被裁问题（实测 GBK 分支即使全角补位仍缺尾字，UTF-8 分支
+     * 尾字完整）。
      */
-    std::string render_text;
-    SDL_Surface* surface = NULL;
-    int logical_w = 0;
-
+    std::string utf8_text;
     if (IsValidUtf8(text))
     {
-        render_text = text;
-        /* 尾随半角空格给最后一个字形的右 bearing 留出位图空间。 */
-        render_text += " ";
-        surface = TTF_RenderUTF8_Blended(font, render_text.c_str(), sdl_color);
-        if (surface != NULL)
-            TTF_SizeUTF8(font, text, &logical_w, NULL);
+        utf8_text = text;
     }
     else
     {
-        std::vector<Uint16> unicode_render_text = GbkToUnicode(text, true);
-        if (unicode_render_text.size() <= 2)
+        utf8_text = GbkToUtf8(text);
+        if (utf8_text.empty())
             return NULL;
-        surface = TTF_RenderUNICODE_Blended(font, &unicode_render_text[0], sdl_color);
-        if (surface != NULL)
-        {
-            std::vector<Uint16> unicode_measure = GbkToUnicode(text, false);
-            if (unicode_measure.size() > 1)
-                TTF_SizeUNICODE(font, &unicode_measure[0], &logical_w, NULL);
-        }
     }
+
+    std::string render_text = utf8_text;
+    /* 尾随全角空格给最后一个 CJK 字形的右 bearing 留出一整字宽位图空间。 */
+    render_text += kFullWidthSpaceUtf8;
+
+    SDL_Surface* surface = TTF_RenderUTF8_Blended(font, render_text.c_str(), sdl_color);
+    int logical_w = 0;
+    if (surface != NULL)
+        TTF_SizeUTF8(font, utf8_text.c_str(), &logical_w, NULL);
 
     if (surface == NULL)
         return NULL;

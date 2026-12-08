@@ -643,14 +643,16 @@ void D3D9Canvas::DrawTexture(IDirect3DTexture9* texture, float x, float y,
         }
     }
 
+    /* 顶点按 fan 顺时针序 LT→RT→RB→LB，两三角对角线 LT-RB 分割，并集完整覆盖矩形。
+     * 旧 Z 字序（LT,RT,LB,RB）会使右上角出现未被覆盖的空洞（Xenia/Win32 实测白色三角）。 */
     verts[0].x = x;         verts[0].y = y;         verts[0].z = 0.0f; verts[0].rhw = 1.0f;
     verts[0].color = tint;  verts[0].u = u0;        verts[0].v = v0;
     verts[1].x = x + w;     verts[1].y = y;         verts[1].z = 0.0f; verts[1].rhw = 1.0f;
     verts[1].color = tint;  verts[1].u = u1;        verts[1].v = v0;
-    verts[2].x = x;         verts[2].y = y + h;     verts[2].z = 0.0f; verts[2].rhw = 1.0f;
-    verts[2].color = tint;  verts[2].u = u0;        verts[2].v = v1;
-    verts[3].x = x + w;     verts[3].y = y + h;     verts[3].z = 0.0f; verts[3].rhw = 1.0f;
-    verts[3].color = tint;  verts[3].u = u1;        verts[3].v = v1;
+    verts[2].x = x + w;     verts[2].y = y + h;     verts[2].z = 0.0f; verts[2].rhw = 1.0f;
+    verts[2].color = tint;  verts[2].u = u1;        verts[2].v = v1;
+    verts[3].x = x;         verts[3].y = y + h;     verts[3].z = 0.0f; verts[3].rhw = 1.0f;
+    verts[3].color = tint;  verts[3].u = u0;        verts[3].v = v1;
 
     device_->DrawPrimitiveUP(D3DPT_TRIANGLEFAN, 2, verts, sizeof(TextureVertex));
     device_->SetTexture(0, NULL);
@@ -1105,12 +1107,13 @@ void D3D9Canvas::DrawTexturedQuadXbox(IDirect3DTexture9* texture,
     float u1 = w / (float)tex_width;
     float v1 = h / (float)tex_height;
 
+    /* 与 Windows 端 DrawTexture 相同：fan 顺时针序，避免右上角覆盖空洞。 */
     XboxTextVertex verts[4] =
     {
         { left,  top,    0.0f, 1.0f, 0.0f, 0.0f },
         { right, top,    0.0f, 1.0f, u1,   0.0f },
-        { left,  bottom, 0.0f, 1.0f, 0.0f, v1   },
-        { right, bottom, 0.0f, 1.0f, u1,   v1   }
+        { right, bottom, 0.0f, 1.0f, u1,   v1   },
+        { left,  bottom, 0.0f, 1.0f, 0.0f, v1   }
     };
 
     device_->SetVertexDeclaration(text_decl_);

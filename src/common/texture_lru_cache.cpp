@@ -2,6 +2,7 @@
 #include "log_util.h"
 
 #include <stdio.h>
+#include <vector>
 
 #ifndef INVALID_FILE_ATTRIBUTES
 #define INVALID_FILE_ATTRIBUTES ((DWORD)-1)
@@ -69,21 +70,85 @@ IDirect3DTexture9* TextureLRUCache::LoadTextureFile(const std::string& path,
 {
     if (path.empty() || device_ == NULL)
         return NULL;
+
+    /* 诊断限流：前 32 次失败打印到 stdout（Xenia 控制台可见；Xenia 下 LJLog 不落盘）。 */
+    static int diag_count = 0;
+    bool log_diag = (diag_count < 32);
+
     if (GetFileAttributesA(path.c_str()) == INVALID_FILE_ATTRIBUTES)
+    {
+        if (log_diag)
+        {
+            ++diag_count;
+            printf("[lru] file not found: %s\n", path.c_str());
+        }
         return NULL;
+    }
+
+    /*
+     * 先用 fopen 读入内存，再走 D3DXCreateTextureFromFileInMemoryEx：
+     * fopen 对 game:\ 路径已在 gbk_map.dat 加载中验证可用，避开 XDK D3DX
+     * 内部文件打开语义差异；纹理池用 D3DPOOL_DEFAULT（GetTextTexture 同款，
+     * Xenia/真机已验证），替代 XDK 语义不明的 D3DPOOL_MANAGED。
+     */
+    FILE* fp = fopen(path.c_str(), "rb");
+    if (fp == NULL)
+    {
+        if (log_diag)
+        {
+            ++diag_count;
+            printf("[lru] fopen failed: %s\n", path.c_str());
+        }
+        return NULL;
+    }
+
+    fseek(fp, 0, SEEK_END);
+    long file_size = ftell(fp);
+    fseek(fp, 0, SEEK_SET);
+    if (file_size <= 0)
+    {
+        fclose(fp);
+        if (log_diag)
+        {
+            ++diag_count;
+            printf("[lru] empty file: %s\n", path.c_str());
+        }
+        return NULL;
+    }
+
+    std::vector<unsigned char> file_data((size_t)file_size);
+    size_t read_len = fread(&file_data[0], 1, (size_t)file_size, fp);
+    fclose(fp);
+    if ((long)read_len != file_size)
+    {
+        if (log_diag)
+        {
+            ++diag_count;
+            printf("[lru] read failed: %s (%d/%ld)\n", path.c_str(),
+                   (int)read_len, file_size);
+        }
+        return NULL;
+    }
 
     IDirect3DTexture9* texture = NULL;
-    HRESULT hr = D3DXCreateTextureFromFileExA(
-        device_, path.c_str(),
+    HRESULT hr = D3DXCreateTextureFromFileInMemoryEx(
+        device_, &file_data[0], (UINT)read_len,
         D3DX_DEFAULT, D3DX_DEFAULT, 1, 0,
-        D3DFMT_UNKNOWN, D3DPOOL_MANAGED,
+        D3DFMT_UNKNOWN, D3DPOOL_DEFAULT,
         D3DX_FILTER_TRIANGLE | D3DX_FILTER_MIRROR,
         D3DX_FILTER_TRIANGLE | D3DX_FILTER_MIRROR,
         0, NULL, NULL, &texture);
 
     if (FAILED(hr) || texture == NULL)
     {
-        LJLog(LOG_LEVEL_WARN, "cover load failed", "%s (hr=0x%08X)", path.c_str(), (unsigned int)hr);
+        if (log_diag)
+        {
+            ++diag_count;
+            printf("[lru] d3dx load failed: %s (hr=0x%08X)\n",
+                   path.c_str(), (unsigned int)hr);
+        }
+        LJLog(LOG_LEVEL_WARN, "cover load failed", "%s (hr=0x%08X)",
+              path.c_str(), (unsigned int)hr);
         return NULL;
     }
 

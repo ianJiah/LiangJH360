@@ -545,14 +545,8 @@ std::string PosterWall::CoverPath(const std::string& short_name,
     default: sys_dir = "arcade"; break;
     }
 
-    std::string cover_name = short_name;
-    /* 特判名与 assets/covers/nes/ 实际文件名保持一致（Xenia 实测：cover 名不匹配导致全部占位图）。 */
-    if (category_ == SYS_NES && IsMarioRom(display_name))
-        cover_name = "super_mario";
-    else if (category_ == SYS_NES && IsDonkeyKongRom(display_name))
-        cover_name = "donkey_kong_3";
-
-    return asset_dir_ + "assets\\covers\\" + sys_dir + "\\" + cover_name + ext;
+    /* 纯 short_name 命名（与 ROM 短名一一对应）；共享特判封面降级为渲染层兜底（RenderCards）。 */
+    return asset_dir_ + "assets\\covers\\" + sys_dir + "\\" + short_name + ext;
 }
 
 void PosterWall::ReloadCategory()
@@ -1091,6 +1085,24 @@ void PosterWall::RenderCards(D3D9Canvas& canvas)
         std::string png_path = CoverPath(card.short_name, card.display_name, ".png");
         bool has_cover = (FileExists(dds_path) || FileExists(png_path)) &&
                          cover_cache_.GetInfo(card.cover_key, dds_path, png_path, &info);
+        if (!has_cover && category_ == SYS_NES)
+        {
+            /* short_name 封面未命中时回退共享特判封面（super_mario / donkey_kong_3 旧布局兼容），
+             * 避免"超级马里奥兄弟.png"这类按 ROM 独立命名的封面被特判劫持。 */
+            const char* shared_cover = NULL;
+            if (IsMarioRom(card.display_name))
+                shared_cover = "super_mario";
+            else if (IsDonkeyKongRom(card.display_name))
+                shared_cover = "donkey_kong_3";
+            if (shared_cover != NULL)
+            {
+                std::string shared_dir = asset_dir_ + "assets\\covers\\nes\\";
+                dds_path = shared_dir + shared_cover + ".dds";
+                png_path = shared_dir + shared_cover + ".png";
+                has_cover = (FileExists(dds_path) || FileExists(png_path)) &&
+                            cover_cache_.GetInfo(card.cover_key, dds_path, png_path, &info);
+            }
+        }
         if (has_cover)
         {
             canvas.DrawTexture(info.texture, x + pad, y + pad, cover_w, cover_h,

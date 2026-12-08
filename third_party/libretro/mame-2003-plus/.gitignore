@@ -1,0 +1,9 @@
+*.bc
+*.js
+*.o
+*.exe
+*.dll
+*.so
+*.d
+package.json
+.npmignore

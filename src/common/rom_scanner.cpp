@@ -1,0 +1,345 @@
+﻿#include "rom_scanner.h"
+#include "log_util.h"
+#include "text_encoding.h"
+
+#include <stdio.h>
+#include <string.h>
+#include <ctype.h>
+#include <algorithm>
+#include <set>
+#include <vector>
+
+#ifdef _XBOX
+#include <xtl.h>
+#else
+#include <windows.h>
+#endif
+
+#ifndef INVALID_FILE_ATTRIBUTES
+#define INVALID_FILE_ATTRIBUTES ((DWORD)-1)
+#endif
+
+namespace
+{
+std::string ToLowerText(const std::string& text)
+{
+    std::string out(text);
+    for (size_t i = 0; i < out.size(); ++i)
+        out[i] = (char)tolower((unsigned char)out[i]);
+    return out;
+}
+
+bool DirectoryExists(const std::string& path)
+{
+    DWORD attrs = GetFileAttributesA(path.c_str());
+    return attrs != INVALID_FILE_ATTRIBUTES &&
+           (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0;
+}
+
+std::string JoinPath(const std::string& base, const std::string& child)
+{
+    if (base.empty())
+        return child;
+    char last = base[base.size() - 1];
+    if (last == '\\' || last == '/')
+        return base + child;
+    return base + "\\" + child;
+}
+
+#ifndef _XBOX
+std::string ExeDirectory()
+{
+    char exe_path[MAX_PATH];
+    DWORD len = GetModuleFileNameA(NULL, exe_path, MAX_PATH);
+    if (len == 0 || len >= MAX_PATH)
+        return "";
+
+    char* slash = strrchr(exe_path, '\\');
+    if (slash != NULL)
+        *(slash + 1) = '\0';
+    return std::string(exe_path);
+}
+
+/* Windows FindFirstFileA 返回 ANSI（GBK）文件名；UI 统一按 UTF-8 绘制。 */
+std::string AnsiToUtf8(const std::string& text)
+{
+    if (text.empty())
+        return text;
+
+    /* 文件名已是 UTF-8 时禁止再按 ANSI 转一次，避免二次转码破坏中文。 */
+    if (IsValidUtf8(text.c_str()))
+        return text;
+
+    int wide_len = MultiByteToWideChar(CP_ACP, 0, text.c_str(), -1, NULL, 0);
+    if (wide_len <= 1)
+        return text;
+    std::wstring wide((size_t)wide_len, L'\0');
+    if (MultiByteToWideChar(CP_ACP, 0, text.c_str(), -1, &wide[0], wide_len) <= 0)
+        return text;
+
+    int utf8_len = WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), -1, NULL, 0, NULL, NULL);
+    if (utf8_len <= 1)
+        return text;
+    std::string utf8((size_t)utf8_len, '\0');
+    if (WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), -1, &utf8[0], utf8_len, NULL, NULL) <= 0)
+        return text;
+    utf8.resize((size_t)utf8_len - 1);
+    return utf8;
+}
+#endif
+
+bool IsIgnoredFile(const WIN32_FIND_DATAA& fd)
+{
+    if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0)
+        return true;
+    if ((fd.dwFileAttributes & FILE_ATTRIBUTE_HIDDEN) != 0)
+        return true;
+    if ((fd.dwFileAttributes & FILE_ATTRIBUTE_SYSTEM) != 0)
+        return true;
+
+    const char* name = fd.cFileName;
+    if (name[0] == '~' && name[1] == '$')
+        return true;
+
+    std::string lower = ToLowerText(name);
+    size_t len = lower.size();
+    if (len >= 5 && lower.substr(len - 5) == ".part")
+        return true;
+    if (len >= 4 && lower.substr(len - 4) == ".tmp")
+        return true;
+
+    return false;
+}
+
+std::string ExtractExtension(const std::string& file_name)
+{
+    size_t dot = file_name.find_last_of('.');
+    if (dot == std::string::npos || dot == 0)
+        return "";
+    return ToLowerText(file_name.substr(dot));
+}
+
+std::string StripExtension(const std::string& file_name)
+{
+    size_t dot = file_name.find_last_of('.');
+    if (dot == std::string::npos || dot == 0)
+        return file_name;
+    return file_name.substr(0, dot);
+}
+
+void ScanDirectory(const std::string& dir, SystemKey sys, std::vector<RomEntry>* out)
+{
+    char pattern[520];
+    _snprintf(pattern, sizeof(pattern) - 1, "%s\\*", dir.c_str());
+    pattern[sizeof(pattern) - 1] = '\0';
+
+    WIN32_FIND_DATAA fd;
+    HANDLE handle = FindFirstFileA(pattern, &fd);
+    if (handle == INVALID_HANDLE_VALUE)
+        return;
+
+    do
+    {
+        if (IsIgnoredFile(fd))
+            continue;
+
+        std::string file_name = fd.cFileName;
+        std::string ext = ExtractExtension(file_name);
+        if (!RomScanner::IsAcceptedExtension(sys, ext))
+            continue;
+
+        RomEntry entry;
+        entry.full_path = JoinPath(dir, file_name);
+        entry.short_name = StripExtension(file_name);
+        entry.ext = ext;
+        entry.crc32 = 0;
+#ifdef _XBOX
+        /*
+         * FatX 文件名为窄字符：已是 UTF-8 则直接使用；否则保持原样，
+         * 由 DrawText 的 GBK 兜底路径渲染，避免二次转码。
+         */
+        entry.display_name = entry.short_name;
+#else
+        entry.display_name = AnsiToUtf8(entry.short_name);
+#endif
+        out->push_back(entry);
+    } while (FindNextFileA(handle, &fd));
+
+    FindClose(handle);
+}
+
+struct RomEntryLess
+{
+    bool operator()(const RomEntry& a, const RomEntry& b) const
+    {
+        std::string an = ToLowerText(a.short_name);
+        std::string bn = ToLowerText(b.short_name);
+        if (an != bn)
+            return an < bn;
+        return a.full_path < b.full_path;
+    }
+};
+} /* namespace */
+
+const char* RomScanner::SystemDirName(SystemKey sys)
+{
+    switch (sys)
+    {
+    case SYS_NES:    return "nes";
+    case SYS_SEGA:   return "md";
+    case SYS_GBA:    return "gba";
+    case SYS_ARCADE: return "arcade";
+    default:         return "nes";
+    }
+}
+
+bool RomScanner::IsAcceptedExtension(SystemKey sys, const std::string& ext_lower)
+{
+    if (ext_lower.empty() || ext_lower[0] != '.')
+        return false;
+
+    switch (sys)
+    {
+    case SYS_NES:
+        return ext_lower == ".nes" || ext_lower == ".zip";
+    case SYS_SEGA:
+        return ext_lower == ".md" || ext_lower == ".bin" ||
+               ext_lower == ".gen" || ext_lower == ".smd" || ext_lower == ".zip";
+    case SYS_GBA:
+        return ext_lower == ".gba" || ext_lower == ".zip";
+    case SYS_ARCADE:
+        return ext_lower == ".zip";
+    default:
+        return false;
+    }
+}
+
+std::string RomScanner::ResolveRomRoot()
+{
+#ifdef _XBOX
+    for (int i = 0; i < 4; ++i)
+    {
+        char root[64];
+        _snprintf(root, sizeof(root) - 1, "Usb%d:\\Roms", i);
+        root[sizeof(root) - 1] = '\0';
+        if (DirectoryExists(root))
+            return std::string(root);
+    }
+    return "game:\\Roms";
+#else
+    std::string exe_dir = ExeDirectory();
+    if (!exe_dir.empty())
+        return JoinPath(exe_dir, "Roms");
+    return "Roms";
+#endif
+}
+
+std::vector<RomEntry> RomScanner::Scan(SystemKey sys)
+{
+    std::vector<RomEntry> result;
+    const char* sys_dir = SystemDirName(sys);
+
+#ifdef _XBOX
+    std::vector<std::string> candidates;
+    for (int i = 0; i < 4; ++i)
+    {
+        char root[64];
+        _snprintf(root, sizeof(root) - 1, "Usb%d:\\Roms\\%s", i, sys_dir);
+        root[sizeof(root) - 1] = '\0';
+        candidates.push_back(root);
+    }
+    {
+        char game_path[128];
+        _snprintf(game_path, sizeof(game_path) - 1, "game:\\Roms\\%s", sys_dir);
+        game_path[sizeof(game_path) - 1] = '\0';
+        candidates.push_back(game_path);
+    }
+#else
+    std::vector<std::string> candidates;
+    std::string exe_dir = ExeDirectory();
+    if (!exe_dir.empty())
+        candidates.push_back(JoinPath(JoinPath(exe_dir, "Roms"), sys_dir));
+
+    /* 工作目录回退：转为绝对路径，避免与 exe 同级目录重复。 */
+    char cwd[MAX_PATH];
+    std::string cwd_root;
+    if (GetCurrentDirectoryA(MAX_PATH, cwd) > 0)
+        cwd_root = std::string(cwd) + "\\Roms";
+    else
+        cwd_root = "Roms";
+
+    candidates.push_back(JoinPath(cwd_root, sys_dir));
+    if (sys == SYS_SEGA)
+        candidates.push_back(JoinPath(cwd_root, "Genesis"));
+    if (sys == SYS_ARCADE)
+        candidates.push_back(JoinPath(cwd_root, "fbneo"));
+#endif
+
+    bool found_dir = false;
+    for (size_t i = 0; i < candidates.size(); ++i)
+    {
+        if (!DirectoryExists(candidates[i]))
+            continue;
+        found_dir = true;
+        ScanDirectory(candidates[i], sys, &result);
+    }
+
+    if (!found_dir)
+    {
+        LJLog(LOG_LEVEL_WARN, "romdir missing", "rom directory not found for %s", sys_dir);
+        return result;
+    }
+
+    /* 去重：exe 同级目录与工作目录可能指向同一物理目录。 */
+    {
+        std::set<std::string> seen;
+        std::vector<RomEntry> unique;
+        for (size_t i = 0; i < result.size(); ++i)
+        {
+            std::string key = ToLowerText(result[i].full_path);
+            if (seen.insert(key).second)
+                unique.push_back(result[i]);
+        }
+        result.swap(unique);
+    }
+
+    std::sort(result.begin(), result.end(), RomEntryLess());
+
+    for (size_t i = 0; i < result.size(); ++i)
+    {
+        if (result[i].short_name.size() > 42)
+            LJLog(LOG_LEVEL_WARN, "fatx long name", "%s exceeds 42 chars", result[i].full_path.c_str());
+    }
+
+    LJLog(LOG_LEVEL_DEBUG, "rom scan", "%s: %d rom(s)", sys_dir, (int)result.size());
+    return result;
+}
+
+unsigned long RomScanner::ComputeCrc32(const std::string& file_path)
+{
+    FILE* fp = fopen(file_path.c_str(), "rb");
+    if (fp == NULL)
+        return 0;
+
+    unsigned long crc = 0xFFFFFFFFu;
+    unsigned char buffer[4096];
+    for (;;)
+    {
+        size_t read_size = fread(buffer, 1, sizeof(buffer), fp);
+        if (read_size == 0)
+            break;
+        for (size_t i = 0; i < read_size; ++i)
+        {
+            crc ^= buffer[i];
+            for (int bit = 0; bit < 8; ++bit)
+            {
+                if (crc & 1u)
+                    crc = (crc >> 1) ^ 0xEDB88320u;
+                else
+                    crc >>= 1;
+            }
+        }
+    }
+    fclose(fp);
+    return crc ^ 0xFFFFFFFFu;
+}

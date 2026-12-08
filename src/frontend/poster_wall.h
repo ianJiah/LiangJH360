@@ -1,0 +1,120 @@
+﻿#pragma once
+
+#include "d3d9_canvas.h"
+#include "gamepad_input.h"
+#include "launch_context.h"
+#include "offline_index.h"
+#include "rom_scanner.h"
+#include "texture_lru_cache.h"
+
+#include <string>
+#include <vector>
+
+struct DisplayCard
+{
+    std::string title;        /* UTF-8，索引标题或显示名 */
+    std::string short_name;   /* 磁盘编码，用于封面/路径 */
+    std::string display_name; /* UTF-8 短名，用于标题回退与中文关键字判断 */
+    std::string full_path;
+    std::string cover_key;
+    bool        has_rom;
+};
+
+struct GameCategory
+{
+    const char* name_zh;
+    const char* name_en;
+};
+
+/*
+ * 主海报墙：15% 左侧主机分类栏 + 85% 4x2 圆角卡片网格。
+ * 数据来自 RomScanner 真实目录扫描 + OfflineIndex 中文索引匹配。
+ */
+class PosterWall
+{
+public:
+    PosterWall();
+
+    void Init(IDirect3DDevice9* device);
+    void Shutdown();
+    void SetLanguage(int language);
+    void SetCategory(int category);
+    void SetPage(int page);
+    void SetShapeProbe(bool enable) { shape_probe_ = enable; }
+    bool IsShapeProbe() const { return shape_probe_; }
+    void ApplyReturnContext(const LaunchContext& ctx);
+    void Update(float delta_seconds);
+    void Render(D3D9Canvas& canvas);
+
+    bool WantsExit() const { return exit_; }
+
+    /* 供命令行自测使用：立即启动当前焦点游戏。 */
+    void LaunchFocusedGame();
+
+    /* 诊断输出（--dump-roms / --dump-cache）。 */
+    void DumpRoms();
+    void DumpCache();
+
+    /* 开启诊断日志（--dump-launch / --input-log）。 */
+    void SetDiagnostics(bool enable) { diagnostics_ = enable; }
+    void SetInputLog(bool enable) { input_log_ = enable; }
+
+private:
+    void ReloadCategory();
+    void BuildPage();
+    void ChangeCategory(int delta);
+    void MoveFocus(int dx, int dy);
+    void PollInput();
+    void TriggerLaunch();
+
+    void RenderSidebar(D3D9Canvas& canvas);
+    void RenderCards(D3D9Canvas& canvas);
+    void RenderHints(D3D9Canvas& canvas);
+    void RenderToast(D3D9Canvas& canvas);
+    void RenderExitConfirm(D3D9Canvas& canvas);
+    void RenderShapeProbe(D3D9Canvas& canvas);
+
+    const GameCategory& Category() const;
+    const DisplayCard& FocusedCard() const;
+    const char* T(const char* zh, const char* en) const;
+
+    std::string CoverPath(const std::string& short_name, const std::string& display_name,
+                          const char* ext) const;
+
+#ifndef _XBOX
+    bool KeyDown(int virtual_key) const;
+#endif
+
+    int         category_;
+    int         page_;
+    int         focus_;
+    int         page_count_;
+    int         language_;   /* 0 = zh_CN, 1 = en_US */
+    bool        in_sidebar_;
+    bool        exit_;
+    bool        confirm_exit_;
+    bool        diagnostics_;
+    bool        input_log_;
+    bool        shape_probe_;
+    float       focus_scale_;
+    float       toast_timer_;
+    std::string toast_;
+    std::string app_dir_;
+    std::string asset_dir_;
+
+    std::vector<RomEntry>   roms_;
+    std::vector<DisplayCard> cards_;
+
+    TextureLRUCache cover_cache_;
+    GamepadInput    gamepad_;
+    DirRepeater     dir_repeater_;
+
+    bool prev_accept_;
+    bool prev_back_;
+    bool prev_save_;
+    bool prev_lb_;
+    bool prev_rb_;
+    bool prev_lang_;
+    bool prev_quit_;
+    bool prev_refresh_;
+};

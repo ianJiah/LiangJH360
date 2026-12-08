@@ -1,0 +1,191 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Source Files">
+      <UniqueIdentifier>{4FC737F1-C7A5-4376-A066-2A32D752A2FF}</UniqueIdentifier>
+      <Extensions>cpp;c;cxx;def;odl;idl;hpj;bat;asm;asmx</Extensions>
+    </Filter>
+    <Filter Include="Header Files">
+      <UniqueIdentifier>{93995380-89BD-4b04-88EB-625FBE52EBFB}</UniqueIdentifier>
+      <Extensions>h;hpp;hxx;hm;inl;inc;xsd</Extensions>
+    </Filter>
+    <Filter Include="gpu_duck">
+      <UniqueIdentifier>{a1b2c3d4-e5f6-7890-abcd-ef0123456789}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="gpu_unai">
+      <UniqueIdentifier>{b2c3d4e5-f607-1890-bcde-f01234567890}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="..\..\..\plugins\xbox_soft\cfg.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\plugins\xbox_soft\draw_ok.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\plugins\xbox_soft\fps.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\plugins\xbox_soft\gpu.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\plugins\xbox_soft\key.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\plugins\xbox_soft\menu.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\plugins\xbox_soft\prim.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\plugins\xbox_soft\soft.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\plugins\xbox_soft\peops_prof.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\plugins\xbox_soft\xb_video.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\plugins\xbox_soft\zn.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\plugins\gpu_duck\gpu_duck_driver.cpp">
+      <Filter>gpu_duck</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\plugins\gpu_duck\gpu_duck_sw_backend.cpp">
+      <Filter>gpu_duck</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\plugins\gpu_duck\gpu_duck_hw_d3d9.cpp">
+      <Filter>gpu_duck</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\plugins\gpu_unai\gpu_unai_driver.cpp">
+      <Filter>gpu_unai</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="..\..\..\plugins\xbox_soft\cfg.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\plugins\xbox_soft\draw.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\plugins\xbox_soft\externals.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\plugins\xbox_soft\fps.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\plugins\xbox_soft\gpu.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\plugins\xbox_soft\hq2x.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\plugins\xbox_soft\hq3x.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\plugins\xbox_soft\interp.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\plugins\xbox_soft\key.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\plugins\xbox_soft\menu.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\plugins\xbox_soft\prim.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\plugins\xbox_soft\soft.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\plugins\xbox_soft\peops_prof.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\plugins\xbox_soft\swap.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\plugins\xbox_soft\xb_video.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\plugins\gpu_duck\gpu_duck_bitfield.h">
+      <Filter>gpu_duck</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\plugins\gpu_duck\gpu_duck_c_api.h">
+      <Filter>gpu_duck</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\plugins\gpu_duck\gpu_duck_compat.h">
+      <Filter>gpu_duck</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\plugins\gpu_duck\gpu_duck_driver.h">
+      <Filter>gpu_duck</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\plugins\gpu_duck\gpu_duck_gpu_backend.h">
+      <Filter>gpu_duck</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\plugins\gpu_duck\gpu_duck_gpu_types.h">
+      <Filter>gpu_duck</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\plugins\gpu_duck\gpu_duck_rectangle.h">
+      <Filter>gpu_duck</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\plugins\gpu_duck\gpu_duck_sw_backend.h">
+      <Filter>gpu_duck</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\plugins\gpu_duck\gpu_duck_types.h">
+      <Filter>gpu_duck</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\plugins\gpu_unai\arm_features.h">
+      <Filter>gpu_unai</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\plugins\gpu_unai\compiler_features.h">
+      <Filter>gpu_unai</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\plugins\gpu_unai\gpu.h">
+      <Filter>gpu_unai</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\plugins\gpu_unai\gpu_command.h">
+      <Filter>gpu_unai</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\plugins\gpu_unai\gpu_fixedpoint.h">
+      <Filter>gpu_unai</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\plugins\gpu_unai\gpu_inner.h">
+      <Filter>gpu_unai</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\plugins\gpu_unai\gpu_inner_blend.h">
+      <Filter>gpu_unai</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\plugins\gpu_unai\gpu_inner_light.h">
+      <Filter>gpu_unai</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\plugins\gpu_unai\gpu_inner_quantization.h">
+      <Filter>gpu_unai</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\plugins\gpu_unai\gpu_raster_image.h">
+      <Filter>gpu_unai</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\plugins\gpu_unai\gpu_raster_line.h">
+      <Filter>gpu_unai</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\plugins\gpu_unai\gpu_raster_polygon.h">
+      <Filter>gpu_unai</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\plugins\gpu_unai\gpu_raster_sprite.h">
+      <Filter>gpu_unai</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\plugins\gpu_unai\gpu_unai.h">
+      <Filter>gpu_unai</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\plugins\gpu_unai\gpu_unai_compat.h">
+      <Filter>gpu_unai</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\plugins\gpu_unai\gpu_unai_driver.h">
+      <Filter>gpu_unai</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="ReadMe.txt" />
+  </ItemGroup>
+</Project>

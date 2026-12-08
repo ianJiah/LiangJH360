@@ -1,0 +1,381 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Source Files">
+      <UniqueIdentifier>{4FC737F1-C7A5-4376-A066-2A32D752A2FF}</UniqueIdentifier>
+      <Extensions>cpp;c;cc;cxx;def;odl;idl;hpj;bat;asm;asmx</Extensions>
+    </Filter>
+    <Filter Include="Header Files">
+      <UniqueIdentifier>{93995380-89BD-4b04-88EB-625FBE52EBFB}</UniqueIdentifier>
+      <Extensions>h;hpp;hxx;hm;inl;inc;xsd</Extensions>
+    </Filter>
+    <Filter Include="Resource Files">
+      <UniqueIdentifier>{67DA6AB6-F800-4c08-8B7A-83BB121AAD01}</UniqueIdentifier>
+      <Extensions>rc;ico;cur;bmp;dlg;rc2;rct;bin;rgs;gif;jpg;jpeg;jpe;resx;tiff;tif;png;wav;mfcribbon-ms</Extensions>
+    </Filter>
+    <Filter Include="Source Files\m68000">
+      <UniqueIdentifier>{3e91ff8c-20ea-4484-bbe6-80d0693561c0}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\c68k">
+      <UniqueIdentifier>{01766cf4-1f70-40ba-8cf1-c9a7dcd2d5fd}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\x68k">
+      <UniqueIdentifier>{16342cfc-2de0-4fd1-909b-fdf5357c37a1}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\libretro">
+      <UniqueIdentifier>{d353270b-c41f-4c13-9a42-4b6e210267b7}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\fmgen">
+      <UniqueIdentifier>{704caf3b-0d11-426d-8083-bec7f7d0bd8d}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\libretro-common">
+      <UniqueIdentifier>{6897ff51-6bab-43c8-9290-c50152451ad9}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\musashi">
+      <UniqueIdentifier>{8baa37f1-4c83-46a7-9f80-506e0b5762c6}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\midi">
+      <UniqueIdentifier>{712569c2-888c-4931-b299-ede86e65a1f4}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\m68000\c68k">
+      <UniqueIdentifier>{db4c2da2-85e0-445c-81a2-4346a251f826}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\midi\sc55">
+      <UniqueIdentifier>{810830a4-f50e-4c71-9dc5-2cfa7ed0b9f5}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\midi\midiemu">
+      <UniqueIdentifier>{2ca860d3-3723-4630-93a5-cb4496741a5e}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\midi\mt32emu">
+      <UniqueIdentifier>{33c7f432-cd79-4901-998d-2eb999e68d52}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="libretro.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="m68000\m68000.c">
+      <Filter>Source Files\m68000</Filter>
+    </ClCompile>
+    <ClCompile Include="x68k\adpcm.c">
+      <Filter>Source Files\x68k</Filter>
+    </ClCompile>
+    <ClCompile Include="x68k\bg.c">
+      <Filter>Source Files\x68k</Filter>
+    </ClCompile>
+    <ClCompile Include="x68k\crtc.c">
+      <Filter>Source Files\x68k</Filter>
+    </ClCompile>
+    <ClCompile Include="x68k\disk_d88.c">
+      <Filter>Source Files\x68k</Filter>
+    </ClCompile>
+    <ClCompile Include="x68k\disk_dim.c">
+      <Filter>Source Files\x68k</Filter>
+    </ClCompile>
+    <ClCompile Include="x68k\disk_xdf.c">
+      <Filter>Source Files\x68k</Filter>
+    </ClCompile>
+    <ClCompile Include="x68k\dmac.c">
+      <Filter>Source Files\x68k</Filter>
+    </ClCompile>
+    <ClCompile Include="x68k\fdc.c">
+      <Filter>Source Files\x68k</Filter>
+    </ClCompile>
+    <ClCompile Include="x68k\fdd.c">
+      <Filter>Source Files\x68k</Filter>
+    </ClCompile>
+    <ClCompile Include="x68k\gvram.c">
+      <Filter>Source Files\x68k</Filter>
+    </ClCompile>
+    <ClCompile Include="x68k\ioc.c">
+      <Filter>Source Files\x68k</Filter>
+    </ClCompile>
+    <ClCompile Include="x68k\irqh.c">
+      <Filter>Source Files\x68k</Filter>
+    </ClCompile>
+    <ClCompile Include="x68k\mem_wrap.c">
+      <Filter>Source Files\x68k</Filter>
+    </ClCompile>
+    <ClCompile Include="x68k\mercury.c">
+      <Filter>Source Files\x68k</Filter>
+    </ClCompile>
+    <ClCompile Include="x68k\mfp.c">
+      <Filter>Source Files\x68k</Filter>
+    </ClCompile>
+    <ClCompile Include="x68k\midi.c">
+      <Filter>Source Files\x68k</Filter>
+    </ClCompile>
+    <ClCompile Include="x68k\palette.c">
+      <Filter>Source Files\x68k</Filter>
+    </ClCompile>
+    <ClCompile Include="x68k\pia.c">
+      <Filter>Source Files\x68k</Filter>
+    </ClCompile>
+    <ClCompile Include="x68k\rtc.c">
+      <Filter>Source Files\x68k</Filter>
+    </ClCompile>
+    <ClCompile Include="x68k\sasi.c">
+      <Filter>Source Files\x68k</Filter>
+    </ClCompile>
+    <ClCompile Include="x68k\scc.c">
+      <Filter>Source Files\x68k</Filter>
+    </ClCompile>
+    <ClCompile Include="x68k\scsi.c">
+      <Filter>Source Files\x68k</Filter>
+    </ClCompile>
+    <ClCompile Include="x68k\sram.c">
+      <Filter>Source Files\x68k</Filter>
+    </ClCompile>
+    <ClCompile Include="x68k\sysport.c">
+      <Filter>Source Files\x68k</Filter>
+    </ClCompile>
+    <ClCompile Include="x68k\tvram.c">
+      <Filter>Source Files\x68k</Filter>
+    </ClCompile>
+    <ClCompile Include="libretro\dosio.c">
+      <Filter>Source Files\libretro</Filter>
+    </ClCompile>
+    <ClCompile Include="libretro\dswin.c">
+      <Filter>Source Files\libretro</Filter>
+    </ClCompile>
+    <ClCompile Include="libretro\fake.c">
+      <Filter>Source Files\libretro</Filter>
+    </ClCompile>
+    <ClCompile Include="libretro\joystick.c">
+      <Filter>Source Files\libretro</Filter>
+    </ClCompile>
+    <ClCompile Include="libretro\keyboard.c">
+      <Filter>Source Files\libretro</Filter>
+    </ClCompile>
+    <ClCompile Include="libretro\mouse.c">
+      <Filter>Source Files\libretro</Filter>
+    </ClCompile>
+    <ClCompile Include="libretro\peace.c">
+      <Filter>Source Files\libretro</Filter>
+    </ClCompile>
+    <ClCompile Include="libretro\prop.c">
+      <Filter>Source Files\libretro</Filter>
+    </ClCompile>
+    <ClCompile Include="libretro\state.c">
+      <Filter>Source Files\libretro</Filter>
+    </ClCompile>
+    <ClCompile Include="libretro\timer.c">
+      <Filter>Source Files\libretro</Filter>
+    </ClCompile>
+    <ClCompile Include="libretro\windraw.c">
+      <Filter>Source Files\libretro</Filter>
+    </ClCompile>
+    <ClCompile Include="libretro\winui.c">
+      <Filter>Source Files\libretro</Filter>
+    </ClCompile>
+    <ClCompile Include="fmgen\fmg_wrap.cpp">
+      <Filter>Source Files\fmgen</Filter>
+    </ClCompile>
+    <ClCompile Include="fmgen\fmgen.cpp">
+      <Filter>Source Files\fmgen</Filter>
+    </ClCompile>
+    <ClCompile Include="fmgen\fmtimer.cpp">
+      <Filter>Source Files\fmgen</Filter>
+    </ClCompile>
+    <ClCompile Include="fmgen\opm.cpp">
+      <Filter>Source Files\fmgen</Filter>
+    </ClCompile>
+    <ClCompile Include="fmgen\opna.cpp">
+      <Filter>Source Files\fmgen</Filter>
+    </ClCompile>
+    <ClCompile Include="fmgen\psg.cpp">
+      <Filter>Source Files\fmgen</Filter>
+    </ClCompile>
+    <ClCompile Include="libretro-common\compat\compat_posix_string.c">
+      <Filter>Source Files\libretro-common</Filter>
+    </ClCompile>
+    <ClCompile Include="libretro-common\compat\compat_snprintf.c">
+      <Filter>Source Files\libretro-common</Filter>
+    </ClCompile>
+    <ClCompile Include="libretro-common\compat\compat_strcasestr.c">
+      <Filter>Source Files\libretro-common</Filter>
+    </ClCompile>
+    <ClCompile Include="libretro-common\compat\compat_strl.c">
+      <Filter>Source Files\libretro-common</Filter>
+    </ClCompile>
+    <ClCompile Include="libretro-common\compat\fopen_utf8.c">
+      <Filter>Source Files\libretro-common</Filter>
+    </ClCompile>
+    <ClCompile Include="libretro-common\encodings\encoding_utf.c">
+      <Filter>Source Files\libretro-common</Filter>
+    </ClCompile>
+    <ClCompile Include="libretro-common\file\file_path.c">
+      <Filter>Source Files\libretro-common</Filter>
+    </ClCompile>
+    <ClCompile Include="libretro-common\file\file_path_io.c">
+      <Filter>Source Files\libretro-common</Filter>
+    </ClCompile>
+    <ClCompile Include="libretro-common\file\retro_dirent.c">
+      <Filter>Source Files\libretro-common</Filter>
+    </ClCompile>
+    <ClCompile Include="libretro-common\streams\file_stream.c">
+      <Filter>Source Files\libretro-common</Filter>
+    </ClCompile>
+    <ClCompile Include="libretro-common\streams\file_stream_transforms.c">
+      <Filter>Source Files\libretro-common</Filter>
+    </ClCompile>
+    <ClCompile Include="libretro-common\string\stdstring.c">
+      <Filter>Source Files\libretro-common</Filter>
+    </ClCompile>
+    <ClCompile Include="libretro-common\time\rtime.c">
+      <Filter>Source Files\libretro-common</Filter>
+    </ClCompile>
+    <ClCompile Include="libretro-common\vfs\vfs_implementation.c">
+      <Filter>Source Files\libretro-common</Filter>
+    </ClCompile>
+    <ClCompile Include="m68000\musashi\m68kcpu.c">
+      <Filter>Source Files\musashi</Filter>
+    </ClCompile>
+    <ClCompile Include="m68000\musashi\m68kops.c">
+      <Filter>Source Files\musashi</Filter>
+    </ClCompile>
+    <ClCompile Include="m68000\musashi\softfloat\softfloat.c">
+      <Filter>Source Files\musashi</Filter>
+    </ClCompile>
+    <ClCompile Include="libretro\zipdisk.c">
+      <Filter>Source Files\libretro</Filter>
+    </ClCompile>
+    <ClCompile Include="m68000\c68k\c68k.c">
+      <Filter>Source Files\c68k</Filter>
+    </ClCompile>
+    <ClCompile Include="m68000\c68k\c68kexec.c">
+      <Filter>Source Files\c68k</Filter>
+    </ClCompile>
+    <ClCompile Include="libretro-common\formats\zip\rzip_archive.c">
+      <Filter>Source Files\libretro</Filter>
+    </ClCompile>
+    <ClCompile Include="libretro-common\encodings\encoding_crc32.c">
+      <Filter>Source Files\libretro</Filter>
+    </ClCompile>
+    <ClCompile Include="libretro-common\encodings\encoding_deflate.c">
+      <Filter>Source Files\libretro</Filter>
+    </ClCompile>
+    <ClCompile Include="libretro-common\features\features_cpu.c">
+      <Filter>Source Files\libretro</Filter>
+    </ClCompile>
+    <ClCompile Include="midi\sc55\sc55.c">
+      <Filter>Source Files\midi\sc55</Filter>
+    </ClCompile>
+    <ClCompile Include="midi\midiemu\midiemu_libretro.c">
+      <Filter>Source Files\midi\midiemu</Filter>
+    </ClCompile>
+    <ClCompile Include="midi\mt32emu\mt32emu_libretro.cpp">
+      <Filter>Source Files\midi\mt32emu</Filter>
+    </ClCompile>
+    <ClCompile Include="libretro-common\rthreads\rthreads.c">
+      <Filter>Source Files\libretro-common</Filter>
+    </ClCompile>
+    <ClCompile Include="midi\mt32emu\munt\mt32emu\src\Analog.cpp">
+      <Filter>Source Files\midi\mt32emu</Filter>
+    </ClCompile>
+    <ClCompile Include="midi\mt32emu\munt\mt32emu\src\BReverbModel.cpp">
+      <Filter>Source Files\midi\mt32emu</Filter>
+    </ClCompile>
+    <ClCompile Include="midi\mt32emu\munt\mt32emu\src\Display.cpp">
+      <Filter>Source Files\midi\mt32emu</Filter>
+    </ClCompile>
+    <ClCompile Include="midi\mt32emu\munt\mt32emu\src\File.cpp">
+      <Filter>Source Files\midi\mt32emu</Filter>
+    </ClCompile>
+    <ClCompile Include="midi\mt32emu\munt\mt32emu\src\FileStream.cpp">
+      <Filter>Source Files\midi\mt32emu</Filter>
+    </ClCompile>
+    <ClCompile Include="midi\mt32emu\munt\mt32emu\src\LA32FloatWaveGenerator.cpp">
+      <Filter>Source Files\midi\mt32emu</Filter>
+    </ClCompile>
+    <ClCompile Include="midi\mt32emu\munt\mt32emu\src\LA32Ramp.cpp">
+      <Filter>Source Files\midi\mt32emu</Filter>
+    </ClCompile>
+    <ClCompile Include="midi\mt32emu\munt\mt32emu\src\LA32WaveGenerator.cpp">
+      <Filter>Source Files\midi\mt32emu</Filter>
+    </ClCompile>
+    <ClCompile Include="midi\mt32emu\munt\mt32emu\src\MidiStreamParser.cpp">
+      <Filter>Source Files\midi\mt32emu</Filter>
+    </ClCompile>
+    <ClCompile Include="midi\mt32emu\munt\mt32emu\src\Part.cpp">
+      <Filter>Source Files\midi\mt32emu</Filter>
+    </ClCompile>
+    <ClCompile Include="midi\mt32emu\munt\mt32emu\src\Partial.cpp">
+      <Filter>Source Files\midi\mt32emu</Filter>
+    </ClCompile>
+    <ClCompile Include="midi\mt32emu\munt\mt32emu\src\PartialManager.cpp">
+      <Filter>Source Files\midi\mt32emu</Filter>
+    </ClCompile>
+    <ClCompile Include="midi\mt32emu\munt\mt32emu\src\Poly.cpp">
+      <Filter>Source Files\midi\mt32emu</Filter>
+    </ClCompile>
+    <ClCompile Include="midi\mt32emu\munt\mt32emu\src\ROMInfo.cpp">
+      <Filter>Source Files\midi\mt32emu</Filter>
+    </ClCompile>
+    <ClCompile Include="midi\mt32emu\munt\mt32emu\src\SampleRateConverter.cpp">
+      <Filter>Source Files\midi\mt32emu</Filter>
+    </ClCompile>
+    <ClCompile Include="midi\mt32emu\munt\mt32emu\src\Synth.cpp">
+      <Filter>Source Files\midi\mt32emu</Filter>
+    </ClCompile>
+    <ClCompile Include="midi\mt32emu\munt\mt32emu\src\Tables.cpp">
+      <Filter>Source Files\midi\mt32emu</Filter>
+    </ClCompile>
+    <ClCompile Include="midi\mt32emu\munt\mt32emu\src\TVA.cpp">
+      <Filter>Source Files\midi\mt32emu</Filter>
+    </ClCompile>
+    <ClCompile Include="midi\mt32emu\munt\mt32emu\src\TVF.cpp">
+      <Filter>Source Files\midi\mt32emu</Filter>
+    </ClCompile>
+    <ClCompile Include="midi\mt32emu\munt\mt32emu\src\TVP.cpp">
+      <Filter>Source Files\midi\mt32emu</Filter>
+    </ClCompile>
+    <ClCompile Include="midi\mt32emu\munt\mt32emu\src\sha1\sha1.cpp">
+      <Filter>Source Files\midi\mt32emu</Filter>
+    </ClCompile>
+    <ClCompile Include="midi\mt32emu\munt\mt32emu\src\c_interface\c_interface.cpp">
+      <Filter>Source Files\midi\mt32emu</Filter>
+    </ClCompile>
+    <ClCompile Include="midi\mt32emu\munt\mt32emu\src\srchelper\srctools\src\FIRResampler.cpp">
+      <Filter>Source Files\midi\mt32emu</Filter>
+    </ClCompile>
+    <ClCompile Include="midi\mt32emu\munt\mt32emu\src\srchelper\srctools\src\IIR2xResampler.cpp">
+      <Filter>Source Files\midi\mt32emu</Filter>
+    </ClCompile>
+    <ClCompile Include="midi\mt32emu\munt\mt32emu\src\srchelper\srctools\src\LinearResampler.cpp">
+      <Filter>Source Files\midi\mt32emu</Filter>
+    </ClCompile>
+    <ClCompile Include="midi\mt32emu\munt\mt32emu\src\srchelper\srctools\src\ResamplerModel.cpp">
+      <Filter>Source Files\midi\mt32emu</Filter>
+    </ClCompile>
+    <ClCompile Include="midi\mt32emu\munt\mt32emu\src\srchelper\srctools\src\SincResampler.cpp">
+      <Filter>Source Files\midi\mt32emu</Filter>
+    </ClCompile>
+    <ClCompile Include="midi\mt32emu\munt\mt32emu\src\srchelper\InternalResampler.cpp">
+      <Filter>Source Files\midi\mt32emu</Filter>
+    </ClCompile>
+    <ClCompile Include="midi\midi_shadow.c">
+      <Filter>Source Files\midi</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="libretro-common\include\compat\msvc.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="libretro_core_options.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="libretro_core_options_intl.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="libretro-common\include\libretro.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="libretro\compiler.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="libretro\keytbl.inc">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+  </ItemGroup>
+</Project>

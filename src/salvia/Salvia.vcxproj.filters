@@ -1,0 +1,518 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Source Files">
+      <UniqueIdentifier>{4FC737F1-C7A5-4376-A066-2A32D752A2FF}</UniqueIdentifier>
+      <Extensions>cpp;c;cxx;def;odl;idl;hpj;bat;asm;asmx</Extensions>
+    </Filter>
+    <Filter Include="Header Files">
+      <UniqueIdentifier>{93995380-89BD-4b04-88EB-625FBE52EBFB}</UniqueIdentifier>
+      <Extensions>h;hpp;hxx;hm;inl;inc;xsd</Extensions>
+    </Filter>
+    <Filter Include="Source Files\frontend">
+      <UniqueIdentifier>{a18d684a-452e-4ae1-822c-29792654f581}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\frontend\ui">
+      <UniqueIdentifier>{13999ce8-f32a-4140-ab1d-fcd1e918e415}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\image">
+      <UniqueIdentifier>{67ef5d98-0f16-4b00-8b44-5e24922f8acf}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\http">
+      <UniqueIdentifier>{bdfaa2a0-a1ba-4757-a1ba-e1831c0172e1}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\retroachievements">
+      <UniqueIdentifier>{91551e6c-fbbc-4498-8876-b88132749ad9}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="i18n">
+      <UniqueIdentifier>{90a15aba-848c-4278-a6b7-9e67c7c7b953}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\io">
+      <UniqueIdentifier>{e5fe074d-9b3d-4941-bc26-0e53b5776767}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\so">
+      <UniqueIdentifier>{0f1ab722-9f2c-426c-9024-9a14bcc21513}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\video">
+      <UniqueIdentifier>{34e49a88-2b56-498c-8ead-810dae206e28}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\cheats">
+      <UniqueIdentifier>{78c871d8-1661-495d-bff5-44c890aab6ad}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\frontend\menus">
+      <UniqueIdentifier>{fdfd4269-cd2e-465e-a510-69791b273493}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\soft_filters">
+      <UniqueIdentifier>{48d57c08-2d2f-4508-a161-18badc8ddf08}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\audio">
+      <UniqueIdentifier>{6a31f4d2-36de-4d09-86ab-7be0e5ea2e6a}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\db">
+      <UniqueIdentifier>{89dfc58a-c5f7-4294-924b-5c7c6424a59c}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\unzip">
+      <UniqueIdentifier>{6b1f3c2e-8d4a-4f7e-9c21-5a0e7d3b9f14}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\unzip\lzma">
+      <UniqueIdentifier>{c47e2a90-1b5d-4e38-a6f2-93d0b8e1c5a7}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="io\filelist.h">
+      <Filter>Header Files</Filter>
+    </ClCompile>
+    <ClCompile Include="io\hqx_2\hq2x.c">
+      <Filter>Source Files\soft_filters</Filter>
+    </ClCompile>
+    <ClCompile Include="io\xbrz\xbrz.cpp">
+      <Filter>Source Files\soft_filters</Filter>
+    </ClCompile>
+    <ClCompile Include="io\hq2xbox\hq2xx.cpp">
+      <Filter>Source Files\soft_filters</Filter>
+    </ClCompile>
+    <ClCompile Include="io\hqx_2\hq3x.c">
+      <Filter>Source Files\soft_filters</Filter>
+    </ClCompile>
+    <ClCompile Include="io\hqx_2\init.c">
+      <Filter>Source Files\soft_filters</Filter>
+    </ClCompile>
+    <ClCompile Include="engine.cpp">
+      <Filter>Source Files\frontend</Filter>
+    </ClCompile>
+    <ClCompile Include="io\cursorgestor.cpp">
+      <Filter>Source Files\frontend\ui</Filter>
+    </ClCompile>
+    <ClCompile Include="uiobjects\listmenu.cpp">
+      <Filter>Source Files\frontend\ui</Filter>
+    </ClCompile>
+    <ClCompile Include="uiobjects\image.cpp">
+      <Filter>Source Files\frontend\ui</Filter>
+    </ClCompile>
+    <ClCompile Include="uiobjects\object.cpp">
+      <Filter>Source Files\frontend\ui</Filter>
+    </ClCompile>
+    <ClCompile Include="uiobjects\textarea.cpp">
+      <Filter>Source Files\frontend\ui</Filter>
+    </ClCompile>
+    <ClCompile Include="io\sync.cpp">
+      <Filter>Source Files\frontend</Filter>
+    </ClCompile>
+    <ClCompile Include="gfx\SDL_gfxBlitFunc.c">
+      <Filter>Source Files\image</Filter>
+    </ClCompile>
+    <ClCompile Include="gfx\SDL_gfxPrimitives.c">
+      <Filter>Source Files\image</Filter>
+    </ClCompile>
+    <ClCompile Include="gfx\SDL_rotozoom.c">
+      <Filter>Source Files\image</Filter>
+    </ClCompile>
+    <ClCompile Include="image\lodepng.cpp">
+      <Filter>Source Files\image</Filter>
+    </ClCompile>
+    <ClCompile Include="http\pugixml.cpp">
+      <Filter>Source Files\http</Filter>
+    </ClCompile>
+    <ClCompile Include="http\httputil.cpp">
+      <Filter>Source Files\http</Filter>
+    </ClCompile>
+    <ClCompile Include="http\scrapper.cpp">
+      <Filter>Source Files\http</Filter>
+    </ClCompile>
+    <ClCompile Include="utils\langmanager.cpp">
+      <Filter>Source Files\frontend</Filter>
+    </ClCompile>
+    <ClCompile Include="http\badgedownloader.cpp">
+      <Filter>Source Files\http</Filter>
+    </ClCompile>
+    <ClCompile Include="http\achievements.cpp">
+      <Filter>Source Files\http</Filter>
+    </ClCompile>
+    <ClCompile Include="io\joystick.cpp">
+      <Filter>Source Files\io</Filter>
+    </ClCompile>
+    <ClCompile Include="io\dirutil.cpp">
+      <Filter>Source Files\io</Filter>
+    </ClCompile>
+    <ClCompile Include="io\crccache.cpp">
+      <Filter>Source Files\io</Filter>
+    </ClCompile>
+    <ClCompile Include="unzip\sevenzip.cpp">
+      <Filter>Source Files\unzip</Filter>
+    </ClCompile>
+    <ClCompile Include="unzip\lzma\7zAlloc.c">
+      <Filter>Source Files\unzip\lzma</Filter>
+    </ClCompile>
+    <ClCompile Include="unzip\lzma\7zArcIn.c">
+      <Filter>Source Files\unzip\lzma</Filter>
+    </ClCompile>
+    <ClCompile Include="unzip\lzma\7zBuf.c">
+      <Filter>Source Files\unzip\lzma</Filter>
+    </ClCompile>
+    <ClCompile Include="unzip\lzma\7zCrc.c">
+      <Filter>Source Files\unzip\lzma</Filter>
+    </ClCompile>
+    <ClCompile Include="unzip\lzma\7zCrcOpt.c">
+      <Filter>Source Files\unzip\lzma</Filter>
+    </ClCompile>
+    <ClCompile Include="unzip\lzma\7zDec.c">
+      <Filter>Source Files\unzip\lzma</Filter>
+    </ClCompile>
+    <ClCompile Include="unzip\lzma\7zFile.c">
+      <Filter>Source Files\unzip\lzma</Filter>
+    </ClCompile>
+    <ClCompile Include="unzip\lzma\7zStream.c">
+      <Filter>Source Files\unzip\lzma</Filter>
+    </ClCompile>
+    <ClCompile Include="unzip\lzma\Bcj2.c">
+      <Filter>Source Files\unzip\lzma</Filter>
+    </ClCompile>
+    <ClCompile Include="unzip\lzma\Bra.c">
+      <Filter>Source Files\unzip\lzma</Filter>
+    </ClCompile>
+    <ClCompile Include="unzip\lzma\Bra86.c">
+      <Filter>Source Files\unzip\lzma</Filter>
+    </ClCompile>
+    <ClCompile Include="unzip\lzma\BraIA64.c">
+      <Filter>Source Files\unzip\lzma</Filter>
+    </ClCompile>
+    <ClCompile Include="unzip\lzma\CpuArch.c">
+      <Filter>Source Files\unzip\lzma</Filter>
+    </ClCompile>
+    <ClCompile Include="unzip\lzma\Delta.c">
+      <Filter>Source Files\unzip\lzma</Filter>
+    </ClCompile>
+    <ClCompile Include="unzip\lzma\Lzma2Dec.c">
+      <Filter>Source Files\unzip\lzma</Filter>
+    </ClCompile>
+    <ClCompile Include="unzip\lzma\LzmaDec.c">
+      <Filter>Source Files\unzip\lzma</Filter>
+    </ClCompile>
+    <ClInclude Include="unzip\sevenzip.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="unzip\lzma\salvia_7z_rename.h">
+      <Filter>Source Files\unzip\lzma</Filter>
+    </ClInclude>
+    <ClCompile Include="io\fileio.cpp">
+      <Filter>Source Files\io</Filter>
+    </ClCompile>
+    <ClCompile Include="io\cfgloader.cpp">
+      <Filter>Source Files\io</Filter>
+    </ClCompile>
+    <ClCompile Include="io\hotkeys.cpp">
+      <Filter>Source Files\io</Filter>
+    </ClCompile>
+    <ClCompile Include="so\launcher.cpp">
+      <Filter>Source Files\so</Filter>
+    </ClCompile>
+    <ClCompile Include="so\soutils.cpp">
+      <Filter>Source Files\so</Filter>
+    </ClCompile>
+    <ClCompile Include="image\icons.cpp">
+      <Filter>Source Files\image</Filter>
+    </ClCompile>
+    <ClCompile Include="io\filepackage.cpp">
+      <Filter>Source Files\io</Filter>
+    </ClCompile>
+    <ClCompile Include="video\win_d3d9.cpp">
+      <Filter>Source Files\video</Filter>
+    </ClCompile>
+    <ClCompile Include="video\shaderpreset.cpp">
+      <Filter>Source Files\video</Filter>
+    </ClCompile>
+    <ClCompile Include="font\fonts.cpp">
+      <Filter>Source Files\io</Filter>
+    </ClCompile>
+    <ClCompile Include="utils\logger.cpp">
+      <Filter>Source Files\io</Filter>
+    </ClCompile>
+    <ClCompile Include="http\gamefaqs.cpp">
+      <Filter>Source Files\http</Filter>
+    </ClCompile>
+    <ClCompile Include="cheats\cheatmanager.cpp">
+      <Filter>Source Files\cheats</Filter>
+    </ClCompile>
+    <ClCompile Include="cheats\rdbreader.cpp">
+      <Filter>Source Files\cheats</Filter>
+    </ClCompile>
+    <ClCompile Include="retroachievements\CHDHashed.cpp">
+      <Filter>Source Files\retroachievements</Filter>
+    </ClCompile>
+    <ClCompile Include="retroachievements\HashCHD.cpp">
+      <Filter>Source Files\retroachievements</Filter>
+    </ClCompile>
+    <ClCompile Include="const\constant.cpp">
+      <Filter>Source Files\frontend</Filter>
+    </ClCompile>
+    <ClCompile Include="menus\gamemenu.cpp">
+      <Filter>Source Files\frontend\menus</Filter>
+    </ClCompile>
+    <ClCompile Include="menus\gestormenus.cpp">
+      <Filter>Source Files\frontend\menus</Filter>
+    </ClCompile>
+    <ClCompile Include="libretro\libretro_stub.c">
+      <Filter>Source Files\so</Filter>
+    </ClCompile>
+    <ClCompile Include="salvia.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="menus\menuassetloader.cpp">
+      <Filter>Source Files\frontend\menus</Filter>
+    </ClCompile>
+    <ClCompile Include="$(SolutionDir)third_party\libs\libretro-common\formats\mp3\rmp3.c">
+      <Filter>Source Files\audio</Filter>
+    </ClCompile>
+    <ClCompile Include="audio\midisynth.cpp">
+      <Filter>Source Files\audio</Filter>
+    </ClCompile>
+    <ClCompile Include="audio\sc55synth.cpp">
+      <Filter>Source Files\audio</Filter>
+    </ClCompile>
+    <ClCompile Include="audio\sc55_frontend.c">
+      <Filter>Source Files\audio</Filter>
+    </ClCompile>
+    <ClCompile Include="io\presentclock.cpp">
+      <Filter>Source Files\io</Filter>
+    </ClCompile>
+    <ClCompile Include="db\sqlite3.c">
+      <Filter>Source Files\db</Filter>
+    </ClCompile>
+    <ClCompile Include="audio\mt32_frontend.cpp">
+      <Filter>Source Files\audio</Filter>
+    </ClCompile>
+    <ClCompile Include="audio\mt32_frontend2.cpp">
+      <Filter>Source Files\audio</Filter>
+    </ClCompile>
+    <ClCompile Include="audio\mt32synth.cpp">
+      <Filter>Source Files\audio</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="const\constant.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="io\fileio.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="io\joystick.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="io\sync.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="engine.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="utils\logger.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="gfx\SDL_gfxPrimitives.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="gfx\SDL_gfxBlitFunc.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="gfx\SDL_gfxPrimitives_font.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="gfx\SDL_rotozoom.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="beans\structures.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="uiobjects\image.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="uiobjects\listmenu.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="uiobjects\object.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="uiobjects\textarea.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="uiobjects\tilemap.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="io\cfgloader.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="io\dirutil.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="io\crccache.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="io\fileprops.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="compat\dirent.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="font\utf8util.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="font\fonts.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="gfx\gfx_utils.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="font\Arimo_Regular.ttf.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="io\cursorgestor.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="unzip\GZipHelper.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="unzip\unziptool.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="menus\gestormenus.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="const\menuconst.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="so\launcher.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="const\cfgconst.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="libretro\vfs.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="io\video.h">
+      <Filter>Source Files\soft_filters</Filter>
+    </ClInclude>
+    <ClInclude Include="io\hq2xbox\hq2xx.h">
+      <Filter>Source Files\soft_filters</Filter>
+    </ClInclude>
+    <ClInclude Include="io\video_direct.h">
+      <Filter>Source Files\soft_filters</Filter>
+    </ClInclude>
+    <ClInclude Include="http\safedownloadqueue.h">
+      <Filter>Source Files\http</Filter>
+    </ClInclude>
+    <ClInclude Include="io\video_common.h">
+      <Filter>Source Files\soft_filters</Filter>
+    </ClInclude>
+    <ClInclude Include="io\progress_bar.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="libretro\libretro.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="http\achievements.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="io\inputscore.h">
+      <Filter>Source Files\io</Filter>
+    </ClInclude>
+    <ClInclude Include="io\inputsmenu.h">
+      <Filter>Source Files\io</Filter>
+    </ClInclude>
+    <ClInclude Include="io\keyboard.h">
+      <Filter>Source Files\io</Filter>
+    </ClInclude>
+    <ClInclude Include="unzip\ZipBrowser.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="io\filepackage.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="http\dev_credentials.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="video\win_d3d9.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="video\HLSLBackground.h">
+      <Filter>Source Files\video</Filter>
+    </ClInclude>
+    <ClInclude Include="video\shaderpreset.h">
+      <Filter>Source Files\video</Filter>
+    </ClInclude>
+    <ClInclude Include="video\salvia_shader_api.h">
+      <Filter>Source Files\video</Filter>
+    </ClInclude>
+    <ClInclude Include="http\gamefaqs.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="cheats\cheatmanager.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="cheats\rdbreader.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="menus\gamemenu.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="dischelper.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="image\icons.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="image\lodepng.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="http\scrapper.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="io\hotkeys.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="so\soutils.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="audio\audiorate.h">
+      <Filter>Source Files\audio</Filter>
+    </ClInclude>
+    <ClInclude Include="audio\audiobuffer.h">
+      <Filter>Source Files\audio</Filter>
+    </ClInclude>
+    <ClInclude Include="audio\musicplayer.h">
+      <Filter>Source Files\audio</Filter>
+    </ClInclude>
+    <ClInclude Include="audio\midisynth.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="audio\midireplay.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="audio\sc55synth.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="audio\sc55_frontend.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="$(SolutionDir)third_party\libs\tinysoundfont\tsf.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="audio\mt32map.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="$(SolutionDir)third_party\libs\rcheevos\include\rc_consoles.h">
+      <Filter>Source Files\retroachievements</Filter>
+    </ClInclude>
+    <ClInclude Include="io\statesram.h">
+      <Filter>Source Files\io</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="DistroWin\assets\i18n\en.ini">
+      <Filter>i18n</Filter>
+    </None>
+    <None Include="DistroWin\assets\i18n\es.ini">
+      <Filter>i18n</Filter>
+    </None>
+    <None Include="ClassDiagram1.cd" />
+  </ItemGroup>
+</Project>

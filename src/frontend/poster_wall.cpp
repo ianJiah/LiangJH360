@@ -1,0 +1,1222 @@
+﻿#include "poster_wall.h"
+
+#include "core_identity.h"
+#include "log_util.h"
+#include "platform_launcher.h"
+#include "text_encoding.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#ifdef _XBOX
+#include <xtl.h>
+#else
+#include <windows.h>
+#endif
+
+#ifndef INVALID_FILE_ATTRIBUTES
+#define INVALID_FILE_ATTRIBUTES ((DWORD)-1)
+#endif
+
+/* 基准分辨率：1280x720（设计文档 3.1）。 */
+static const float kScreenW  = 1280.0f;
+static const float kScreenH  = 720.0f;
+static const float kSidebarW = 192.0f;
+static const float kCardW    = 236.0f;
+static const float kCardH    = 276.0f;
+static const float kGapX     = 32.0f;
+static const float kGapY     = 32.0f;
+static const float kGridX    = kSidebarW + 24.0f;
+static const float kGridY    = 48.0f;
+
+static const D3DCOLOR kColorSidebar     = D3DCOLOR_XRGB(0xEF, 0xEC, 0xE6);
+static const D3DCOLOR kColorCard        = D3DCOLOR_XRGB(0xFF, 0xFF, 0xFF);
+static const D3DCOLOR kColorText        = D3DCOLOR_XRGB(0x1A, 0x1A, 0x1A);
+static const D3DCOLOR kColorTextMuted   = D3DCOLOR_XRGB(0x77, 0x77, 0x77);
+static const D3DCOLOR kColorFocus       = D3DCOLOR_XRGB(0x10, 0x7C, 0x10);
+static const D3DCOLOR kColorFocusGlow   = D3DCOLOR_XRGB(0x22, 0xC5, 0x5E);
+static const D3DCOLOR kColorButtonA     = D3DCOLOR_XRGB(0x10, 0x7C, 0x10);
+static const D3DCOLOR kColorButtonY     = D3DCOLOR_XRGB(0xF2, 0xB3, 0x0B);
+static const D3DCOLOR kColorButtonB     = D3DCOLOR_XRGB(0xD1, 0x34, 0x38);
+
+static const GameCategory kCategories[4] =
+{
+    { "红白机", "NES" },
+    { "世嘉",   "SEGA" },
+    { "GBA",    "GBA" },
+    { "街机",   "Arcade" }
+};
+
+namespace
+{
+/*
+ * 按字符串实际编码计数：合法 UTF-8（外部资产）按 UTF-8 字符数；
+ * 否则（Xbox 源码内联 GBK 字面量）按 GBK 双字节边界。
+ */
+int TextLength(const char* text)
+{
+    if (text == NULL || text[0] == '\0')
+        return 0;
+
+    int count = 0;
+    const unsigned char* p = (const unsigned char*)text;
+    if (IsValidUtf8(text))
+    {
+        while (*p != 0)
+        {
+            if ((*p & 0xC0) != 0x80)
+                ++count;
+            ++p;
+        }
+        return count;
+    }
+
+#ifdef _XBOX
+    while (*p != 0)
+    {
+        if (*p >= 0x81 && *p <= 0xFE && p[1] >= 0x40 && p[1] <= 0xFE && p[1] != 0x7F)
+            p += 2;
+        else
+            ++p;
+        ++count;
+    }
+    return count;
+#else
+    while (*p != 0)
+    {
+        ++count;
+        ++p;
+    }
+    return count;
+#endif
+}
+
+/* 按实际字符边界截断，超出时追加与文本编码匹配的省略号。 */
+std::string TextTruncate(const std::string& text, int max_chars)
+{
+    if (max_chars <= 0)
+        return text;
+
+    const bool utf8 = IsValidUtf8(text.c_str());
+    int count = 0;
+    size_t i = 0;
+    while (i < text.size() && count < max_chars)
+    {
+        unsigned char c = (unsigned char)text[i];
+        if (utf8)
+        {
+            ++i;
+            while (i < text.size() && ((unsigned char)text[i] & 0xC0) == 0x80)
+                ++i;
+        }
+#ifdef _XBOX
+        else if (c >= 0x81 && c <= 0xFE && i + 1 < text.size() &&
+                 (unsigned char)text[i + 1] >= 0x40 && (unsigned char)text[i + 1] <= 0xFE &&
+                 (unsigned char)text[i + 1] != 0x7F)
+        {
+            i += 2;
+        }
+        else
+        {
+            ++i;
+        }
+#else
+        else
+        {
+            ++i;
+        }
+#endif
+        ++count;
+    }
+
+    if (i >= text.size())
+        return text;
+    if (utf8)
+        return text.substr(0, i) + "\xE2\x80\xA6"; /* UTF-8 省略号 */
+#ifdef _XBOX
+    return text.substr(0, i) + "\xA1\xAD"; /* GBK 省略号 */
+#else
+    return text.substr(0, i) + "...";
+#endif
+}
+
+bool FileExists(const std::string& path)
+{
+    return GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES;
+}
+
+std::string ExeDirectory()
+{
+#ifdef _XBOX
+    return "game:\\";
+#else
+    char exe_path[MAX_PATH];
+    DWORD len = GetModuleFileNameA(NULL, exe_path, MAX_PATH);
+    if (len == 0 || len >= MAX_PATH)
+        return "";
+
+    char* slash = strrchr(exe_path, '\\');
+    if (slash != NULL)
+        *(slash + 1) = '\0';
+    return std::string(exe_path);
+#endif
+}
+
+bool IsDirectory(const std::string& path)
+{
+    DWORD attributes = GetFileAttributesA(path.c_str());
+    return attributes != INVALID_FILE_ATTRIBUTES &&
+           (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+}
+
+std::string ResolveAssetDirectory(const std::string& exe_dir)
+{
+    if (IsDirectory(exe_dir + "assets"))
+        return exe_dir;
+
+#ifndef _XBOX
+    char current_dir[MAX_PATH];
+    DWORD length = GetCurrentDirectoryA(MAX_PATH, current_dir);
+    if (length > 0 && length < MAX_PATH)
+    {
+        std::string working_dir(current_dir);
+        if (!working_dir.empty() && working_dir[working_dir.size() - 1] != '\\')
+            working_dir += "\\";
+        if (IsDirectory(working_dir + "assets"))
+            return working_dir;
+    }
+#endif
+
+    return exe_dir;
+}
+
+bool IsMarioRom(const std::string& name)
+{
+    return name.find("超级马里奥") != std::string::npos ||
+           name.find("超级玛丽") != std::string::npos;
+}
+
+bool IsDonkeyKongRom(const std::string& name)
+{
+    return name.find("大金刚") != std::string::npos ||
+           name.find("大金剛") != std::string::npos;
+}
+
+const char* ResolveRomTitle(const std::string& name, int language)
+{
+    if (IsMarioRom(name))
+    {
+        if (name.find("兄弟3") != std::string::npos || name.find("马里奥3") != std::string::npos)
+            return (language == 0) ? "超级马里奥 3" : "Super Mario 3";
+        if (name.find("兄弟2") != std::string::npos || name.find("马里奥2") != std::string::npos)
+            return (language == 0) ? "超级马里奥 2" : "Super Mario 2";
+        if (name.find("v20240107") != std::string::npos)
+            return (language == 0) ? "超级马里奥（修正版）" : "Super Mario (Patched)";
+        if (name.find("兄弟") != std::string::npos)
+            return (language == 0) ? "超级马里奥兄弟" : "Super Mario Bros.";
+        return (language == 0) ? "超级马里奥" : "Super Mario";
+    }
+
+    if (IsDonkeyKongRom(name))
+        return (language == 0) ? "大金刚 3" : "Donkey Kong 3";
+
+    return NULL;
+}
+
+void DrawCategoryIcon(D3D9Canvas& canvas, int category, float x, float y, D3DCOLOR color)
+{
+    D3DCOLOR cutout = D3DCOLOR_XRGB(0xFF, 0xFF, 0xFF);
+    if (category == 0)
+    {
+        canvas.DrawRoundedRectOutline(x + 7.0f, y + 6.0f, 58.0f, 42.0f, 8.0f, 5.0f, color);
+        canvas.FillRoundedRect(x + 16.0f, y + 14.0f, 40.0f, 5.0f, 2.0f, color);
+        canvas.FillRoundedRect(x + 16.0f, y + 27.0f, 25.0f, 5.0f, 2.0f, color);
+    }
+    else if (category == 1)
+    {
+        canvas.FillRoundedRect(x + 4.0f, y + 13.0f, 64.0f, 35.0f, 16.0f, color);
+        canvas.FillRoundedRect(x + 15.0f, y + 22.0f, 6.0f, 20.0f, 2.0f, cutout);
+        canvas.FillRoundedRect(x + 8.0f, y + 29.0f, 20.0f, 6.0f, 2.0f, cutout);
+        canvas.FillRoundedRect(x + 47.0f, y + 23.0f, 8.0f, 8.0f, 4.0f, cutout);
+        canvas.FillRoundedRect(x + 57.0f, y + 33.0f, 8.0f, 8.0f, 4.0f, cutout);
+    }
+    else if (category == 2)
+    {
+        canvas.FillRoundedRect(x + 9.0f, y + 1.0f, 54.0f, 52.0f, 11.0f, color);
+        canvas.FillRoundedRect(x + 18.0f, y + 8.0f, 36.0f, 26.0f, 4.0f, cutout);
+        canvas.FillRoundedRect(x + 17.0f, y + 40.0f, 7.0f, 7.0f, 3.0f, cutout);
+        canvas.FillRoundedRect(x + 26.0f, y + 42.0f, 15.0f, 4.0f, 2.0f, cutout);
+        canvas.FillRoundedRect(x + 48.0f, y + 40.0f, 6.0f, 6.0f, 3.0f, cutout);
+    }
+    else
+    {
+        canvas.FillRoundedRect(x + 15.0f, y + 2.0f, 43.0f, 35.0f, 5.0f, color);
+        canvas.FillRoundedRect(x + 21.0f, y + 8.0f, 31.0f, 21.0f, 2.0f, cutout);
+        canvas.FillRoundedRect(x + 25.0f, y + 40.0f, 6.0f, 10.0f, 2.0f, color);
+        canvas.FillRoundedRect(x + 43.0f, y + 40.0f, 6.0f, 10.0f, 2.0f, color);
+        canvas.FillRoundedRect(x + 31.0f, y + 35.0f, 12.0f, 5.0f, 2.0f, color);
+    }
+}
+
+void DrawPixelAdventureCover(D3D9Canvas& canvas, int category, bool jungle,
+                             float x, float y, float w, float h)
+{
+    D3DCOLOR sky = jungle ? D3DCOLOR_XRGB(0x54, 0xB8, 0xD2) : D3DCOLOR_XRGB(0x62, 0xB7, 0xF5);
+    D3DCOLOR far_hill = jungle ? D3DCOLOR_XRGB(0x30, 0x83, 0x67) : D3DCOLOR_XRGB(0x87, 0xD6, 0x7E);
+    D3DCOLOR near_hill = jungle ? D3DCOLOR_XRGB(0x1D, 0x63, 0x46) : D3DCOLOR_XRGB(0x29, 0xA6, 0x59);
+    D3DCOLOR brick = jungle ? D3DCOLOR_XRGB(0xE2, 0xA0, 0x43) : D3DCOLOR_XRGB(0xE9, 0x8A, 0x37);
+    if (category == 1)
+    {
+        sky = D3DCOLOR_XRGB(0x42, 0x55, 0xA3);
+        far_hill = D3DCOLOR_XRGB(0x50, 0x45, 0x82);
+        near_hill = D3DCOLOR_XRGB(0x25, 0x35, 0x72);
+        brick = D3DCOLOR_XRGB(0xD3, 0x6B, 0x3D);
+    }
+    else if (category == 2)
+    {
+        sky = D3DCOLOR_XRGB(0x53, 0xAF, 0xB8);
+        far_hill = D3DCOLOR_XRGB(0x68, 0x9D, 0x77);
+        near_hill = D3DCOLOR_XRGB(0x36, 0x73, 0x5A);
+        brick = D3DCOLOR_XRGB(0xCB, 0x9A, 0x56);
+    }
+    else if (category == 3)
+    {
+        sky = D3DCOLOR_XRGB(0xE6, 0x9B, 0x58);
+        far_hill = D3DCOLOR_XRGB(0xB6, 0x64, 0x3D);
+        near_hill = D3DCOLOR_XRGB(0x6B, 0x54, 0x43);
+        brick = D3DCOLOR_XRGB(0x51, 0x60, 0x52);
+    }
+
+    canvas.FillRoundedRect(x, y, w, h, 12.0f, sky);
+    canvas.FillRoundedRect(x + w * 0.68f, y + h * 0.12f, 34.0f, 34.0f, 17.0f,
+                           jungle ? D3DCOLOR_XRGB(0xFF, 0xD5, 0x70) : D3DCOLOR_XRGB(0xFF, 0xE5, 0x83));
+
+    canvas.FillRoundedRect(x + w * 0.12f, y + h * 0.23f, 45.0f, 13.0f, 6.0f,
+                           D3DCOLOR_XRGB(0xEF, 0xFA, 0xFF));
+    canvas.FillRoundedRect(x + w * 0.18f, y + h * 0.19f, 24.0f, 13.0f, 6.0f,
+                           D3DCOLOR_XRGB(0xEF, 0xFA, 0xFF));
+    canvas.FillRoundedRect(x + w * 0.57f, y + h * 0.33f, 47.0f, 11.0f, 5.0f,
+                           D3DCOLOR_XRGB(0xEF, 0xFA, 0xFF));
+
+    canvas.FillTriangle(x, y + h * 0.72f, x + w * 0.34f, y + h * 0.39f,
+                        x + w * 0.68f, y + h * 0.72f, far_hill);
+    canvas.FillTriangle(x + w * 0.36f, y + h * 0.73f, x + w * 0.72f, y + h * 0.43f,
+                        x + w, y + h * 0.73f, far_hill);
+    canvas.FillTriangle(x, y + h * 0.81f, x + w * 0.27f, y + h * 0.61f,
+                        x + w * 0.58f, y + h * 0.81f, near_hill);
+    canvas.FillTriangle(x + w * 0.42f, y + h * 0.82f, x + w * 0.76f, y + h * 0.58f,
+                        x + w, y + h * 0.82f, near_hill);
+
+    if (jungle)
+    {
+        canvas.FillRoundedRect(x + 12.0f, y + h * 0.49f, 18.0f, h * 0.32f, 8.0f,
+                               D3DCOLOR_XRGB(0x75, 0x4A, 0x2D));
+        canvas.FillRoundedRect(x + 4.0f, y + h * 0.45f, 48.0f, 21.0f, 10.0f,
+                               D3DCOLOR_XRGB(0x19, 0x77, 0x52));
+        canvas.FillRoundedRect(x + w - 42.0f, y + h * 0.52f, 18.0f, h * 0.29f, 8.0f,
+                               D3DCOLOR_XRGB(0x75, 0x4A, 0x2D));
+        canvas.FillRoundedRect(x + w - 55.0f, y + h * 0.47f, 51.0f, 22.0f, 10.0f,
+                               D3DCOLOR_XRGB(0x19, 0x77, 0x52));
+    }
+    else if (category == 0)
+    {
+        float platform_y = y + h * 0.76f;
+        canvas.FillRoundedRect(x, platform_y, w, h * 0.24f, 0.0f, brick);
+        D3DCOLOR mortar = D3DCOLOR_XRGB(0x98, 0x4D, 0x25);
+        canvas.FillRoundedRect(x, platform_y + h * 0.115f, w, 2.0f, 0.0f, mortar);
+        for (int brick_index = 1; brick_index < 4; ++brick_index)
+        {
+            float seam_x = x + brick_index * (w / 4.0f);
+            canvas.FillRoundedRect(seam_x, platform_y, 2.0f, h * 0.115f, 0.0f, mortar);
+            float stagger_x = x + (brick_index - 0.5f) * (w / 4.0f);
+            canvas.FillRoundedRect(stagger_x, platform_y + h * 0.12f,
+                                   2.0f, h * 0.12f, 0.0f, mortar);
+        }
+    }
+    else
+    {
+        canvas.FillRoundedRect(x, y + h * 0.82f, w, h * 0.18f, 0.0f, brick);
+        if (category == 3)
+        {
+            /* 街机机种使用一辆剪影坦克，和平台跳跃场景区分开。 */
+            float tank_x = x + w * 0.30f;
+            float tank_y = y + h * 0.68f;
+            canvas.FillRoundedRect(tank_x, tank_y + 12.0f, 80.0f, 20.0f, 8.0f,
+                                   D3DCOLOR_XRGB(0x35, 0x58, 0x3F));
+            canvas.FillRoundedRect(tank_x + 14.0f, tank_y, 50.0f, 19.0f, 7.0f,
+                                   D3DCOLOR_XRGB(0x47, 0x72, 0x4F));
+            canvas.FillRoundedRect(tank_x + 42.0f, tank_y - 5.0f, 42.0f, 6.0f, 3.0f,
+                                   D3DCOLOR_XRGB(0x35, 0x58, 0x3F));
+            for (int wheel = 0; wheel < 4; ++wheel)
+                canvas.FillRoundedRect(tank_x + 15.0f + wheel * 15.0f, tank_y + 25.0f,
+                                       10.0f, 10.0f, 5.0f, D3DCOLOR_XRGB(0xD4, 0xB2, 0x76));
+        }
+        else
+        {
+            /* 掌机和世嘉占位图用遗迹与光束构成冒险场景。 */
+            canvas.FillTriangle(x + w * 0.24f, y + h * 0.80f,
+                                x + w * 0.31f, y + h * 0.48f,
+                                x + w * 0.39f, y + h * 0.80f,
+                                D3DCOLOR_XRGB(0xD9, 0xC5, 0x9A));
+            canvas.FillTriangle(x + w * 0.61f, y + h * 0.80f,
+                                x + w * 0.69f, y + h * 0.52f,
+                                x + w * 0.77f, y + h * 0.80f,
+                                D3DCOLOR_XRGB(0xD9, 0xC5, 0x9A));
+        }
+    }
+
+    float hero_x = x + w * (jungle ? 0.46f : 0.39f);
+    float hero_y = y + h * 0.49f;
+    D3DCOLOR shirt = jungle ? D3DCOLOR_XRGB(0xE7, 0x73, 0x34) : D3DCOLOR_XRGB(0xD9, 0x49, 0x39);
+    D3DCOLOR pants = jungle ? D3DCOLOR_XRGB(0x69, 0x4B, 0x33) : D3DCOLOR_XRGB(0x24, 0x57, 0xB4);
+    if (category == 2)
+    {
+        shirt = D3DCOLOR_XRGB(0x79, 0x53, 0xA3);
+        pants = D3DCOLOR_XRGB(0x48, 0x48, 0x66);
+    }
+    else if (category == 3)
+    {
+        shirt = D3DCOLOR_XRGB(0xD1, 0xC2, 0x93);
+        pants = D3DCOLOR_XRGB(0x49, 0x4E, 0x43);
+    }
+    canvas.FillRoundedRect(hero_x + 8.0f, hero_y + 14.0f, 24.0f, 26.0f, 5.0f, shirt);
+    canvas.FillRoundedRect(hero_x + 9.0f, hero_y + 2.0f, 24.0f, 17.0f, 8.0f,
+                           D3DCOLOR_XRGB(0xF2, 0xC2, 0x8A));
+    canvas.FillRoundedRect(hero_x + 8.0f, hero_y, 25.0f, 8.0f, 3.0f,
+                           jungle ? D3DCOLOR_XRGB(0xE9, 0xD2, 0xA8) : D3DCOLOR_XRGB(0xE0, 0x45, 0x39));
+    canvas.FillRoundedRect(hero_x + 9.0f, hero_y + 30.0f, 10.0f, 16.0f, 3.0f, pants);
+    canvas.FillRoundedRect(hero_x + 23.0f, hero_y + 30.0f, 10.0f, 16.0f, 3.0f, pants);
+    canvas.FillRoundedRect(hero_x + 5.0f, hero_y + 20.0f, 8.0f, 18.0f, 4.0f,
+                           D3DCOLOR_XRGB(0xF2, 0xC2, 0x8A));
+    canvas.FillRoundedRect(hero_x + 29.0f, hero_y + 19.0f, 10.0f, 8.0f, 4.0f,
+                           D3DCOLOR_XRGB(0xF2, 0xC2, 0x8A));
+
+    if (jungle)
+    {
+        for (int flower = 0; flower < 4; ++flower)
+        {
+            float flower_x = x + 18.0f + flower * (w / 4.2f);
+            canvas.FillRoundedRect(flower_x, y + h * 0.84f, 8.0f, 8.0f, 4.0f,
+                                   (flower % 2 == 0) ? D3DCOLOR_XRGB(0xF8, 0xD5, 0x57)
+                                                     : D3DCOLOR_XRGB(0xED, 0x7D, 0x91));
+        }
+    }
+}
+
+} /* namespace */
+
+PosterWall::PosterWall()
+    : category_(0), page_(0), focus_(0), page_count_(1), language_(0),
+      in_sidebar_(false), exit_(false), confirm_exit_(false),
+      diagnostics_(false), input_log_(false), shape_probe_(false),
+      focus_scale_(1.05f), toast_timer_(0.0f),
+      prev_accept_(false), prev_back_(false), prev_save_(false),
+      prev_lb_(false), prev_rb_(false), prev_lang_(false), prev_quit_(false),
+      prev_refresh_(false)
+{
+}
+
+void PosterWall::Init(IDirect3DDevice9* device)
+{
+    category_ = 0;
+    page_ = 0;
+    focus_ = 0;
+    page_count_ = 1;
+    language_ = 0;
+    in_sidebar_ = false;
+    exit_ = false;
+    confirm_exit_ = false;
+    focus_scale_ = 1.05f;
+    toast_timer_ = 0.0f;
+    toast_.clear();
+    prev_refresh_ = false;
+
+    app_dir_ = ExeDirectory();
+    cover_cache_.Init(device, 24);
+
+    asset_dir_ = ResolveAssetDirectory(app_dir_);
+    OfflineIndex::Instance().Load(asset_dir_ + "assets\\db\\games_index.dat");
+    ReloadCategory();
+}
+
+void PosterWall::Shutdown()
+{
+    cover_cache_.Shutdown();
+}
+
+void PosterWall::SetLanguage(int language)
+{
+    language_ = (language == 0) ? 0 : 1;
+    BuildPage();
+}
+
+void PosterWall::SetCategory(int category)
+{
+    if (category < 0) category = 0;
+    if (category > 3) category = 3;
+    category_ = category;
+    ReloadCategory();
+}
+
+void PosterWall::SetPage(int page)
+{
+    if (page < 0) page = 0;
+    if (page >= page_count_) page = page_count_ - 1;
+    if (page < 0) page = 0;
+    page_ = page;
+    focus_ = 0;
+    BuildPage();
+}
+
+void PosterWall::ApplyReturnContext(const LaunchContext& ctx)
+{
+    if (ctx.magic != LJ_LAUNCH_MAGIC)
+        return;
+
+    int cat = ctx.last_category_idx;
+    if (cat < 0) cat = 0;
+    if (cat > 3) cat = 3;
+    SetCategory(cat);
+
+    if (ctx.last_game_page >= 0 && ctx.last_game_page < page_count_)
+        page_ = ctx.last_game_page;
+    BuildPage();
+
+    if (ctx.last_game_slot >= 0 && ctx.last_game_slot < (int)cards_.size())
+        focus_ = ctx.last_game_slot;
+
+    in_sidebar_ = false;
+    focus_scale_ = 1.05f;
+}
+
+const GameCategory& PosterWall::Category() const
+{
+    return kCategories[category_];
+}
+
+const DisplayCard& PosterWall::FocusedCard() const
+{
+    static DisplayCard empty_card;
+    if (cards_.empty())
+        return empty_card;
+    return cards_[focus_];
+}
+
+const char* PosterWall::T(const char* zh, const char* en) const
+{
+    return (language_ == 0) ? zh : en;
+}
+
+std::string PosterWall::CoverPath(const std::string& short_name,
+                                  const std::string& display_name, const char* ext) const
+{
+    std::string sys_dir;
+    switch (category_)
+    {
+    case 0: sys_dir = "nes"; break;
+    case 1: sys_dir = "md"; break;
+    case 2: sys_dir = "gba"; break;
+    default: sys_dir = "arcade"; break;
+    }
+
+    std::string cover_name = short_name;
+    if (category_ == SYS_NES && IsMarioRom(display_name))
+        cover_name = "super_mario_cover";
+    else if (category_ == SYS_NES && IsDonkeyKongRom(display_name))
+        cover_name = "donkey_kong_3_cover";
+
+    return asset_dir_ + "assets\\covers\\" + sys_dir + "\\" + cover_name + ext;
+}
+
+void PosterWall::ReloadCategory()
+{
+    roms_ = RomScanner::Scan((SystemKey)category_);
+    page_ = 0;
+    focus_ = 0;
+    BuildPage();
+}
+
+void PosterWall::BuildPage()
+{
+    page_count_ = ((int)roms_.size() + 7) / 8;
+    if (page_count_ <= 0)
+        page_count_ = 1;
+    if (page_ >= page_count_)
+        page_ = page_count_ - 1;
+    if (page_ < 0)
+        page_ = 0;
+
+    cards_.clear();
+    size_t start = (size_t)page_ * 8;
+    size_t end = start + 8;
+    if (end > roms_.size())
+        end = roms_.size();
+
+    OfflineTitle title;
+    for (size_t i = start; i < end; ++i)
+    {
+        DisplayCard card;
+        card.has_rom = true;
+        card.short_name = roms_[i].short_name;
+        card.display_name = roms_[i].display_name.empty()
+            ? roms_[i].short_name : roms_[i].display_name;
+        card.full_path = roms_[i].full_path;
+        card.cover_key = std::string(RomScanner::SystemDirName((SystemKey)category_)) + "_" + card.short_name;
+
+        if (OfflineIndex::Instance().Resolve(roms_[i], &title))
+        {
+            card.title = (language_ == 0) ? title.title_zh : title.title_en;
+            if (card.title.empty())
+                card.title = (language_ == 0) ? title.title_en : title.title_zh;
+        }
+        if (card.title.empty())
+        {
+            const char* known_title = ResolveRomTitle(card.display_name, language_);
+            if (known_title != NULL)
+                card.title = known_title;
+        }
+        if (card.title.empty())
+            card.title = card.display_name;
+
+        cards_.push_back(card);
+    }
+
+    if (focus_ >= (int)cards_.size())
+        focus_ = cards_.empty() ? 0 : (int)cards_.size() - 1;
+}
+
+void PosterWall::ChangeCategory(int delta)
+{
+    int next = category_ + delta;
+    if (next < 0) next = 3;
+    if (next > 3) next = 0;
+    category_ = next;
+    page_ = 0;
+    focus_ = 0;
+    in_sidebar_ = false;
+    ReloadCategory();
+}
+
+void PosterWall::MoveFocus(int dx, int dy)
+{
+    if (in_sidebar_)
+    {
+        if (dy != 0)
+            ChangeCategory((dy < 0) ? -1 : 1);
+        else if (dx > 0)
+            in_sidebar_ = false;
+        return;
+    }
+
+    if (cards_.empty())
+        return;
+
+    int col = focus_ % 4;
+    int row = focus_ / 4;
+    int valid = (int)cards_.size();
+
+    if (dx < 0)
+    {
+        if (col == 0)
+            in_sidebar_ = true;
+        else if (focus_ > 0)
+            focus_ -= 1;
+    }
+    else if (dx > 0)
+    {
+        if (col < 3 && focus_ + 1 < valid)
+            focus_ += 1;
+        else if (page_ + 1 < page_count_)
+        {
+            page_ += 1;
+            BuildPage();
+            focus_ = 0;
+        }
+    }
+    else if (dy < 0)
+    {
+        if (row == 0)
+        {
+            if (page_ > 0)
+            {
+                page_ -= 1;
+                BuildPage();
+                focus_ = (int)cards_.size() - 1;
+            }
+        }
+        else if (focus_ >= 4)
+        {
+            focus_ -= 4;
+        }
+    }
+    else if (dy > 0)
+    {
+        if (row == 1)
+        {
+            if (page_ + 1 < page_count_)
+            {
+                page_ += 1;
+                BuildPage();
+                focus_ = 0;
+            }
+        }
+        else if (focus_ + 4 < valid)
+        {
+            focus_ += 4;
+        }
+    }
+
+    if (focus_ >= (int)cards_.size())
+        focus_ = (int)cards_.size() - 1;
+    if (focus_ < 0)
+        focus_ = 0;
+}
+
+#ifndef _XBOX
+bool PosterWall::KeyDown(int virtual_key) const
+{
+    return (GetAsyncKeyState(virtual_key) & 0x8000) != 0;
+}
+#endif
+
+void PosterWall::Update(float delta_seconds)
+{
+    /* 焦点缩放平滑过渡：普通卡片 1.0，焦点卡片 1.05。 */
+    float target_scale = in_sidebar_ ? 1.0f : 1.05f;
+    float speed = delta_seconds * 10.0f;
+    if (focus_scale_ < target_scale)
+    {
+        focus_scale_ += speed;
+        if (focus_scale_ > target_scale) focus_scale_ = target_scale;
+    }
+    else if (focus_scale_ > target_scale)
+    {
+        focus_scale_ -= speed;
+        if (focus_scale_ < target_scale) focus_scale_ = target_scale;
+    }
+
+    if (toast_timer_ > 0.0f)
+        toast_timer_ -= delta_seconds;
+
+    PollInput();
+}
+
+void PosterWall::PollInput()
+{
+    bool connected = false;
+    InputSnapshot in = gamepad_.Poll(&connected);
+
+    bool accept_edge = in.accept && !prev_accept_;
+    bool back_edge = in.back && !prev_back_;
+    bool save_edge = in.save && !prev_save_;
+    bool lb_edge = in.lb && !prev_lb_;
+    bool rb_edge = in.rb && !prev_rb_;
+    bool lang_edge = in.lang && !prev_lang_;
+    bool quit_edge = in.quit && !prev_quit_;
+    /* LB+RB 组合键刷新当前分类；单键仍用于切换分类。 */
+    bool combo_refresh = in.lb && in.rb;
+    bool refresh_edge = combo_refresh && !prev_refresh_;
+
+    prev_accept_ = in.accept;
+    prev_back_ = in.back;
+    prev_save_ = in.save;
+    prev_lb_ = in.lb;
+    prev_rb_ = in.rb;
+    prev_lang_ = in.lang;
+    prev_quit_ = in.quit;
+    prev_refresh_ = combo_refresh;
+
+    if (confirm_exit_)
+    {
+        if (accept_edge)
+            exit_ = true;
+        else if (back_edge || quit_edge)
+            confirm_exit_ = false;
+        return;
+    }
+
+    if (quit_edge)
+    {
+        exit_ = true;
+        return;
+    }
+
+    if (lang_edge)
+    {
+        language_ = (language_ == 0) ? 1 : 0;
+        BuildPage();
+        toast_ = T("语言：简体中文", "Language: English");
+        toast_timer_ = 1.6f;
+    }
+
+    if (refresh_edge)
+    {
+        ReloadCategory();
+        char toast_buf[96];
+        _snprintf(toast_buf, sizeof(toast_buf) - 1,
+                  T("已刷新：%d 个游戏", "Refreshed: %d games"), (int)roms_.size());
+        toast_buf[sizeof(toast_buf) - 1] = '\0';
+        toast_ = toast_buf;
+        toast_timer_ = 1.6f;
+    }
+    else
+    {
+        if (lb_edge)
+            ChangeCategory(-1);
+        if (rb_edge)
+            ChangeCategory(1);
+    }
+
+    int dx = 0;
+    int dy = 0;
+    if (in.left) dx = -1;
+    else if (in.right) dx = 1;
+    if (dx == 0)
+    {
+        if (in.up) dy = -1;
+        else if (in.down) dy = 1;
+    }
+
+    DirSource source = connected ? DIR_GAMEPAD : DIR_KEYBOARD;
+    DirEvent ev = dir_repeater_.Update(dx, dy, source, (unsigned long)GetTickCount());
+    if (ev.active)
+    {
+        if (input_log_)
+            printf("[input-log] t=%lu dx=%d dy=%d source=%d\n",
+                   ev.time_ms, ev.dx, ev.dy, (int)ev.source);
+        MoveFocus(ev.dx, ev.dy);
+    }
+
+    if (in_sidebar_)
+    {
+        if (back_edge)
+        {
+            confirm_exit_ = true;
+            toast_timer_ = 0.0f;
+        }
+    }
+    else
+    {
+        if (accept_edge)
+            TriggerLaunch();
+        if (save_edge)
+        {
+            toast_ = T("存档入口：启动游戏后按 Back 呼出存档菜单",
+                       "Savestates: press Back in-game");
+            toast_timer_ = 2.0f;
+        }
+        if (back_edge)
+            in_sidebar_ = true;
+    }
+}
+
+void PosterWall::TriggerLaunch()
+{
+    const DisplayCard& card = FocusedCard();
+    if (!card.has_rom)
+        return;
+
+    if (GetFileAttributesA(card.full_path.c_str()) == INVALID_FILE_ATTRIBUTES)
+    {
+        toast_ = T("启动失败：ROM 不存在", "Launch failed: ROM missing");
+        toast_timer_ = 2.0f;
+        LJLog(LOG_LEVEL_ERROR, "rom missing", "%s", card.full_path.c_str());
+        return;
+    }
+
+    const char* core_name = "core_nes";
+    if (category_ == 1) core_name = "core_sega";
+    else if (category_ == 2) core_name = "core_gba";
+    else if (category_ == 3) core_name = "core_arcade";
+
+    LaunchContext ctx;
+    LaunchContext_Init(&ctx);
+    ctx.mode = MODE_LAUNCH_GAME;
+    strncpy(ctx.rom_path, card.full_path.c_str(), sizeof(ctx.rom_path) - 1);
+    ctx.rom_path[sizeof(ctx.rom_path) - 1] = '\0';
+    strncpy(ctx.lang_code, (language_ == 0) ? "zh_CN" : "en_US", sizeof(ctx.lang_code) - 1);
+    ctx.lang_code[sizeof(ctx.lang_code) - 1] = '\0';
+    ctx.auto_load_slot = 0xFF;
+    ctx.last_category_idx = category_;
+    ctx.last_game_page = page_;
+    ctx.last_game_slot = focus_;
+
+    std::string core_path;
+#ifdef _XBOX
+    core_path = std::string("game:\\cores\\") + core_name + ".xex";
+#else
+    core_path = app_dir_ + core_name + ".exe";
+    if (GetFileAttributesA(core_path.c_str()) == INVALID_FILE_ATTRIBUTES)
+    {
+        toast_ = T("启动失败：核心不存在", "Launch failed: core missing");
+        toast_timer_ = 2.0f;
+        LJLog(LOG_LEVEL_ERROR, "core missing", "%s", core_path.c_str());
+        return;
+    }
+#endif
+
+    bool ok = PlatformLauncher::LaunchGame(core_path.c_str(), ctx);
+    if (diagnostics_)
+        printf("[dump-launch] core=%s rom=%s lang=%s ok=%d\n",
+               core_path.c_str(), card.full_path.c_str(),
+               (language_ == 0) ? "zh_CN" : "en_US", ok ? 1 : 0);
+
+    char toast[512];
+    _snprintf(toast, sizeof(toast) - 1, "%s: %s %s",
+              T("启动", "Launch"), card.title.c_str(),
+              ok ? T("成功", "OK") : T("失败", "FAILED"));
+    toast[sizeof(toast) - 1] = '\0';
+    toast_ = toast;
+    toast_timer_ = 2.0f;
+}
+
+void PosterWall::LaunchFocusedGame()
+{
+    TriggerLaunch();
+}
+
+void PosterWall::DumpRoms()
+{
+    const char* sys_names[4] = { "nes", "md", "gba", "arcade" };
+    for (int c = 0; c < 4; ++c)
+    {
+        std::vector<RomEntry> roms = RomScanner::Scan((SystemKey)c);
+        for (size_t i = 0; i < roms.size(); ++i)
+        {
+            OfflineTitle title;
+            bool hit = OfflineIndex::Instance().Resolve(roms[i], &title);
+            printf("SYSTEM=%s PATH=%s SHORT=%s CRC=%08lX HIT=%d TITLE_ZH=%s TITLE_EN=%s\n",
+                   sys_names[c], roms[i].full_path.c_str(), roms[i].short_name.c_str(),
+                   roms[i].crc32, hit ? 1 : 0,
+                   hit ? title.title_zh.c_str() : "",
+                   hit ? title.title_en.c_str() : "");
+        }
+    }
+}
+
+void PosterWall::DumpCache()
+{
+    CacheStats stats = cover_cache_.Stats();
+    printf("[dump-cache] entries=%d hit=%ld miss=%ld created=%ld released=%ld\n",
+           stats.entries, stats.hit, stats.miss, stats.created, stats.released);
+}
+
+void PosterWall::RenderSidebar(D3D9Canvas& canvas)
+{
+    canvas.FillRoundedRect(0.0f, 0.0f, kSidebarW, kScreenH, 0.0f, kColorSidebar);
+    canvas.FillRoundedRect(kSidebarW - 1.0f, 0.0f, 1.0f, kScreenH, 0.0f,
+                           D3DCOLOR_XRGB(0xE5, 0xE2, 0xDC));
+
+    for (int i = 0; i < 4; ++i)
+    {
+        float item_y = 64.0f + i * 150.0f;
+        bool selected = (i == category_);
+
+        if (selected)
+            canvas.FillRoundedRect(12.0f, item_y - 10.0f, 168.0f, 132.0f, 28.0f, kColorCard);
+
+        D3DCOLOR icon_color = selected ? D3DCOLOR_XRGB(0x24, 0x2A, 0x24)
+                                       : D3DCOLOR_XRGB(0x55, 0x58, 0x55);
+        DrawCategoryIcon(canvas, i, 60.0f, item_y + 8.0f, icon_color);
+        if (selected)
+            canvas.FillRoundedRect(12.0f, item_y + 25.0f, 4.0f, 38.0f, 2.0f, kColorFocus);
+
+        RECT name_rect = { 0, (LONG)item_y + 80, (LONG)kSidebarW, (LONG)item_y + 120 };
+        canvas.DrawText(26, T(kCategories[i].name_zh, kCategories[i].name_en), name_rect,
+                        kColorText, DT_CENTER | DT_TOP | DT_SINGLELINE);
+    }
+
+    canvas.FillRoundedRect(72.0f, 658.0f, 48.0f, 48.0f, 24.0f,
+                           D3DCOLOR_XRGB(0x80, 0xC7, 0x88));
+    RECT brand_rect = { 72, 658, 120, 706 };
+    canvas.DrawText(28, "X", brand_rect, D3DCOLOR_XRGB(0xFF, 0xFF, 0xFF),
+                    DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+}
+
+void PosterWall::RenderCards(D3D9Canvas& canvas)
+{
+    if (cards_.empty())
+    {
+        RECT empty_rect = { (LONG)kGridX, (LONG)(kGridY + 170.0f), 1264, (LONG)(kGridY + 260.0f) };
+        canvas.DrawText(34, T("该分类暂无游戏", "No games in this category"), empty_rect,
+                        kColorTextMuted, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        return;
+    }
+
+    for (int i = 0; i < (int)cards_.size(); ++i)
+    {
+        int col = i % 4;
+        int row = i / 4;
+        bool focused = (!in_sidebar_ && i == focus_);
+
+        float scale = focused ? focus_scale_ : 1.0f;
+        float w = kCardW * scale;
+        float h = kCardH * scale;
+        float cx = kGridX + col * (kCardW + kGapX) + kCardW * 0.5f;
+        float cy = kGridY + row * (kCardH + kGapY) + kCardH * 0.5f;
+        float x = cx - w * 0.5f;
+        float y = cy - h * 0.5f;
+
+        const DisplayCard& card = cards_[i];
+
+        /* 柔和的双层投影，让卡片从暖白背景中自然浮起。 */
+        canvas.FillRoundedRect(x + 5.0f, y + 7.0f, w, h, 18.0f, D3DCOLOR_ARGB(18, 0, 0, 0));
+        canvas.FillRoundedRect(x + 2.0f, y + 4.0f, w, h, 18.0f, D3DCOLOR_ARGB(22, 0, 0, 0));
+        /* 卡片主体 */
+        canvas.FillRoundedRect(x, y, w, h, 16.0f, kColorCard);
+
+        float pad = 8.0f;
+        float cover_w = w - pad * 2.0f;
+        float cover_h = h - 70.0f;
+
+        TextureInfo info;
+        std::string dds_path = CoverPath(card.short_name, card.display_name, ".dds");
+        std::string png_path = CoverPath(card.short_name, card.display_name, ".png");
+        bool has_cover = (FileExists(dds_path) || FileExists(png_path)) &&
+                         cover_cache_.GetInfo(card.cover_key, dds_path, png_path, &info);
+        if (has_cover)
+        {
+            canvas.DrawTexture(info.texture, x + pad, y + pad, cover_w, cover_h,
+                               D3DCOLOR_ARGB(255, 255, 255, 255));
+        }
+        else
+        {
+            /* 资源缺失时绘制有场景层次的复古插画，游戏标题仍只出现在卡片标题栏。 */
+            DrawPixelAdventureCover(canvas, category_, IsDonkeyKongRom(card.display_name),
+                                    x + pad, y + pad, cover_w, cover_h);
+        }
+
+        /* 白色游戏名条：整张卡片唯一的标题。 */
+        /* 按 UTF-8 字符数而非字节数选择字号，避免中文标题被过早缩小。 */
+        std::string title_text = card.title;
+        int title_len = TextLength(title_text.c_str());
+        int title_size = 34;
+        int max_chars = 0;
+        if (language_ == 0)
+        {
+            if (title_len > 9) { title_size = 20; max_chars = 9; }
+            else if (title_len > 7) title_size = 22;
+            else if (title_len > 5) title_size = 26;
+        }
+        else
+        {
+            if (title_len > 18) { title_size = 20; max_chars = 17; }
+            else if (title_len > 12) title_size = 26;
+        }
+        if (max_chars > 0 && title_len > max_chars)
+            title_text = TextTruncate(title_text, max_chars);
+
+        RECT title_rect = { (LONG)(x + pad), (LONG)(y + h - 58.0f),
+                            (LONG)(x + w - pad), (LONG)(y + h - 8.0f) };
+        canvas.DrawText(title_size, title_text.c_str(), title_rect,
+                        kColorText, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+
+        if (focused)
+        {
+            canvas.DrawGlowRoundedRect(x - 2.0f, y - 2.0f, w + 4.0f, h + 4.0f, 18.0f,
+                                       4.0f, kColorFocusGlow, 4, 2.0f);
+            canvas.DrawRoundedRectOutline(x - 2.0f, y - 2.0f, w + 4.0f, h + 4.0f, 18.0f,
+                                          4.0f, kColorFocus);
+        }
+    }
+}
+
+void PosterWall::RenderHints(D3D9Canvas& canvas)
+{
+    float panel_w = 460.0f;
+    float panel_h = 64.0f;
+    float panel_x = kScreenW - 24.0f - panel_w;
+    float panel_y = kScreenH - 14.0f - panel_h;
+
+    canvas.FillRoundedRect(panel_x + 2.0f, panel_y + 4.0f, panel_w, panel_h, 30.0f,
+                           D3DCOLOR_ARGB(20, 0, 0, 0));
+    canvas.FillRoundedRect(panel_x, panel_y, panel_w, panel_h, 30.0f, kColorCard);
+
+    struct Hint { float cx; D3DCOLOR color; const char* key; const char* zh; const char* en; };
+    Hint hints[3];
+    hints[0].cx = panel_x + 34.0f; hints[0].color = kColorButtonA; hints[0].key = "A";
+    hints[0].zh = "开始游戏"; hints[0].en = "Start";
+    hints[1].cx = panel_x + 192.0f; hints[1].color = kColorButtonY; hints[1].key = "Y";
+    hints[1].zh = "存档"; hints[1].en = "Save";
+    hints[2].cx = panel_x + 334.0f; hints[2].color = kColorButtonB; hints[2].key = "B";
+    hints[2].zh = "返回"; hints[2].en = "Back";
+
+    for (int i = 0; i < 3; ++i)
+    {
+        float key_size = 36.0f;
+        float key_y = panel_y + (panel_h - key_size) * 0.5f;
+        canvas.FillRoundedRect(hints[i].cx - key_size * 0.5f, key_y,
+                               key_size, key_size, key_size * 0.5f, hints[i].color);
+        RECT key_rect = { (LONG)(hints[i].cx - key_size * 0.5f), (LONG)key_y,
+                          (LONG)(hints[i].cx + key_size * 0.5f), (LONG)(key_y + key_size) };
+        canvas.DrawText(20, hints[i].key, key_rect, D3DCOLOR_XRGB(0xFF, 0xFF, 0xFF),
+                        DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+
+        float label_w = (i == 0) ? 112.0f : ((i == 1) ? 68.0f : 88.0f);
+        RECT label_rect = { (LONG)(hints[i].cx + 20.0f), (LONG)panel_y + 8,
+                            (LONG)(hints[i].cx + 20.0f + label_w), (LONG)(panel_y + panel_h - 8.0f) };
+        canvas.DrawText(24, T(hints[i].zh, hints[i].en), label_rect, kColorText,
+                        DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    }
+
+    char status_text[96];
+    if (page_count_ > 1)
+        _snprintf(status_text, sizeof(status_text) - 1,
+                  T("L 切换语言  LB+RB 刷新 ROM    第 %d/%d 页",
+                    "L Language  LB+RB Refresh    Page %d/%d"),
+                  page_ + 1, page_count_);
+    else
+        _snprintf(status_text, sizeof(status_text) - 1, "%s",
+                  T("L 切换语言  LB+RB 刷新 ROM", "L Language  LB+RB Refresh"));
+    status_text[sizeof(status_text) - 1] = '\0';
+    RECT status_rect = { 216, 656, 620, 700 };
+    canvas.DrawText(20, status_text, status_rect, kColorTextMuted,
+                    DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+}
+
+void PosterWall::RenderToast(D3D9Canvas& canvas)
+{
+    if (toast_timer_ <= 0.0f || toast_.empty())
+        return;
+
+    float w = 560.0f;
+    float h = 48.0f;
+    float x = (kScreenW - w) * 0.5f;
+    float y = 560.0f;
+    canvas.FillRoundedRect(x, y, w, h, 24.0f, D3DCOLOR_ARGB(220, 26, 26, 26));
+
+    RECT rect = { (LONG)(x + 12.0f), (LONG)(y + 6.0f), (LONG)(x + w - 12.0f), (LONG)(y + h - 6.0f) };
+    canvas.DrawText(24, toast_.c_str(), rect, D3DCOLOR_XRGB(0xFF, 0xFF, 0xFF),
+                    DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+}
+
+void PosterWall::RenderExitConfirm(D3D9Canvas& canvas)
+{
+    if (!confirm_exit_)
+        return;
+
+    canvas.FillRoundedRect(0.0f, 0.0f, kScreenW, kScreenH, 0.0f, D3DCOLOR_ARGB(130, 0, 0, 0));
+
+    float w = 560.0f;
+    float h = 240.0f;
+    float x = (kScreenW - w) * 0.5f;
+    float y = (kScreenH - h) * 0.5f;
+    canvas.FillRoundedRect(x, y, w, h, 28.0f, kColorCard);
+
+    RECT title_rect = { (LONG)x, (LONG)(y + 30.0f), (LONG)(x + w), (LONG)(y + 90.0f) };
+    canvas.DrawText(34, T("退出 LiangJH360？", "Exit LiangJH360?"), title_rect,
+                    kColorText, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+
+    RECT hint_rect = { (LONG)x, (LONG)(y + 110.0f), (LONG)(x + w), (LONG)(y + 150.0f) };
+    canvas.DrawText(24, T("A 确认退出    B 取消", "A Confirm    B Cancel"), hint_rect,
+                    kColorTextMuted, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+
+    canvas.FillRoundedRect(x + 120.0f, y + 170.0f, 120.0f, 48.0f, 24.0f, kColorButtonA);
+    RECT ok_rect = { (LONG)(x + 120.0f), (LONG)(y + 174.0f), (LONG)(x + 240.0f), (LONG)(y + 214.0f) };
+    canvas.DrawText(22, T("确认", "OK"), ok_rect, D3DCOLOR_XRGB(0xFF, 0xFF, 0xFF),
+                    DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+
+    canvas.FillRoundedRect(x + 320.0f, y + 170.0f, 120.0f, 48.0f, 24.0f, kColorButtonB);
+    RECT cancel_rect = { (LONG)(x + 320.0f), (LONG)(y + 174.0f), (LONG)(x + 440.0f), (LONG)(y + 214.0f) };
+    canvas.DrawText(22, T("取消", "Cancel"), cancel_rect, D3DCOLOR_XRGB(0xFF, 0xFF, 0xFF),
+                    DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+}
+
+void PosterWall::RenderShapeProbe(D3D9Canvas& canvas)
+{
+    RECT title_rect = { 20, 12, 700, 52 };
+    canvas.DrawText(34, "Shape Probe / 形状探针", title_rect, kColorText,
+                    DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+
+    /* 左上角：红色直角三角（验证 X 不镜像、Y 不翻转）。 */
+    canvas.FillTriangle(30.0f, 70.0f, 170.0f, 70.0f, 30.0f, 190.0f,
+                        D3DCOLOR_ARGB(255, 255, 0, 0));
+
+    /* 右下角：蓝色直角方块（radius=0）。 */
+    canvas.FillRoundedRect(1080.0f, 560.0f, 160.0f, 130.0f, 0.0f,
+                           D3DCOLOR_ARGB(255, 0, 0, 255));
+
+    /* 上排：radius 0/12/16/28/48 纯色填充。 */
+    const float radii[5] = { 0.0f, 12.0f, 16.0f, 28.0f, 48.0f };
+    const D3DCOLOR fill_colors[5] =
+    {
+        D3DCOLOR_ARGB(255, 220, 60, 60),
+        D3DCOLOR_ARGB(255, 60, 160, 220),
+        D3DCOLOR_ARGB(255, 60, 200, 120),
+        D3DCOLOR_ARGB(255, 230, 170, 40),
+        D3DCOLOR_ARGB(255, 150, 80, 220)
+    };
+    for (int i = 0; i < 5; ++i)
+    {
+        float x = 30.0f + i * 170.0f;
+        canvas.FillRoundedRect(x, 210.0f, 150.0f, 100.0f, radii[i], fill_colors[i]);
+
+        char label[32];
+        _snprintf(label, sizeof(label) - 1, "r=%.0f", radii[i]);
+        label[sizeof(label) - 1] = '\0';
+        RECT label_rect = { (LONG)x, 314, (LONG)(x + 150.0f), 340 };
+        canvas.DrawText(20, label, label_rect, kColorText, DT_CENTER | DT_TOP | DT_SINGLELINE);
+    }
+
+    /* 中排：alpha 128 与 alpha 42 叠加块。 */
+    canvas.FillRoundedRect(30.0f, 360.0f, 300.0f, 90.0f, 16.0f,
+                           D3DCOLOR_ARGB(255, 40, 90, 200));
+    canvas.FillRoundedRect(50.0f, 380.0f, 300.0f, 90.0f, 16.0f,
+                           D3DCOLOR_ARGB(128, 240, 240, 240));
+    canvas.FillRoundedRect(350.0f, 360.0f, 300.0f, 90.0f, 16.0f,
+                           D3DCOLOR_ARGB(255, 40, 90, 200));
+    canvas.FillRoundedRect(370.0f, 380.0f, 300.0f, 90.0f, 16.0f,
+                           D3DCOLOR_ARGB(42, 240, 240, 240));
+
+    /* 下排：thickness 1/2/4 × radius 8/16/28 描边。 */
+    const float thicknesses[3] = { 1.0f, 2.0f, 4.0f };
+    const float thin_radii[3] = { 8.0f, 16.0f, 28.0f };
+    for (int t = 0; t < 3; ++t)
+    {
+        for (int r = 0; r < 3; ++r)
+        {
+            float x = 30.0f + (t * 3 + r) * 130.0f;
+            canvas.FillRoundedRect(x, 480.0f, 110.0f, 70.0f, 10.0f,
+                                   D3DCOLOR_ARGB(255, 250, 250, 250));
+            canvas.DrawRoundedRectOutline(x, 480.0f, 110.0f, 70.0f, thin_radii[r],
+                                          thicknesses[t], kColorFocus);
+        }
+    }
+
+    /* 右侧：glow_layers 1/3/6 对比。 */
+    canvas.FillRoundedRect(30.0f, 580.0f, 120.0f, 80.0f, 16.0f, kColorCard);
+    canvas.DrawGlowRoundedRect(30.0f, 580.0f, 120.0f, 80.0f, 16.0f, 4.0f,
+                               kColorFocusGlow, 1, 3.0f);
+    canvas.FillRoundedRect(180.0f, 580.0f, 120.0f, 80.0f, 16.0f, kColorCard);
+    canvas.DrawGlowRoundedRect(180.0f, 580.0f, 120.0f, 80.0f, 16.0f, 4.0f,
+                               kColorFocusGlow, 3, 3.0f);
+    canvas.FillRoundedRect(330.0f, 580.0f, 120.0f, 80.0f, 16.0f, kColorCard);
+    canvas.DrawGlowRoundedRect(330.0f, 580.0f, 120.0f, 80.0f, 16.0f, 4.0f,
+                               kColorFocusGlow, 6, 3.0f);
+
+    /* 交替带：形状 -> 文字 -> 形状 -> 形状。 */
+    canvas.FillRoundedRect(520.0f, 580.0f, 160.0f, 80.0f, 16.0f,
+                           D3DCOLOR_ARGB(255, 80, 160, 80));
+    RECT text_rect = { 520, 580, 680, 660 };
+    canvas.DrawText(24, "TEXT/文字", text_rect, D3DCOLOR_ARGB(255, 255, 255, 255),
+                    DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    canvas.FillRoundedRect(700.0f, 580.0f, 160.0f, 80.0f, 16.0f,
+                           D3DCOLOR_ARGB(255, 160, 80, 160));
+    canvas.FillRoundedRect(880.0f, 580.0f, 160.0f, 80.0f, 16.0f,
+                           D3DCOLOR_ARGB(255, 80, 80, 160));
+}
+
+void PosterWall::Render(D3D9Canvas& canvas)
+{
+    if (shape_probe_)
+    {
+        RenderShapeProbe(canvas);
+        return;
+    }
+
+    RenderSidebar(canvas);
+    RenderCards(canvas);
+    RenderHints(canvas);
+    RenderToast(canvas);
+    RenderExitConfirm(canvas);
+}

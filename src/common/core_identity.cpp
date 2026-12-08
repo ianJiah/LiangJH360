@@ -1,0 +1,140 @@
+﻿#include "core_identity.h"
+#include "log_util.h"
+
+#include <stdio.h>
+#include <string.h>
+#include <ctype.h>
+
+#ifdef _XBOX
+#include <xtl.h>
+#else
+#include <windows.h>
+#endif
+
+#ifndef INVALID_FILE_ATTRIBUTES
+#define INVALID_FILE_ATTRIBUTES ((DWORD)-1)
+#endif
+
+namespace
+{
+std::string ToLowerText(const std::string& text)
+{
+    std::string out(text);
+    for (size_t i = 0; i < out.size(); ++i)
+        out[i] = (char)tolower((unsigned char)out[i]);
+    return out;
+}
+
+std::string FileNameOnly(const std::string& path)
+{
+    size_t pos = path.find_last_of("\\/");
+    if (pos == std::string::npos)
+        return path;
+    return path.substr(pos + 1);
+}
+
+void CopyDirectoryRecursive(const std::string& src, const std::string& dst)
+{
+    char pattern[520];
+    _snprintf(pattern, sizeof(pattern) - 1, "%s\\*", src.c_str());
+    pattern[sizeof(pattern) - 1] = '\0';
+
+    WIN32_FIND_DATAA fd;
+    HANDLE handle = FindFirstFileA(pattern, &fd);
+    if (handle == INVALID_HANDLE_VALUE)
+        return;
+
+    do
+    {
+        if (strcmp(fd.cFileName, ".") == 0 || strcmp(fd.cFileName, "..") == 0)
+            continue;
+
+        std::string child_src = src + "\\" + fd.cFileName;
+        std::string child_dst = dst + "\\" + fd.cFileName;
+
+        if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0)
+        {
+            CreateDirectoryA(child_dst.c_str(), NULL);
+            CopyDirectoryRecursive(child_src, child_dst);
+        }
+        else
+        {
+            CopyFileA(child_src.c_str(), child_dst.c_str(), FALSE);
+        }
+    } while (FindNextFileA(handle, &fd));
+
+    FindClose(handle);
+}
+} /* namespace */
+
+std::string CoreIdentity::StripExtension(const std::string& path)
+{
+    std::string name = FileNameOnly(path);
+    size_t dot = name.find_last_of('.');
+    if (dot == std::string::npos || dot == 0)
+        return name;
+    return name.substr(0, dot);
+}
+
+std::string CoreIdentity::ResolveCoreKey(const std::string& exe_or_libname)
+{
+    std::string name = ToLowerText(StripExtension(exe_or_libname));
+
+    if (name == "core_nes" || name == "nestopia" || name == "nes")
+        return "core_nes";
+    if (name == "core_sega" || name == "genesis-plus-gx" || name == "genesis_plus_gx" ||
+        name == "genplusgx" || name == "sega")
+        return "core_sega";
+    if (name == "core_gba" || name == "gambatte" || name == "mgba" ||
+        name == "vba-next" || name == "vba_next" || name == "gba")
+        return "core_gba";
+    if (name == "core_arcade" || name == "fbneo" || name == "finalburn" ||
+        name == "arcade")
+        return "core_arcade";
+
+    return "";
+}
+
+bool CoreIdentity::IsCoreKey(const std::string& name)
+{
+    return name == "core_nes" || name == "core_sega" ||
+           name == "core_gba" || name == "core_arcade";
+}
+
+void CoreIdentity::MigrateLegacySaves(const std::string& app_dir, const std::string& core_key)
+{
+    if (app_dir.empty() || core_key.empty())
+        return;
+
+    const char* legacy_name = "";
+    if (core_key == "core_nes")
+        legacy_name = "Nestopia";
+    else if (core_key == "core_sega")
+        legacy_name = "Genesis-Plus-GX";
+    else if (core_key == "core_gba")
+        legacy_name = "Gambatte";
+    else if (core_key == "core_arcade")
+        legacy_name = "fbneo";
+    else
+        return;
+
+    const char* kinds[2] = { "saves", "states" };
+    for (int i = 0; i < 2; ++i)
+    {
+        std::string root = app_dir + "\\data\\" + kinds[i];
+        std::string legacy = root + "\\" + legacy_name;
+        std::string target = root + "\\" + core_key;
+
+        if (GetFileAttributesA(legacy.c_str()) == INVALID_FILE_ATTRIBUTES)
+            continue;
+
+        /* 目标已存在说明迁移已完成，保证幂等。 */
+        if (GetFileAttributesA(target.c_str()) != INVALID_FILE_ATTRIBUTES)
+            continue;
+
+        CreateDirectoryA(root.c_str(), NULL);
+        CreateDirectoryA(target.c_str(), NULL);
+        CopyDirectoryRecursive(legacy, target);
+        LJLog(LOG_LEVEL_INFO, "save migrate", "%s -> %s", legacy.c_str(), target.c_str());
+    }
+}

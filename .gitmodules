@@ -1,0 +1,6 @@
+[submodule "third_party/libretro/picodrive/cpu/cyclone"]
+	path = third_party/libretro/picodrive/cpu/cyclone
+	url = https://github.com/irixxxx/cyclone68000.git
+[submodule "third_party/libretro/picodrive/platform/libpicofe"]
+	path = third_party/libretro/picodrive/platform/libpicofe
+	url = https://github.com/irixxxx/libpicofe.git

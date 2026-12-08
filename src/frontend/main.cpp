@@ -1,0 +1,645 @@
+﻿#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+
+#ifdef _XBOX
+#include <xtl.h>
+#else
+#include <windows.h>
+#include <d3dx9.h>
+#endif
+
+#include "d3d9_canvas.h"
+#include "log_util.h"
+#include "pixel_swizzle.h"
+#include "platform_launcher.h"
+#include "poster_wall.h"
+#include "shape_pipeline.h"
+#include "text_encoding.h"
+
+#ifndef _XBOX
+static LRESULT CALLBACK LiangJHWindowProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
+{
+    if (msg == WM_DESTROY)
+    {
+        PostQuitMessage(0);
+        return 0;
+    }
+    return DefWindowProc(hwnd, msg, wparam, lparam);
+}
+
+static void InitLogFile()
+{
+    char exe_path[MAX_PATH];
+    DWORD len = GetModuleFileNameA(NULL, exe_path, MAX_PATH);
+    if (len == 0 || len >= MAX_PATH)
+        return;
+
+    char* slash = strrchr(exe_path, '\\');
+    if (slash == NULL)
+        return;
+    *(slash + 1) = '\0';
+
+    char dir_path[MAX_PATH];
+    _snprintf(dir_path, sizeof(dir_path) - 1, "%slogs", exe_path);
+    dir_path[sizeof(dir_path) - 1] = '\0';
+    CreateDirectoryA(dir_path, NULL);
+
+    char log_path[MAX_PATH];
+    _snprintf(log_path, sizeof(log_path) - 1, "%s\\liangjh360.log", dir_path);
+    log_path[sizeof(log_path) - 1] = '\0';
+    LJLogSetFile(log_path);
+}
+
+static int RunDirRepeaterTest()
+{
+    int failures = 0;
+
+    /* 按住方向 0~1000ms：预期 7 次事件（t0 + 350/470/590/710/830/950）。 */
+    {
+        DirRepeater repeater;
+        unsigned long times[] =
+        {
+            0, 100, 200, 300, 349, 350, 400, 469, 470, 589, 590,
+            709, 710, 829, 830, 949, 950, 1000
+        };
+        int events = 0;
+        for (int i = 0; i < (int)(sizeof(times) / sizeof(times[0])); ++i)
+        {
+            DirEvent ev = repeater.Update(1, 0, DIR_KEYBOARD, times[i]);
+            if (ev.active)
+                ++events;
+        }
+        printf("[dir-repeater] hold-1000ms events=%d (expect 7)\n", events);
+        if (events != 7) ++failures;
+    }
+
+    /* 快速点按 10 次：预期 10 次事件。 */
+    {
+        DirRepeater repeater;
+        int events = 0;
+        unsigned long t = 0;
+        for (int i = 0; i < 10; ++i)
+        {
+            DirEvent down = repeater.Update(1, 0, DIR_KEYBOARD, t);
+            if (down.active) ++events;
+            t += 50;
+            repeater.Update(0, 0, DIR_KEYBOARD, t);
+            t += 50;
+        }
+        printf("[dir-repeater] tap-10 events=%d (expect 10)\n", events);
+        if (events != 10) ++failures;
+    }
+
+    /* 按住 300ms：预期 1 次事件。 */
+    {
+        DirRepeater repeater;
+        int events = 0;
+        for (unsigned long t = 0; t <= 300; t += 50)
+        {
+            DirEvent ev = repeater.Update(0, 1, DIR_GAMEPAD, t);
+            if (ev.active) ++events;
+        }
+        printf("[dir-repeater] hold-300ms events=%d (expect 1)\n", events);
+        if (events != 1) ++failures;
+    }
+
+    return failures;
+}
+
+static bool ShapeNearlyEqual(float a, float b)
+{
+    float diff = a - b;
+    if (diff < 0.0f)
+        diff = -diff;
+    return diff <= 1e-5f;
+}
+
+static int RunShapeTransformTest()
+{
+    int failures = 0;
+    float x = 0.0f;
+    float y = 0.0f;
+
+    ShapePipeline::Transform(0.0f, 0.0f, 1280, 720, &x, &y);
+    if (!ShapeNearlyEqual(x, -1.0f) || !ShapeNearlyEqual(y, 1.0f))
+    {
+        printf("FAIL transform top-left: %.6f %.6f\n", x, y);
+        ++failures;
+    }
+
+    ShapePipeline::Transform(1280.0f, 720.0f, 1280, 720, &x, &y);
+    if (!ShapeNearlyEqual(x, 1.0f) || !ShapeNearlyEqual(y, -1.0f))
+    {
+        printf("FAIL transform bottom-right: %.6f %.6f\n", x, y);
+        ++failures;
+    }
+
+    ShapePipeline::Transform(640.0f, 360.0f, 1280, 720, &x, &y);
+    if (!ShapeNearlyEqual(x, 0.0f) || !ShapeNearlyEqual(y, 0.0f))
+    {
+        printf("FAIL transform center: %.6f %.6f\n", x, y);
+        ++failures;
+    }
+
+    ShapePipeline::Transform(640.0f, 360.0f, 640, 360, &x, &y);
+    if (!ShapeNearlyEqual(x, 1.0f) || !ShapeNearlyEqual(y, -1.0f))
+    {
+        printf("FAIL transform alt-size: %.6f %.6f\n", x, y);
+        ++failures;
+    }
+
+    /* 退化尺寸不得产生 NaN。 */
+    ShapePipeline::Transform(100.0f, 100.0f, 0, 0, &x, &y);
+    if (x != x || y != y)
+    {
+        printf("FAIL transform degenerate NaN\n");
+        ++failures;
+    }
+
+    if (failures == 0)
+        printf("shape transform ok\n");
+    return failures;
+}
+
+static int RunShapeShaderTest()
+{
+    int failures = 0;
+    ID3DXBuffer* code = NULL;
+    ID3DXBuffer* errors = NULL;
+
+    HRESULT hr = D3DXCompileShader(ShapePipeline::ShaderSource(),
+                                   (UINT)strlen(ShapePipeline::ShaderSource()),
+                                   NULL, NULL, "main_vs", "vs_2_0", 0,
+                                   &code, &errors, NULL);
+    if (errors != NULL)
+    {
+        errors->Release();
+        errors = NULL;
+    }
+    if (SUCCEEDED(hr) && code != NULL)
+    {
+        code->Release();
+        code = NULL;
+    }
+    else
+    {
+        printf("FAIL positive shader compile\n");
+        ++failures;
+    }
+
+    /* 负样本必须编译失败，证明自测真实生效。 */
+    const char* bad_source = "this is intentionally not valid hlsl";
+    hr = D3DXCompileShader(bad_source, (UINT)strlen(bad_source), NULL, NULL,
+                           "main_vs", "vs_2_0", 0, &code, &errors, NULL);
+    if (errors != NULL)
+    {
+        errors->Release();
+        errors = NULL;
+    }
+    if (code != NULL)
+    {
+        code->Release();
+        code = NULL;
+    }
+    if (SUCCEEDED(hr))
+    {
+        printf("FAIL negative shader unexpectedly compiled\n");
+        ++failures;
+    }
+
+    if (failures == 0)
+        printf("shape shader ok\n");
+    return failures;
+}
+
+static int RunShapeDegenerateTest()
+{
+    int failures = 0;
+
+    ShapePipeline pipeline;
+    pipeline.SetViewport(0, 0);
+    pipeline.DrawFan(NULL, 0);
+    pipeline.DrawList(NULL, 2);
+
+    ShapeVertex dummy[3];
+    memset(dummy, 0, sizeof(dummy));
+    pipeline.DrawFan(dummy, 3);
+    pipeline.DrawList(dummy, 3);
+
+    float x = 0.0f;
+    float y = 0.0f;
+    ShapePipeline::Transform(0.0f, 0.0f, 0, 0, &x, &y);
+    if (x != x || y != y)
+    {
+        printf("FAIL degenerate transform NaN\n");
+        ++failures;
+    }
+
+    /* 无设备时画布的全部形状入口必须安全返回。 */
+    D3D9Canvas canvas;
+    canvas.FillRoundedRect(0.0f, 0.0f, 0.0f, 0.0f, -5.0f, 0xFFFFFFFF);
+    canvas.DrawRoundedRectOutline(0.0f, 0.0f, 10.0f, 10.0f, 16.0f, 0.0f, 0xFFFFFFFF);
+    canvas.DrawGlowRoundedRect(0.0f, 0.0f, 10.0f, 10.0f, 16.0f, 4.0f, 0xFFFFFFFF, 6, 3.0f);
+    canvas.FillTriangle(0.0f, 0.0f, 1.0f, 1.0f, 2.0f, 2.0f, 0xFFFFFFFF);
+
+    if (failures == 0)
+        printf("shape degenerate ok\n");
+    return failures;
+}
+
+static int RunEncodingTest()
+{
+    int failures = 0;
+    /* GBK: 红白机（Xbox 端 XDK 编译结果同样为这 6 个字节）。 */
+    const char* gbk_text = "\xBA\xEC\xB0\xD7\xBB\xFA";
+    const char* utf8_text = "红白机";
+
+    if (!IsValidUtf8(NULL) || !IsValidUtf8("") || !IsValidUtf8("ABC"))
+    {
+        printf("FAIL utf8 ascii/null\n");
+        ++failures;
+    }
+    if (!IsValidUtf8(utf8_text))
+    {
+        printf("FAIL utf8 chinese rejected\n");
+        ++failures;
+    }
+    if (IsValidUtf8(gbk_text))
+    {
+        printf("FAIL gbk bytes accepted as utf8\n");
+        ++failures;
+    }
+    if (IsValidUtf8("\xC0\xAF") || IsValidUtf8("\xED\xA0\x80") ||
+        IsValidUtf8("\xE7\xBA") || IsValidUtf8("\xF4\x90\x80\x80"))
+    {
+        printf("FAIL utf8 invalid class accepted\n");
+        ++failures;
+    }
+
+    if (SanitizeToUtf8(std::string(utf8_text)) != std::string(utf8_text))
+    {
+        printf("FAIL sanitize changed valid utf8\n");
+        ++failures;
+    }
+    if (SanitizeToUtf8(std::string(gbk_text)) != std::string(utf8_text))
+    {
+        printf("FAIL sanitize gbk -> utf8\n");
+        ++failures;
+    }
+    /* 非法单字节在 Windows 端可能转成 GBK 私用区字符，但输出必须始终是合法 UTF-8。 */
+    std::string invalid_byte = SanitizeToUtf8(std::string("\xFF", 1));
+    if (!IsValidUtf8(invalid_byte.c_str()))
+    {
+        printf("FAIL sanitize invalid byte not utf8\n");
+        ++failures;
+    }
+
+    printf(failures == 0 ? "ENCODING_OK\n" : "ENCODING_FAIL\n");
+    return failures;
+}
+#endif
+
+#ifdef _XBOX
+/* 真机日志落盘：优先 xex 同级的 game:\log，其次 Usb0:\log；均不可写则退回调试输出。 */
+static void InitXboxLogFile()
+{
+    const char* paths[2] =
+    {
+        "game:\\log\\liangjh360.log",
+        "Usb0:\\log\\liangjh360.log"
+    };
+
+    for (int i = 0; i < 2; ++i)
+    {
+        FILE* fp = fopen(paths[i], "a");
+        if (fp != NULL)
+        {
+            fclose(fp);
+            LJLogSetFile(paths[i]);
+            return;
+        }
+    }
+}
+#endif
+
+int main(int argc, char* argv[])
+{
+    (void)argc;
+    (void)argv;
+
+    int max_frames = 0;
+    int initial_language = 0;
+    int initial_category = 0;
+    int initial_page = 0;
+    bool auto_launch = false;
+    const char* screenshot_path = NULL;
+    bool dump_roms = false;
+    bool dump_cache = false;
+    bool input_log = false;
+    bool stats = false;
+    bool dump_launch = false;
+    bool test_pixel_swizzle = false;
+    bool test_dir_repeater = false;
+    bool shape_probe = false;
+    int shape_backend = 0; /* 0=fixed, 1=hlsl */
+    bool shape_stats = false;
+    int device_cycle = 0;
+    bool shape_force_fail = false;
+    bool test_shape_transform = false;
+    bool test_shape_shader = false;
+    bool test_shape_degenerate = false;
+    bool test_encoding = false;
+
+#ifndef _XBOX
+    for (int i = 1; i < argc; ++i)
+    {
+        if (strcmp(argv[i], "--frames") == 0 && i + 1 < argc)
+            max_frames = atoi(argv[i + 1]);
+        else if (strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc)
+            screenshot_path = argv[i + 1];
+        else if (strcmp(argv[i], "--lang") == 0 && i + 1 < argc)
+            initial_language = (strcmp(argv[i + 1], "en") == 0) ? 1 : 0;
+        else if (strcmp(argv[i], "--category") == 0 && i + 1 < argc)
+            initial_category = atoi(argv[i + 1]);
+        else if (strcmp(argv[i], "--page") == 0 && i + 1 < argc)
+            initial_page = atoi(argv[i + 1]);
+        else if (strcmp(argv[i], "--auto-launch") == 0)
+            auto_launch = true;
+        else if (strcmp(argv[i], "--dump-roms") == 0)
+            dump_roms = true;
+        else if (strcmp(argv[i], "--dump-cache") == 0)
+            dump_cache = true;
+        else if (strcmp(argv[i], "--input-log") == 0)
+            input_log = true;
+        else if (strcmp(argv[i], "--stats") == 0)
+            stats = true;
+        else if (strcmp(argv[i], "--dump-launch") == 0)
+            dump_launch = true;
+        else if (strcmp(argv[i], "--test-pixel-swizzle") == 0)
+            test_pixel_swizzle = true;
+        else if (strcmp(argv[i], "--test-dir-repeater") == 0)
+            test_dir_repeater = true;
+        else if (strcmp(argv[i], "--shape-probe") == 0)
+            shape_probe = true;
+        else if (strncmp(argv[i], "--shape-backend=", 16) == 0)
+            shape_backend = (strcmp(argv[i] + 16, "hlsl") == 0) ? 1 : 0;
+        else if (strcmp(argv[i], "--shape-stats") == 0)
+            shape_stats = true;
+        else if (strncmp(argv[i], "--device-cycle=", 15) == 0)
+            device_cycle = atoi(argv[i] + 15);
+        else if (strcmp(argv[i], "--shape-force-compile-fail") == 0)
+            shape_force_fail = true;
+        else if (strcmp(argv[i], "--test-shape-transform") == 0)
+            test_shape_transform = true;
+        else if (strcmp(argv[i], "--test-shape-shader") == 0)
+            test_shape_shader = true;
+        else if (strcmp(argv[i], "--test-shape-degenerate") == 0)
+            test_shape_degenerate = true;
+        else if (strcmp(argv[i], "--test-encoding") == 0)
+            test_encoding = true;
+        else if (strcmp(argv[i], "--launch-context") == 0)
+            ++i;
+        else
+            printf("Unknown argument ignored: %s\n", argv[i]);
+    }
+#endif
+
+#ifndef _XBOX
+    if (test_shape_transform)
+    {
+        int failures = RunShapeTransformTest();
+        return failures;
+    }
+    if (test_shape_shader)
+    {
+        int failures = RunShapeShaderTest();
+        return failures;
+    }
+    if (test_shape_degenerate)
+    {
+        int failures = RunShapeDegenerateTest();
+        printf(failures == 0 ? "SHAPE_DEGENERATE_OK\n" : "SHAPE_DEGENERATE_FAIL\n");
+        return failures;
+    }
+    if (test_encoding)
+        return RunEncodingTest();
+#endif
+
+#ifndef _XBOX
+    if (test_dir_repeater)
+    {
+        int failures = RunDirRepeaterTest();
+        printf(failures == 0 ? "DIR_REPEATER_OK\n" : "DIR_REPEATER_FAIL\n");
+        return failures;
+    }
+#endif
+
+    if (test_pixel_swizzle)
+    {
+        LjColor32 color = SwizzleARGB(128, 255, 0, 0);
+        if (color != 0x80FF0000u)
+        {
+            printf("FAIL swizzle: expected 0x80FF0000, got 0x%08lX\n", (unsigned long)color);
+            return 1;
+        }
+
+        /* 交换 G/B 的用例必须与原值不同。 */
+        LjColor32 swapped = SwizzleARGB(128, 0, 255, 0);
+        if (swapped == 0x80FF0000u)
+        {
+            printf("FAIL swizzle: G/B channel swap not detected\n");
+            return 1;
+        }
+
+        printf("OK swizzle: 0x%08lX\n", (unsigned long)color);
+        return 0;
+    }
+
+#ifdef _XBOX
+    InitXboxLogFile();
+#else
+    InitLogFile();
+#endif
+
+    if (dump_roms)
+    {
+        PosterWall wall;
+        wall.Init(NULL);
+        wall.DumpRoms();
+        return 0;
+    }
+
+    if (screenshot_path != NULL && max_frames <= 0)
+        max_frames = 1;
+    if (auto_launch && max_frames <= 0)
+        max_frames = 10;
+
+#ifndef _XBOX
+    WNDCLASSA wc;
+    ZeroMemory(&wc, sizeof(wc));
+    wc.lpfnWndProc = LiangJHWindowProc;
+    wc.hInstance = GetModuleHandleA(NULL);
+    wc.lpszClassName = "LiangJH360Window";
+    wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+    RegisterClassA(&wc);
+
+    RECT client_rect;
+    client_rect.left = 0;
+    client_rect.top = 0;
+    client_rect.right = 1280;
+    client_rect.bottom = 720;
+    AdjustWindowRect(&client_rect, WS_OVERLAPPEDWINDOW, FALSE);
+
+    /* 字面量已统一 UTF-8；ANSI 窗口 API 用 ASCII 标题，宽字符标题在创建后设置。 */
+    HWND hwnd = CreateWindowA("LiangJH360Window", "LiangJH360",
+                              WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
+                              client_rect.right - client_rect.left,
+                              client_rect.bottom - client_rect.top,
+                              NULL, NULL, GetModuleHandleA(NULL), NULL);
+    if (hwnd == NULL)
+        return 1;
+
+    SetWindowTextW(hwnd, L"LiangJH360 - 复古游戏模拟器");
+    ShowWindow(hwnd, SW_SHOW);
+    UpdateWindow(hwnd);
+
+    if (device_cycle > 0)
+    {
+        int total_created = 0;
+        int total_released = 0;
+        int last_created = 0;
+        int last_released = 0;
+        for (int cycle = 0; cycle < device_cycle; ++cycle)
+        {
+            D3D9Canvas cycle_canvas;
+            cycle_canvas.SetShapeBackend(SHAPE_BACKEND_HLSL);
+            if (!cycle_canvas.Init(hwnd, 1280, 720, true))
+                return 2;
+            ShapeResourceStats created_stats = cycle_canvas.ShapeResources();
+            last_created = created_stats.created_this;
+            total_created += created_stats.created_this;
+            cycle_canvas.Shutdown();
+            ShapeResourceStats released_stats = cycle_canvas.ShapeResources();
+            last_released = released_stats.released_this;
+            total_released += released_stats.released_this;
+        }
+        printf("[device-cycle] cycle=%d last_created=%d last_released=%d total_created=%d total_released=%d outstanding=%d\n",
+               device_cycle, last_created, last_released, total_created, total_released,
+               total_created - total_released);
+        if (max_frames <= 0)
+            max_frames = 3;
+    }
+
+    D3D9Canvas canvas;
+    if (shape_force_fail || device_cycle > 0)
+        shape_backend = 1;
+    canvas.SetShapeBackend((ShapeBackend)shape_backend);
+    canvas.SetShapeForceCompileFail(shape_force_fail);
+    if (!canvas.Init(hwnd, 1280, 720, true))
+        return 2;
+#else
+    D3D9Canvas canvas;
+    canvas.SetShapeBackend(SHAPE_BACKEND_HLSL);
+    if (!canvas.Init(NULL, 1280, 720, false))
+        return 2;
+#endif
+
+    PosterWall wall;
+    wall.Init(canvas.Device());
+    wall.SetShapeProbe(shape_probe);
+    wall.SetLanguage(initial_language);
+    wall.SetCategory(initial_category);
+    wall.SetPage(initial_page);
+    wall.SetDiagnostics(dump_launch);
+    wall.SetInputLog(input_log);
+
+    /* LiangJH: 从核心执行器回跳时恢复分类/页码/卡片焦点。 */
+    LaunchContext return_ctx;
+    if (PlatformLauncher::ReadLaunchContext(&return_ctx) &&
+        return_ctx.mode == MODE_RETURN_MENU)
+    {
+        wall.ApplyReturnContext(return_ctx);
+    }
+
+    if (auto_launch)
+        wall.LaunchFocusedGame();
+
+    printf("LiangJH360 UI started: 1280x720 (%s)\n",
+           max_frames > 0 ? "self-test" : "interactive");
+
+    DWORD last_tick = GetTickCount();
+    int frames = 0;
+    bool running = true;
+    double total_frame_ms = 0.0;
+    double max_frame_ms = 0.0;
+
+    while (running)
+    {
+#ifndef _XBOX
+        MSG msg;
+        while (PeekMessageA(&msg, NULL, 0, 0, PM_REMOVE))
+        {
+            if (msg.message == WM_QUIT)
+                running = false;
+            TranslateMessage(&msg);
+            DispatchMessageA(&msg);
+        }
+#endif
+
+        DWORD frame_start = GetTickCount();
+        DWORD now = GetTickCount();
+        float dt = (float)(now - last_tick) / 1000.0f;
+        if (dt > 0.1f) dt = 0.1f;
+        if (dt <= 0.0f) dt = 0.001f;
+        last_tick = now;
+
+        wall.Update(dt);
+        if (wall.WantsExit())
+            running = false;
+
+        canvas.BeginFrame(D3DCOLOR_XRGB(0xF7, 0xF6, 0xF2));
+        wall.Render(canvas);
+        canvas.EndFrame();
+
+        if (shape_stats)
+            canvas.DumpShapeStats(frames);
+
+        if (screenshot_path != NULL && frames == 0)
+        {
+            if (canvas.SaveScreenshot(screenshot_path))
+                printf("Screenshot saved: %s\n", screenshot_path);
+            else
+                printf("Screenshot failed\n");
+        }
+
+        DWORD frame_end = GetTickCount();
+        double frame_ms = (double)(frame_end - frame_start);
+        if (frames > 0)
+        {
+            total_frame_ms += frame_ms;
+            if (frame_ms > max_frame_ms)
+                max_frame_ms = frame_ms;
+        }
+
+        ++frames;
+        if (max_frames > 0 && frames >= max_frames)
+            running = false;
+
+        Sleep(16);
+    }
+
+    if (stats)
+    {
+        double avg_ms = (frames > 1) ? (total_frame_ms / (frames - 1)) : 0.0;
+        printf("[stats] frames=%d avg_ms=%.2f max_ms=%.2f\n", frames, avg_ms, max_frame_ms);
+    }
+
+    canvas.Shutdown();
+
+    if (shape_stats)
+        canvas.DumpShapeTotals();
+
+    return 0;
+}

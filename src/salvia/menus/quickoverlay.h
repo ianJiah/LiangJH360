@@ -1,0 +1,13 @@
+﻿#pragma once
+
+class GameMenu;
+
+/* 游戏内 5 按钮极简悬浮菜单：继续 / 保存进度 / 读取进度 / 画面与辅助 / 换个游戏。
+   返回 true 表示当前状态是 EMU_MENU_OVERLAY，已由本模块处理完毕。 */
+bool liangjhQuickOverlayUpdate(GameMenu* gameMenu);
+
+/* 当前核心执行器启动时收到的语言代码（zh_CN / en_US）。 */
+const char* liangjhLanguageCode();
+
+/* 保存 SRAM 后回跳 LiangJH360 前端（Xbox: XLaunchNewImage；Windows: 启动前端 exe）。 */
+void liangjhReturnToFrontend();

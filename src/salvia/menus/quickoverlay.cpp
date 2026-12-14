@@ -132,8 +132,9 @@ void LoadOverlayLocale(const char* lang_code)
     if (lang == g_overlay_loaded_lang)
         return;
 
-    const char* ini_path = (lang.compare(0, 2, "zh") == 0)
-        ? "assets\\i18n\\zh.ini" : "assets\\i18n\\en.ini";
+    std::string ini_path = Constant::getAppDir() + Constant::getFileSep() +
+        "assets" + Constant::getFileSep() + "i18n" + Constant::getFileSep() +
+        ((lang.compare(0, 2, "zh") == 0) ? "zh.ini" : "en.ini");
     LocaleManager& locale = LocaleManager::Instance();
     locale.Load(ini_path);
     locale.SetLanguage(lang);
@@ -471,6 +472,14 @@ void DrawCheatsPanel(SDL_Surface* surface, int cheat_sel,
                           TText(OK_CHEAT_HINT),
                           surface->w / 2, panel_y + panel_h - 24, muted_color);
 }
+void CloseOverlayToGame(GameMenu* gameMenu, int& mode, int& selected, bool& confirm_overwrite)
+{
+    mode = MODE_MAIN;
+    selected = 0;
+    confirm_overwrite = false;
+    gameMenu->clearOverlay();
+    gameMenu->setEmuStatus(EMU_STARTED);
+}
 } /* namespace */
 
 bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
@@ -493,6 +502,13 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
     {
         mode = MODE_SAVE_SLOTS;
         g_liangjhSlotTest = false;
+    }
+
+    gameMenu->joystick->pollKeys(gameMenu->getEmuStatus());
+    if (gameMenu->joystick->evento.quit)
+    {
+        gameMenu->running = false;
+        return true;
     }
 
     t_joy_state& inputs = gameMenu->joystick->inputs;
@@ -531,8 +547,7 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
             mode = MODE_MAIN;
             return true;
         }
-        gameMenu->clearOverlay();
-        gameMenu->setEmuStatus(EMU_STARTED);
+        CloseOverlayToGame(gameMenu, mode, selected, confirm_overwrite);
         return true;
     }
 
@@ -542,13 +557,10 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
         {
             if (act_accept)
             {
-                confirm_overwrite = false;
                 gameMenu->statesSram.saveContext.g_currentSlot = slot_selected;
                 gameMenu->statesSram.saveContext.action_postponed.cycles = 1;
                 gameMenu->statesSram.saveContext.action_postponed.action = SAVE_STATE;
-                mode = MODE_MAIN;
-                gameMenu->clearOverlay();
-                gameMenu->setEmuStatus(EMU_STARTED);
+                CloseOverlayToGame(gameMenu, mode, selected, confirm_overwrite);
                 return true;
             }
         }
@@ -572,9 +584,7 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
                         gameMenu->statesSram.saveContext.g_currentSlot = slot_selected;
                         gameMenu->statesSram.saveContext.action_postponed.cycles = 1;
                         gameMenu->statesSram.saveContext.action_postponed.action = SAVE_STATE;
-                        mode = MODE_MAIN;
-                        gameMenu->clearOverlay();
-                        gameMenu->setEmuStatus(EMU_STARTED);
+                        CloseOverlayToGame(gameMenu, mode, selected, confirm_overwrite);
                         return true;
                     }
                 }
@@ -582,9 +592,7 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
                 {
                     gameMenu->statesSram.saveContext.g_currentSlot = slot_selected;
                     gameMenu->statesSram.loadState();
-                    mode = MODE_MAIN;
-                    gameMenu->clearOverlay();
-                    gameMenu->setEmuStatus(EMU_STARTED);
+                    CloseOverlayToGame(gameMenu, mode, selected, confirm_overwrite);
                     return true;
                 }
             }
@@ -676,8 +684,7 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
             switch (selected)
             {
                 case 0:
-                    gameMenu->clearOverlay();
-                    gameMenu->setEmuStatus(EMU_STARTED);
+                    CloseOverlayToGame(gameMenu, mode, selected, confirm_overwrite);
                     return true;
                 case 1:
                     mode = MODE_SAVE_SLOTS;

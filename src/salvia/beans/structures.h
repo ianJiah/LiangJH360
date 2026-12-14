@@ -853,6 +853,9 @@ struct t_joy_state {
 		clear(btn_state);
 		clear(axis_state);
 		clear(hats_state);
+		clear(btn_last_state);
+		clear(axis_last_state);
+		clear(hats_last_state);
 		clear(axisSimBtn);
 		clear(axisSimHat);
 		clear(g_analog_state, 0);
@@ -881,9 +884,15 @@ struct t_joy_state {
 		clear(btn_state);
 		clear(axis_state);
 		clear(hats_state);
+		clear(btn_last_state);
+		clear(axis_last_state);
+		clear(hats_last_state);
 		clear(axisSimBtn);
 		clear(axisSimHat);
 		clear(g_analog_state, 0);
+		for (int i = 0; i < MAX_RETRO_KEYS; ++i) {
+			keyboard_state[i].keyjoydown = false;
+		}
 	}
 	
 	// llamar a esto AL FINAL de cada frame del bucle principal

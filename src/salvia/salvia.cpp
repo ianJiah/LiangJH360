@@ -3072,7 +3072,9 @@ void processFrontendEvents(){
 	// Procesamos el teclado virtual de Xbox (si hay uno pendiente)
 	SOUtils::updateKeyboard();
 	//Procesamos las hotkeys
-	HOTKEYS_LIST hotkey = gameMenu->joystick->findHotkey();
+	HOTKEYS_LIST hotkey = (gameMenu->getEmuStatus() == EMU_STARTED)
+		? gameMenu->joystick->findHotkey()
+		: HK_MAX;
 #ifdef _XBOX
 	/* En el juego el overlay se bloquea despues de retro_run (ver runGameLoop).
 	 * Una hotkey o un guardado pendiente pintan en el antes, asi que en ese

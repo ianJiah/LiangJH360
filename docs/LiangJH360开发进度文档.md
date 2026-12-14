@@ -609,3 +609,41 @@ GBA（mGBA）、世嘉（Genesis-Plus-GX）、街机（FBNeo）已完成编译�
   - 游戏内悬浮菜单（`quickoverlay.cpp`）全面升级为圆角卡片与绿色焦点描边现代视觉（复用 `SDL_gfxPrimitives`），支持 PC 键盘导航、保存覆盖二次确认弹窗、以及【画面与辅助】二级子面板（画面比例 / 怀旧扫描线实时切换 / `CheatManager` 金手指开关）。
 - **工程瘦身与脚本对齐**：
   - 移除未接入解决方案的阶段一空骨架 `src/corerunner/`；更新 `scripts/check_assets_utf8.ps1` 校验路径至 `build/bin/*`；更新 `docs/使用说明.md` 与 `.gitignore`（排除本地 `resource/`）。
+- **Xenia Canary 启动跳转与游戏运行打通（重大里程碑）**：
+  - **问题 1（跳转后崩溃 `Access violation at 0x0000000181F00000`）**：`libSDLx360`（`SDL_xboxhidmouse.cpp::LocateShared`）在视频初始化时强读未映射的 DashLaunch 鼠标插件基址 `0x81F00000` 探测 `'HMSE'` 魔数，Xenia Canary 不将其交由客体 SEH 处理而直接崩溃；通过 `#ifdef SALVIA_ENABLE_HIDMOUSE` 禁用裸读并修正 `SDL_xboxvideo.c` 迁移遗留的 `HLSLBackground.h`/`salvia_shader_api.h` 相对路径，重编 `libSDLx360` 后解决。
+  - **问题 2（黑屏 + `[menu.main.options]` + `[msg.direrror]game:\tmp` + `[msg.romopenerror]`）**：
+    1. 前端从 `cores\` 子目录调用 `XLaunchNewImage("game:\\cores\\core_nes.xex")` 后，系统将核心进程的 `game:\` 重映射为 `.xex` 所在目录（`cores\`），导致核心内 `game:\assets\`、`game:\Roms\`、`game:\tmp` 全部失效。将三核心 `.xex` 统一部署至根目录（与 `LiangJH360.xex` 同级）后彻底解决。
+    2. Xenia 下 `game:\` 对建目录/写文件为只读，`salvia.cpp::extractAndLoadGame` 对未压缩 ROM 仍强行 `CreateDirectoryA("game:\\tmp")` 并在失败时中止加载；放宽 `createDir` 前置拦截（非压缩 ROM 与内存解压 `!info.need_fullpath` 直接加载）并在 `LaunchContext` 阶段同步重载 `zh.ini` / `en.ini`。
+  - **无手柄测试适配**：完成 `E:\xenia_canary\xenia-canary.config.toml` 的 `[HID]`（`hid = "keyboard"`、`keyboard_mode = 1`）与 `[HID.Key]` 键位映射。
+  - **实测结果**：Xenia Canary 成功完成 `LiangJH360.xex` → `XLaunchNewImage` → `core_nes.xex` → 加载 NES 游戏并稳定 **59.99 FPS** 运行（D3D12 + XAudio2）。
+
+---
+
+## 八、 下一步开发建议
+
+### P0：Xenia Canary 全链路功能与三机种验收（立即可做）
+
+1. **游戏内悬浮窗与回跳闭环实测**：
+   - 在运行 NES 游戏时按 `Esc` / `左 Shift`（Back 键）验证新圆角悬浮菜单、画面比例（4:3 / 全屏）与怀旧扫描线（`04-scanlines`）实时切换；
+   - 点击【换个游戏】测试 `XLaunchNewImage("game:\\LiangJH360.xex")` 能否从核心无缝跳回海报墙并恢复上次选中的分类与卡片焦点。
+2. **补齐 MD 与 GBA 核心的 Xenia 运行验收**：
+   - 使用实际 MD ROM（`core_sega.xex`）与 GBA ROM（`core_gba.xex`）在 Xenia 中逐一验证启动、画面缩放、XAudio2 声音及帧率表现。
+3. **只读 `game:\` 下的存档路径兼容性**：
+   - 目前 Xenia 对 `game:\` 写文件会拒写；若需在 Xenia 中测试存档/缩略图功能，可在 `gamemenu.cpp` 的 `statesDir` / `sramDir` 增加优先可写目录探测（如真机/Xenia 可写目录或 `Usb0:\` 回退）。
+
+### P1：Xbox 360 真机联调与资产工具链完善
+
+1. **Xbox 360 RGH/JTAG 真机实机验收**：
+   - 将 `build\bin\Xbox360\Release\` 完整部署至 FAT32 格式 U 盘或主机硬盘，测试真实手柄（十字键/摇杆连发、LB/RB、Back 呼出、Select+Start）、3 槽带缩略图即时存档、Y 键直达读档（`auto_load_slot`）以及连续跨核心切换 20 次稳定性。
+2. **ROM / 封面自动化整理与索引生成**：
+   - 在 `tools/make_covers.py` 基础上补充一键整理脚本：扫描 `resource/` 等散装中文素材，自动完成 FATX 短名化（≤32 字符 ASCII）、256×256 PNG/DXT1 `.dds` 批量转换，并自动生成 `assets/db/games_index.dat`（含 CRC32 校验值）。
+   - 清理 `poster_wall.cpp` 中遗留的 `IsMarioRom` / `IsDonkeyKongRom` / `ResolveRomTitle` 硬编码特判，完全由 `games_index.dat` 驱动。
+
+### P2：工程瘦身与客厅主机体验打磨
+
+1. **子核心执行器启动速度与体积瘦身**：
+   - 当前单个 `core_*.xex`（约 9.9~12.4 MB）在初始化阶段仍会执行 `Scrapper`（扫描 `scrap_translations.cfg`）、MIDI 合成器（扫描数十个 `system/sc55` / `mt32` ROM）与全套旧版 XMB 图标加载；为 `LiangJH` 模式裁剪这些后台探测后，冷启动切换可再提速约 0.5~1 秒并减少内存占用。
+2. **客厅视听与细节体验提升**：
+   - 为海报墙加入低占用的流式背景音乐与方向/确认轻音效（支持设置页一键静音）；
+   - 优化纯 ASCII 标题在中文模式下的截断字数阈值（区分 ASCII 与中文字符宽度，避免 `altered_beast` 等英文原名在中文界面下被过早截断为 `altered_b...`）；
+   - 可选增加“最近游玩”快捷分类或卡片收藏标记，进一步降低家庭长辈找常用游戏的成本。

@@ -43,6 +43,7 @@
 #include <http/gamefaqs.h>
 #include "launch_context.h"
 #include "core_identity.h"
+#include "platform_launcher.h"
 
 #ifndef _XBOX
 #include <windows.h>
@@ -589,11 +590,9 @@ bool extractAndLoadGame(std::string rompath, bool tmpDelete = true){
 			if (tmpDelete && dir.dirExists(tempDir.c_str())){
 				dir.borrarDir(tempDir);
 			}
-			if (dir.createDir(tempDir) <= 0){
-				LOG_ERROR("Error creating the temporary directory %s\n", tempDir.c_str());
-				gameMenu->showSystemMessage(LanguageManager::instance()->get("msg.direrror") + tempDir, 3000);
-				return false;
-			}
+			/* LiangJH: Xenia 下 game:\ 为只读，createDir 会失败；普通 ROM 与内存
+			   解压（!info.need_fullpath）无需写 tmp，先尝试创建再交由 unzipOrLoad 判定。 */
+			dir.createDir(tempDir);
 			LOG_DEBUG("Unzipping or loading rom %s", rompath.c_str());
 			unzipped = unzipOrLoad(rompath, allowedExtensions, !info.need_fullpath, tempDir);
 		}
@@ -2820,6 +2819,47 @@ bool loadGameAtStart(int argc, char *argv[]){
 			if (ok) {
 				gameMenu->setEmuStatus(EMU_STARTED);
 				gameMenu->configMenus->setGameLoaded(ljctx.rom_path);
+
+				/* LiangJH: 同步前端传入的画面比例与怀旧扫描线设置。 */
+				ConfigEmu* cfgEmu = gameMenu->getCfgLoader()->getCfgEmu();
+				if (cfgEmu != NULL) {
+					cfgEmu->aspectRatio = 0;
+					cfgEmu->shaderMode = 0;
+				}
+				int targetRatio = (ljctx.aspect_ratio == 1) ? RATIO_16_9 : RATIO_4_3;
+				if (gameMenu->current_ratio != NULL)
+					*gameMenu->current_ratio = targetRatio;
+				#ifdef SALVIA_GPU_VIDEO
+				SDL_XBOX_SetDisplaySize(aspectRatioValues[targetRatio]);
+				gameMenu->getCfgLoader()->current_video_settings.ratio = aspectRatioValues[targetRatio];
+
+				ShaderRegistry* shaders = ShaderRegistry::instance();
+				int targetShader = -1;
+				if (ljctx.scanlines_enabled == 1) {
+					targetShader = shaders->indexOf("04-scanlines");
+				} else if (gameMenu->current_shader != NULL &&
+						   shaders->idAt(*gameMenu->current_shader) == "04-scanlines") {
+					targetShader = shaders->indexOf(ShaderRegistry::defaultId());
+					if (targetShader < 0) targetShader = 0;
+				}
+				if (targetShader >= 0 && gameMenu->current_shader != NULL) {
+					*gameMenu->current_shader = targetShader;
+					XBOX_SelectEffect(targetShader);
+					gameMenu->getCfgLoader()->current_video_settings.filter = targetShader;
+				}
+				#endif
+
+				/* LiangJH: 若前端选定了特定存档槽（0~2），且该槽位文件存在，则自动直达读档。 */
+				if (ljctx.auto_load_slot < 3) {
+					std::string slotFile = Constant::checkPath(
+						gameMenu->statesSram.getSlotPath(romPaths.savestate, ljctx.auto_load_slot));
+					FILE* fp = fopen(slotFile.c_str(), "rb");
+					if (fp != NULL) {
+						fclose(fp);
+						gameMenu->statesSram.saveContext.g_currentSlot = ljctx.auto_load_slot;
+						gameMenu->statesSram.loadState();
+					}
+				}
 #ifndef _XBOX
 				for (int i = 1; i < argc; ++i) {
 					if (strcmp(argv[i], "--overlay-test") == 0 || strcmp(argv[i], "--slot-test") == 0) {
@@ -2889,24 +2929,52 @@ const char* liangjhLanguageCode()
 
 void liangjhReturnToFrontend()
 {
-	if (gameMenu != NULL)
-		gameMenu->statesSram.saveSram(romPaths.sram.c_str());
+	if (gameMenu != NULL) {
+		if (gameMenu->statesSram.saveSram(romPaths.sram.c_str(), true)) {
+			Uint32 start = SDL_GetTicks();
+			while (SDL_GetTicks() - start < 2000) {
+				SDL_mutexP(gameMenu->statesSram.saveContext.g_saveQueue.saveMutex);
+				bool busy = (gameMenu->statesSram.saveContext.g_saveQueue.buffer != NULL);
+				SDL_mutexV(gameMenu->statesSram.saveContext.g_saveQueue.saveMutex);
+				if (!busy) break;
+				SDL_Delay(20);
+			}
+		}
+	}
 
 	LaunchContext ctx = g_liangjhLaunchContext;
+	if (!g_liangjhHasLaunchContext)
+		LaunchContext_Init(&ctx);
 	ctx.mode = MODE_RETURN_MENU;
 
-#ifdef _XBOX
-	XSetLaunchData((PVOID)&ctx, sizeof(LaunchContext));
-	XLaunchNewImage("game:\\LiangJH360.xex", 0);
-#else
-	STARTUPINFOA si;
-	PROCESS_INFORMATION pi;
-	ZeroMemory(&si, sizeof(si));
-	si.cb = sizeof(si);
-	ZeroMemory(&pi, sizeof(pi));
-	char cmd_line[] = "LiangJH360.exe";
-	CreateProcessA(NULL, cmd_line, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi);
-	exit(0);
+	if (gameMenu != NULL) {
+		if (gameMenu->current_ratio != NULL)
+			ctx.aspect_ratio = (*gameMenu->current_ratio == RATIO_16_9) ? 1 : 0;
+		#ifdef SALVIA_GPU_VIDEO
+		if (gameMenu->current_shader != NULL) {
+			ctx.scanlines_enabled =
+				(ShaderRegistry::instance()->idAt(*gameMenu->current_shader) == "04-scanlines") ? 1 : 0;
+		}
+		#endif
+	}
+
+	if (!PlatformLauncher::ReturnToMenu(ctx)) {
+#ifndef _XBOX
+		STARTUPINFOA si;
+		PROCESS_INFORMATION pi;
+		ZeroMemory(&si, sizeof(si));
+		si.cb = sizeof(si);
+		ZeroMemory(&pi, sizeof(pi));
+		char cmd_line[] = "LiangJH360.exe";
+		CreateProcessA(NULL, cmd_line, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi);
+#endif
+	}
+
+#ifndef _XBOX
+	if (gameMenu != NULL)
+		gameMenu->running = false;
+	else
+		exit(0);
 #endif
 }
 
@@ -3260,13 +3328,19 @@ void initObjects(int argc, char *argv[]){
 	}
 
 	/* LiangJH: 在构造 GameMenu/加载字体之前应用 LaunchContext 的语言，确保
-	   zh_CN 能加载 assets/fonts/NotoSansSC-Regular.ttf 中文回退字体。 */
+	   zh_CN 能加载 assets/fonts/NotoSansSC-Regular.ttf 中文回退字体与 i18n 文案。 */
 	LaunchContext early_ctx;
 	if (readLiangJHLaunchContext(argc, argv, &early_ctx)) {
+		std::string ctxLang;
 		if (strncmp(early_ctx.lang_code, "zh", 2) == 0)
-			cfgLoader->configMain[cfg::mainLang].valueStr = "zh";
+			ctxLang = "zh";
 		else if (strncmp(early_ctx.lang_code, "en", 2) == 0)
-			cfgLoader->configMain[cfg::mainLang].valueStr = "en";
+			ctxLang = "en";
+		if (!ctxLang.empty()) {
+			cfgLoader->configMain[cfg::mainLang].valueStr = ctxLang;
+			LanguageManager::instance()->loadLanguage(
+				Constant::getAppDir() + "\\assets\\i18n\\" + ctxLang + ".ini");
+		}
 	}
 
 	if (cfgLoader->isDebug()){

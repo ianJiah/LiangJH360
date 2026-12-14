@@ -8165,6 +8165,8 @@
     <ClCompile Include="retroachievements\HashCHD.cpp" />
     <ClCompile Include="$(LJHRootDir)src\common\core_identity.cpp" />
     <ClCompile Include="$(LJHRootDir)src\common\log_util.cpp" />
+    <ClCompile Include="$(LJHRootDir)src\common\platform_launcher_win32.cpp" />
+    <ClCompile Include="$(LJHRootDir)src\common\platform_launcher_xbox.cpp" />
     <ClCompile Include="salvia.cpp" />
     <ClCompile Include="audio\midisynth.cpp" />
     <ClCompile Include="audio\sc55synth.cpp" />

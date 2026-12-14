@@ -96,6 +96,7 @@ static int             g_hasExt = 0;   /* el plugin publica deltas por raton */
  * imposible un falso positivo. */
 static HidMouseShared* LocateShared(void)
 {
+#ifdef SALVIA_ENABLE_HIDMOUSE
 	volatile const uint32_t* p = (const uint32_t*)HIDMOUSE_PLUGIN_BASE;
 	const uint32_t words = HIDMOUSE_SCAN_BYTES / 4u;
 	uint32_t i;
@@ -108,6 +109,9 @@ static HidMouseShared* LocateShared(void)
 	} __except (EXCEPTION_EXECUTE_HANDLER) {
 		/* fin de la imagen mapeada sin encontrar la firma -> plugin no cargado */
 	}
+#endif
+	/* LiangJH: 禁用裸读 0x81F00000 的 DashLaunch hidmouse 插件扫描，防止 Xenia
+	   因未映射地址访存违例直接崩溃（纯手柄客厅前端无需 USB 鼠标插件）。 */
 	return 0;
 }
 

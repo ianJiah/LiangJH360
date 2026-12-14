@@ -23,9 +23,9 @@ Xbox 360 / Windows 双平台复古游戏前端，基于开源项目 [Salvia](htt
 
 ```
 LiangJH360.xex / LiangJH360.exe   前端
-cores\core_nes.xex                 FC 核心（Win32 为根目录 core_nes.exe，下同）
-cores\core_sega.xex                MD 核心
-cores\core_gba.xex                 GBA 核心
+core_nes.xex / core_nes.exe       FC 核心
+core_sega.xex / core_sega.exe     MD 核心
+core_gba.xex / core_gba.exe       GBA 核心
 system\                            可选 BIOS（放入 gba_bios.bin 提升 GBA 兼容度，缺失时 mGBA 内置 HLE）
 Roms\nes / md / gba                游戏 ROM（短 ASCII 文件名，FATX 42 字节上限内）
 assets\covers\nes / md / gba       256x256 PNG 封面（<short_name>.png）

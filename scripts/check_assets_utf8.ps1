@@ -1,28 +1,31 @@
 ﻿# 校验 LiangJH360 外部文本资产是否为严格 UTF-8。
 # 覆盖：i18n 语言文件、两端 games_index.dat。
-# ROM 文件名由 FatX/NTFS 文件名接口提供，不属于字节流资产；渲染层按 IsValidUtf8 自动分流。
-# 用法：powershell -NoProfile -ExecutionPolicy Bypass -File tools\check_assets_utf8.ps1
+# 用法：powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check_assets_utf8.ps1 [assets_dir]
 $ErrorActionPreference = "Stop"
 
 $root = Split-Path -Parent $PSScriptRoot
-$files = @()
-
-foreach ($dir in @("assets\i18n", "Distro360\assets\i18n", "DistroWin\assets\i18n")) {
-    $full = Join-Path $root $dir
-    if (Test-Path $full) {
-        $files += Get-ChildItem $full -File -ErrorAction SilentlyContinue |
-                  Where-Object { $_.Extension -match '^\.(ini|json|csv|txt)$' }
-    }
+$targetRoots = @()
+if ($args.Count -gt 0 -and -not [string]::IsNullOrWhiteSpace($args[0])) {
+    $targetRoots += $args[0]
+} else {
+    $targetRoots += @(
+        (Join-Path $root "assets"),
+        (Join-Path $root "build\bin\Xbox360\Release\assets"),
+        (Join-Path $root "build\bin\Win32\Release\assets")
+    )
 }
 
-foreach ($rel in @(
-    "assets\db\games_index.dat",
-    "Distro360\assets\db\games_index.dat",
-    "DistroWin\assets\db\games_index.dat"
-)) {
-    $full = Join-Path $root $rel
-    if (Test-Path $full) {
-        $files += Get-Item $full
+$files = @()
+foreach ($assetRoot in $targetRoots) {
+    if (-not (Test-Path $assetRoot)) { continue }
+    $i18nDir = Join-Path $assetRoot "i18n"
+    if (Test-Path $i18nDir) {
+        $files += Get-ChildItem $i18nDir -File -ErrorAction SilentlyContinue |
+                  Where-Object { $_.Extension -match '^\.(ini|json|csv|txt)$' }
+    }
+    $dbFile = Join-Path $assetRoot "db\games_index.dat"
+    if (Test-Path $dbFile) {
+        $files += Get-Item $dbFile
     }
 }
 

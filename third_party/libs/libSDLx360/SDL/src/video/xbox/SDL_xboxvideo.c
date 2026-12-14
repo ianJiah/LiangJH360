@@ -58,10 +58,10 @@ static char rcsid =
 #include "SDL_xboxmouse_c.h"
 #include "../SDL_yuvfuncs.h"
 #include "SDL_xboxshaders.h"
-#include "../../../../../src/video/HLSLBackground.h"
+#include "../../../../../../../src/salvia/video/HLSLBackground.h"
 /* Tabla de shaders publicada por la capa de aplicacion (assets\shaders).
-   Ver src/video/salvia_shader_api.h para el reparto de responsabilidades. */
-#include "../../../../../src/video/salvia_shader_api.h"
+   Ver src/salvia/video/salvia_shader_api.h para el reparto de responsabilidades. */
+#include "../../../../../../../src/salvia/video/salvia_shader_api.h"
 
 #define XBOXVID_DRIVER_NAME "XBOX"
 

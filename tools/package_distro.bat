@@ -43,11 +43,11 @@ if errorlevel 1 goto :fail
 if errorlevel 1 goto :fail
 
 echo [2/6] 同步双端产物到部署目录...
-rem --- Xbox 360 前端与核心 ---
+rem --- Xbox 360 前端与核心（必须与 assets/Roms 同在根目录，保证 game:\ 挂载一致） ---
 copy /Y "%XBOX_OUT%\Release\LiangJH360.xex" "%DEPLOY_XBOX%\LiangJH360.xex" >nul
-copy /Y "%XBOX_OUT%\Release\core_sega.xex" "%DEPLOY_XBOX%\cores\core_sega.xex" >nul
-copy /Y "%XBOX_OUT%\Release_Nestopia\core_nes.xex" "%DEPLOY_XBOX%\cores\core_nes.xex" >nul
-copy /Y "%XBOX_OUT%\Release_mgba\core_gba.xex" "%DEPLOY_XBOX%\cores\core_gba.xex" >nul
+copy /Y "%XBOX_OUT%\Release\core_sega.xex" "%DEPLOY_XBOX%\core_sega.xex" >nul
+copy /Y "%XBOX_OUT%\Release_Nestopia\core_nes.xex" "%DEPLOY_XBOX%\core_nes.xex" >nul
+copy /Y "%XBOX_OUT%\Release_mgba\core_gba.xex" "%DEPLOY_XBOX%\core_gba.xex" >nul
 rem --- Win32：core_sega.exe 由默认 Release 配置直接输出到 DEPLOY_WIN，无需拷贝 ---
 copy /Y "%ROOT%\build\bin\Win32\Release_Nestopia\core_nes.exe" "%DEPLOY_WIN%\core_nes.exe" >nul
 copy /Y "%ROOT%\build\bin\Win32\Release_mgba\core_gba.exe" "%DEPLOY_WIN%\core_gba.exe" >nul
@@ -58,24 +58,27 @@ xcopy /Y /I "%ROOT%\assets\i18n" "%DEPLOY_XBOX%\assets\i18n" >nul
 xcopy /Y /I "%ROOT%\assets\db" "%DEPLOY_WIN%\assets\db" >nul
 xcopy /Y /I "%ROOT%\assets\i18n" "%DEPLOY_WIN%\assets\i18n" >nul
 
-echo [4/6] 清理历史旧名残留 + 创建空 system 目录...
-rem --- Xbox 旧名核心与部署根目录散落残留 ---
+echo [4/6] 清理历史旧名残留 + 创建空 system/tmp 目录...
+rem --- Xbox 旧名核心与旧 cores 子目录残留 ---
 del /Q "%DEPLOY_XBOX%\cores\Nestopia.xex" 2>nul
 del /Q "%DEPLOY_XBOX%\cores\Gambatte.xex" 2>nul
 del /Q "%DEPLOY_XBOX%\cores\Genesis-Plus-GX.xex" 2>nul
 del /Q "%DEPLOY_XBOX%\cores\fbneo.xex" 2>nul
 del /Q "%DEPLOY_XBOX%\cores\FBNeo.xex" 2>nul
 del /Q "%DEPLOY_XBOX%\cores\core_arcade.xex" 2>nul
+del /Q "%DEPLOY_XBOX%\cores\core_nes.xex" 2>nul
+del /Q "%DEPLOY_XBOX%\cores\core_sega.xex" 2>nul
+del /Q "%DEPLOY_XBOX%\cores\core_gba.xex" 2>nul
+rmdir "%DEPLOY_XBOX%\cores" 2>nul
 del /Q "%DEPLOY_XBOX%\core_arcade.xex" 2>nul
-del /Q "%DEPLOY_XBOX%\core_nes.xex" 2>nul
-del /Q "%DEPLOY_XBOX%\core_sega.xex" 2>nul
-del /Q "%DEPLOY_XBOX%\core_gba.xex" 2>nul
 rem --- Win32 旧架构与街机残留 ---
 del /Q "%DEPLOY_WIN%\CoreRunner_NES.exe" 2>nul
 del /Q "%DEPLOY_WIN%\core_arcade.exe" 2>nul
-rem --- 空 system 目录：mGBA 经 GET_SYSTEM_DIRECTORY 在此找 gba_bios.bin，缺失时自动内置 HLE BIOS ---
+rem --- 空 system / tmp 目录 ---
 if not exist "%DEPLOY_XBOX%\system" mkdir "%DEPLOY_XBOX%\system"
 if not exist "%DEPLOY_WIN%\system" mkdir "%DEPLOY_WIN%\system"
+if not exist "%DEPLOY_XBOX%\tmp" mkdir "%DEPLOY_XBOX%\tmp"
+if not exist "%DEPLOY_WIN%\tmp" mkdir "%DEPLOY_WIN%\tmp"
 rem README.txt 用 powershell 写入：chcp 65001 下 cmd echo 重定向会路径错乱（实测复现）
 powershell -NoProfile -Command "Set-Content -Path '%DEPLOY_XBOX%\system\README.txt' -Value 'Put optional gba_bios.bin here for better GBA compatibility.'"
 powershell -NoProfile -Command "Set-Content -Path '%DEPLOY_WIN%\system\README.txt' -Value 'Put optional gba_bios.bin here for better GBA compatibility.'"

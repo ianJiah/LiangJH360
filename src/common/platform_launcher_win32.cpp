@@ -8,6 +8,8 @@
 
 namespace
 {
+char g_last_launch_ctx_path[MAX_PATH] = "";
+
 bool WriteContextFile(const LaunchContext& ctx, char* out_path, size_t out_size)
 {
     char temp_dir[MAX_PATH];
@@ -68,16 +70,19 @@ bool PlatformLauncher::LaunchGame(const char* core_image_path, const LaunchConte
     if (!WriteContextFile(ctx, ctx_path, sizeof(ctx_path)))
         return false;
 
+    if (wait_exit)
+    {
+        strncpy(g_last_launch_ctx_path, ctx_path, sizeof(g_last_launch_ctx_path) - 1);
+        g_last_launch_ctx_path[sizeof(g_last_launch_ctx_path) - 1] = '\0';
+    }
+
     char cmd_line[MAX_PATH * 2];
     _snprintf(cmd_line, sizeof(cmd_line), "\"%s\" --launch-context \"%s\"",
               core_image_path, ctx_path);
     cmd_line[sizeof(cmd_line) - 1] = '\0';
 
-    if (wait_exit)
-    {
-        /* 标记子核心：退出时写回回跳上下文而非启动新前端（防双前端）。 */
-        SetEnvironmentVariableA("LIANGJH_NO_RELAUNCH", "1");
-    }
+    /* 标记子核心：退出时写回回跳上下文而非启动新前端（防双前端）。 */
+    SetEnvironmentVariableA("LIANGJH_NO_RELAUNCH", wait_exit ? "1" : NULL);
 
     STARTUPINFOA si;
     PROCESS_INFORMATION pi;
@@ -87,7 +92,11 @@ bool PlatformLauncher::LaunchGame(const char* core_image_path, const LaunchConte
 
     BOOL ok = CreateProcessA(NULL, cmd_line, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi);
     if (!ok)
+    {
+        if (wait_exit)
+            SetEnvironmentVariableA("LIANGJH_NO_RELAUNCH", NULL);
         return false;
+    }
     CloseHandle(pi.hThread);
 
     if (wait_exit)
@@ -96,20 +105,36 @@ bool PlatformLauncher::LaunchGame(const char* core_image_path, const LaunchConte
          * 阻塞等待核心退出；期间泵消息避免前端窗口被系统标记"未响应"。
          * 主循环暂停 → 键盘/手柄输入无响应 → 连按回车不会重复启动（多实例修复）。
          */
+        typedef BOOL (WINAPI *PeekMessageAFunc)(LPMSG, HWND, UINT, UINT, UINT);
+        typedef BOOL (WINAPI *TranslateMessageFunc)(const MSG*);
+        typedef LRESULT (WINAPI *DispatchMessageAFunc)(const MSG*);
+        HMODULE user32 = GetModuleHandleA("user32.dll");
+        if (user32 == NULL) user32 = LoadLibraryA("user32.dll");
+        PeekMessageAFunc pPeekMessageA = user32
+            ? (PeekMessageAFunc)GetProcAddress(user32, "PeekMessageA") : NULL;
+        TranslateMessageFunc pTranslateMessage = user32
+            ? (TranslateMessageFunc)GetProcAddress(user32, "TranslateMessage") : NULL;
+        DispatchMessageAFunc pDispatchMessageA = user32
+            ? (DispatchMessageAFunc)GetProcAddress(user32, "DispatchMessageA") : NULL;
+
         for (;;)
         {
             DWORD wait_result = WaitForSingleObject(pi.hProcess, 50);
             if (wait_result == WAIT_OBJECT_0)
                 break;
 
-            MSG msg;
-            while (PeekMessageA(&msg, NULL, 0, 0, PM_REMOVE))
+            if (pPeekMessageA != NULL)
             {
-                TranslateMessage(&msg);
-                DispatchMessageA(&msg);
+                MSG msg;
+                while (pPeekMessageA(&msg, NULL, 0, 0, PM_REMOVE))
+                {
+                    if (pTranslateMessage != NULL) pTranslateMessage(&msg);
+                    if (pDispatchMessageA != NULL) pDispatchMessageA(&msg);
+                }
             }
         }
         CloseHandle(pi.hProcess);
+        SetEnvironmentVariableA("LIANGJH_NO_RELAUNCH", NULL);
         return true;
     }
 
@@ -152,7 +177,12 @@ bool PlatformLauncher::ReadLaunchContext(LaunchContext* out_ctx)
 
     char ctx_path[MAX_PATH];
     if (!ExtractContextPath(ctx_path, sizeof(ctx_path)))
-        return false;
+    {
+        if (g_last_launch_ctx_path[0] == '\0')
+            return false;
+        strncpy(ctx_path, g_last_launch_ctx_path, sizeof(ctx_path) - 1);
+        ctx_path[sizeof(ctx_path) - 1] = '\0';
+    }
 
     FILE* f = fopen(ctx_path, "rb");
     if (f == NULL)

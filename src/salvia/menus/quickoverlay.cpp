@@ -4,7 +4,11 @@
 #include <io/joystick.h>
 #include <io/statesram.h>
 #include <const/constant.h>
+#include <const/menuconst.h>
 #include <font/fonts.h>
+#include <gfx/SDL_gfxPrimitives.h>
+#include <cheats/cheatmanager.h>
+#include <video/shaderpreset.h>
 #include "locale_manager.h" /* 公共库单例：$(LJHRootDir)include\liangjh 已在包含路径 */
 
 #include <SDL.h>
@@ -13,88 +17,221 @@
 #include <stdio.h>
 #include <string>
 #include <string.h>
+#include <vector>
 
 bool g_liangjhCaptureOverlay = false;
 bool g_liangjhSlotTest = false;
 
 namespace
 {
-const int kButtonCount = 5;
-const int kPanelX = 80;
-const int kPanelY = 470;
-const int kPanelW = 1120;
-const int kPanelH = 220;
-const int kButtonY = 520;
-const int kButtonW = 200;
-const int kButtonH = 110;
-const int kButtonGap = 30;
-
-void FillRect(SDL_Surface* surface, int x, int y, int w, int h, Uint32 color)
+enum OverlayMode
 {
-    SDL_Rect rect;
-    rect.x = x;
-    rect.y = y;
-    rect.w = w;
-    rect.h = h;
-    SDL_FillRect(surface, &rect, color);
-}
-
-void DrawBorder(SDL_Surface* surface, int x, int y, int w, int h, Uint32 color, int thickness)
-{
-    FillRect(surface, x, y, w, thickness, color);
-    FillRect(surface, x, y + h - thickness, w, thickness, color);
-    FillRect(surface, x, y, thickness, h, color);
-    FillRect(surface, x + w - thickness, y, thickness, h, color);
-}
-
-void DrawTextCentered(SDL_Surface* surface, TTF_Font* font, const char* text,
-                      int center_x, int center_y, SDL_Color color)
-{
-    Fonts::drawTextCentTransparent(surface, font, text,
-                                   center_x - surface->w / 2,
-                                   center_y - surface->h / 2,
-                                   true, true, color, -1);
-}
-
-/* 悬浮窗文案键：值统一维护在 assets\i18n\zh.ini / en.ini 的 [Labels] 段。 */
-const char* kOverlayKeys[10] = {
-    "overlay.resume",       /* 0 */
-    "overlay.save",         /* 1 */
-    "overlay.load",         /* 2 */
-    "overlay.video",        /* 3 */
-    "overlay.change",       /* 4 */
-    "overlay.paused",       /* 5 */
-    "overlay.slot.title",   /* 6 */
-    "overlay.slot.empty",   /* 7 */
-    "overlay.slot.label",   /* 8 */
-    "overlay.slot.hint"     /* 9 */
+    MODE_MAIN = 0,
+    MODE_SAVE_SLOTS = 1,
+    MODE_LOAD_SLOTS = 2,
+    MODE_OPTIONS = 3,
+    MODE_CHEATS = 4
 };
 
-/* 打开悬浮窗时按语言码一次性加载并缓存 10 条文案，避免每帧渲染查表。 */
-std::string g_overlay_texts[10];
+const int kButtonCount = 5;
+const int kPanelX = 70;
+const int kPanelY = 448;
+const int kPanelW = 1140;
+const int kPanelH = 228;
+const int kButtonY = 492;
+const int kButtonW = 200;
+const int kButtonH = 112;
+const int kButtonGap = 22;
+
+enum OverlayKeyId
+{
+    OK_RESUME = 0,
+    OK_SAVE,
+    OK_LOAD,
+    OK_VIDEO,
+    OK_CHANGE,
+    OK_PAUSED,
+    OK_SLOT_TITLE,
+    OK_SLOT_EMPTY,
+    OK_SLOT_LABEL,
+    OK_SLOT_HINT,
+    OK_SLOT_OVERWRITE,
+    OK_OPT_TITLE,
+    OK_OPT_ASPECT,
+    OK_OPT_ASPECT_43,
+    OK_OPT_ASPECT_FULL,
+    OK_OPT_SCANLINE,
+    OK_OPT_ON,
+    OK_OPT_OFF,
+    OK_OPT_CHEATS,
+    OK_OPT_CHEATS_NONE,
+    OK_OPT_BACK,
+    OK_CHEAT_TITLE,
+    OK_CHEAT_HINT,
+    OK_COUNT
+};
+
+const char* kOverlayKeys[OK_COUNT] = {
+    "overlay.resume",
+    "overlay.save",
+    "overlay.load",
+    "overlay.video",
+    "overlay.change",
+    "overlay.paused",
+    "overlay.slot.title",
+    "overlay.slot.empty",
+    "overlay.slot.label",
+    "overlay.slot.hint",
+    "overlay.slot.overwrite",
+    "overlay.opt.title",
+    "overlay.opt.aspect",
+    "overlay.opt.aspect.43",
+    "overlay.opt.aspect.full",
+    "overlay.opt.scanline",
+    "overlay.opt.on",
+    "overlay.opt.off",
+    "overlay.opt.cheats",
+    "overlay.opt.cheats.none",
+    "overlay.opt.back",
+    "overlay.cheat.title",
+    "overlay.cheat.hint"
+};
+
+const char* kFallbackEn[OK_COUNT] = {
+    "Resume",
+    "Save State",
+    "Load State",
+    "Video & Options",
+    "Change Game",
+    "GAME PAUSED",
+    "SELECT SAVE SLOT",
+    "EMPTY SLOT",
+    "SLOT",
+    "A Select    B Back",
+    "Overwrite this slot?  A Confirm    B Cancel",
+    "VIDEO & OPTIONS",
+    "Aspect Ratio",
+    "Classic 4:3",
+    "Fullscreen",
+    "Scanlines",
+    "ON",
+    "OFF",
+    "Cheats",
+    "No cheats",
+    "Back to Menu",
+    "CHEATS",
+    "A Toggle    B Back"
+};
+
+std::string g_overlay_texts[OK_COUNT];
 std::string g_overlay_loaded_lang;
 
 void LoadOverlayLocale(const char* lang_code)
 {
     std::string lang = (lang_code != NULL) ? lang_code : "en_US";
     if (lang == g_overlay_loaded_lang)
-        return; /* 语言未变，命中缓存 */
+        return;
 
     const char* ini_path = (lang.compare(0, 2, "zh") == 0)
         ? "assets\\i18n\\zh.ini" : "assets\\i18n\\en.ini";
     LocaleManager& locale = LocaleManager::Instance();
     locale.Load(ini_path);
     locale.SetLanguage(lang);
-    for (int i = 0; i < 10; ++i)
-        g_overlay_texts[i] = locale.Get(kOverlayKeys[i]);
+    for (int i = 0; i < OK_COUNT; ++i)
+    {
+        std::string val = locale.Get(kOverlayKeys[i]);
+        if (val.empty() || val[0] == '[')
+            val = kFallbackEn[i];
+        g_overlay_texts[i] = val;
+    }
     g_overlay_loaded_lang = lang;
 }
 
-const char* OverlayText(int index)
+const char* TText(int index)
 {
-    if (index < 0 || index > 9)
+    if (index < 0 || index >= OK_COUNT)
         return "";
     return g_overlay_texts[index].c_str();
+}
+
+void DrawRoundedCard(SDL_Surface* surface, int x, int y, int w, int h, int rad,
+                     Uint8 r, Uint8 g, Uint8 b, bool shadow)
+{
+    if (shadow)
+    {
+        roundedBoxRGBA(surface,
+                       (Sint16)(x + 4), (Sint16)(y + 6),
+                       (Sint16)(x + w + 3), (Sint16)(y + h + 5),
+                       (Sint16)rad, 0, 0, 0, 48);
+    }
+    roundedBoxRGBA(surface,
+                   (Sint16)x, (Sint16)y,
+                   (Sint16)(x + w - 1), (Sint16)(y + h - 1),
+                   (Sint16)rad, r, g, b, 255);
+}
+
+void DrawFocusOutline(SDL_Surface* surface, int x, int y, int w, int h, int rad)
+{
+    roundedRectangleRGBA(surface,
+                         (Sint16)(x - 3), (Sint16)(y - 3),
+                         (Sint16)(x + w + 2), (Sint16)(y + h + 2),
+                         (Sint16)(rad + 2), 0x22, 0xC5, 0x5E, 140);
+    for (int t = 0; t < 3; ++t)
+    {
+        roundedRectangleRGBA(surface,
+                             (Sint16)(x - t), (Sint16)(y - t),
+                             (Sint16)(x + w - 1 + t), (Sint16)(y + h - 1 + t),
+                             (Sint16)(rad + t), 0x10, 0x7C, 0x10, 255);
+    }
+}
+
+void DrawBorderOutline(SDL_Surface* surface, int x, int y, int w, int h, int rad,
+                       Uint8 r, Uint8 g, Uint8 b)
+{
+    roundedRectangleRGBA(surface,
+                         (Sint16)x, (Sint16)y,
+                         (Sint16)(x + w - 1), (Sint16)(y + h - 1),
+                         (Sint16)rad, r, g, b, 255);
+}
+
+void DrawTextCenteredInBox(SDL_Surface* surface, TTF_Font* font, const char* text,
+                           int cx, int cy, SDL_Color color)
+{
+    if (!font || !surface || text == NULL || text[0] == '\0')
+        return;
+    int tw = 0, th = 0;
+    Fonts::getSize(font, std::string(text), tw, th);
+    Fonts::drawTextTransparent(surface, font, text, cx - tw / 2, cy - th / 2, color);
+}
+
+void DrawTextLeftVCenter(SDL_Surface* surface, TTF_Font* font, const char* text,
+                         int x, int cy, SDL_Color color)
+{
+    if (!font || !surface || text == NULL || text[0] == '\0')
+        return;
+    int tw = 0, th = 0;
+    Fonts::getSize(font, std::string(text), tw, th);
+    Fonts::drawTextTransparent(surface, font, text, x, cy - th / 2, color);
+}
+
+void DrawTextRightVCenter(SDL_Surface* surface, TTF_Font* font, const char* text,
+                          int right_x, int cy, SDL_Color color)
+{
+    if (!font || !surface || text == NULL || text[0] == '\0')
+        return;
+    int tw = 0, th = 0;
+    Fonts::getSize(font, std::string(text), tw, th);
+    Fonts::drawTextTransparent(surface, font, text, right_x - tw, cy - th / 2, color);
+}
+
+bool ConsumeKey(t_joy_state& inputs, int key)
+{
+    if (inputs.keyboard_state[key].keyjoydown)
+    {
+        inputs.keyboard_state[key].keyjoydown = false;
+        return true;
+    }
+    return false;
 }
 
 std::string SlotStatePath(int slot)
@@ -109,39 +246,71 @@ std::string SlotStatePath(int slot)
     return path;
 }
 
-/* Draw the 3 savestate slots, including their PNG thumbnails when present. */
-void DrawSlotSelector(SDL_Surface* surface, GameMenu* gameMenu, int mode, int selected,
-                      SDL_Color text_color, Uint32 white, Uint32 button_bg,
-                      Uint32 border_green, Uint32 border_gray)
+bool SlotStateExists(int slot)
 {
-    Fonts::drawTextCentTransparent(surface, Fonts::getFont(Fonts::FONTBIG),
-                                   OverlayText(6),
-                                   0, 70, true, false, text_color, -1);
+    std::string path = Constant::checkPath(SlotStatePath(slot));
+    FILE* fp = fopen(path.c_str(), "rb");
+    if (fp != NULL)
+    {
+        fclose(fp);
+        return true;
+    }
+    return false;
+}
 
-    FillRect(surface, kPanelX, kPanelY, kPanelW, 250, white);
-    FillRect(surface, kPanelX, kPanelY, kPanelW, 4,
-             SDL_MapRGB(surface->format, 0xDD, 0xDD, 0xDD));
+void DrawTopPill(SDL_Surface* surface, const char* title, SDL_Color text_color)
+{
+    int tw = 0, th = 0;
+    TTF_Font* font = Fonts::getFont(Fonts::FONTBIG);
+    if (font != NULL)
+        Fonts::getSize(font, std::string(title), tw, th);
+    int pill_w = tw + 80;
+    if (pill_w < 280) pill_w = 280;
+    if (pill_w > 640) pill_w = 640;
+    int pill_h = 54;
+    int pill_x = (surface->w - pill_w) / 2;
+    int pill_y = 34;
 
-    const int card_w = 300;
-    const int card_h = 180;
-    const int card_y = 500;
+    DrawRoundedCard(surface, pill_x, pill_y, pill_w, pill_h, 27, 0xF7, 0xF6, 0xF2, true);
+    DrawBorderOutline(surface, pill_x, pill_y, pill_w, pill_h, 27, 0xDD, 0xDA, 0xD2);
+    DrawTextCenteredInBox(surface, font, title,
+                          pill_x + pill_w / 2, pill_y + pill_h / 2, text_color);
+}
+
+void DrawSlotSelector(SDL_Surface* surface, int selected, bool confirm_overwrite,
+                      SDL_Color text_color, SDL_Color muted_color, SDL_Color green_color)
+{
+    DrawTopPill(surface, TText(OK_SLOT_TITLE), text_color);
+
+    const int dock_x = 80;
+    const int dock_y = 408;
+    const int dock_w = 1120;
+    const int dock_h = 280;
+    DrawRoundedCard(surface, dock_x, dock_y, dock_w, dock_h, 20, 0xF7, 0xF6, 0xF2, true);
+
+    const int card_w = 310;
+    const int card_h = 204;
+    const int card_y = 432;
     for (int slot = 0; slot < 3; ++slot)
     {
-        int card_x = 130 + slot * 340;
-        FillRect(surface, card_x, card_y, card_w, card_h,
-                 (slot == selected) ? white : button_bg);
-        DrawBorder(surface, card_x, card_y, card_w, card_h,
-                   (slot == selected) ? border_green : border_gray,
-                   (slot == selected) ? 4 : 2);
+        int card_x = 125 + slot * 360;
+        bool sel = (slot == selected);
+        DrawRoundedCard(surface, card_x, card_y, card_w, card_h, 14,
+                        sel ? 0xFF : 0xEF, sel ? 0xFF : 0xEC, sel ? 0xFF : 0xE6, sel);
+        if (sel)
+            DrawFocusOutline(surface, card_x, card_y, card_w, card_h, 14);
+        else
+            DrawBorderOutline(surface, card_x, card_y, card_w, card_h, 14, 0xCC, 0xC8, 0xBE);
 
         SDL_Rect thumb_rect;
-        thumb_rect.x = card_x + 12;
-        thumb_rect.y = card_y + 12;
-        thumb_rect.w = card_w - 24;
-        thumb_rect.h = 108;
+        thumb_rect.x = (Sint16)(card_x + 12);
+        thumb_rect.y = (Sint16)(card_y + 12);
+        thumb_rect.w = (Uint16)(card_w - 24);
+        thumb_rect.h = 132;
 
         std::string image_path = SlotStatePath(slot) + STATE_IMG_EXT;
         SDL_Surface* thumb = IMG_Load(image_path.c_str());
+        bool has_state = SlotStateExists(slot);
         if (thumb != NULL)
         {
             SDL_SoftStretch(thumb, NULL, surface, &thumb_rect);
@@ -149,23 +318,158 @@ void DrawSlotSelector(SDL_Surface* surface, GameMenu* gameMenu, int mode, int se
         }
         else
         {
-            FillRect(surface, thumb_rect.x, thumb_rect.y, thumb_rect.w, thumb_rect.h,
-                     SDL_MapRGB(surface->format, 0xD9, 0xD9, 0xD9));
-            DrawTextCentered(surface, Fonts::getFont(Fonts::FONTSMALL),
-                             OverlayText(7),
-                             card_x + card_w / 2, thumb_rect.y + thumb_rect.h / 2,
-                             text_color);
+            roundedBoxRGBA(surface,
+                           thumb_rect.x, thumb_rect.y,
+                           (Sint16)(thumb_rect.x + thumb_rect.w - 1),
+                           (Sint16)(thumb_rect.y + thumb_rect.h - 1),
+                           8, 0xE2, 0xDF, 0xD7, 255);
+            DrawTextCenteredInBox(surface, Fonts::getFont(Fonts::FONTSMALL),
+                                  TText(OK_SLOT_EMPTY),
+                                  card_x + card_w / 2, thumb_rect.y + thumb_rect.h / 2,
+                                  muted_color);
         }
 
-        char slot_label[32];
-        sprintf(slot_label, "%s %d", OverlayText(8), slot + 1);
-        DrawTextCentered(surface, Fonts::getFont(Fonts::FONTBIG), slot_label,
-                         card_x + card_w / 2, card_y + card_h - 30, text_color);
+        char slot_label[48];
+        sprintf(slot_label, "%s %d", TText(OK_SLOT_LABEL), slot + 1);
+        DrawTextCenteredInBox(surface, Fonts::getFont(Fonts::FONTBIG), slot_label,
+                              card_x + card_w / 2, card_y + card_h - 32,
+                              has_state ? green_color : text_color);
     }
 
-    Fonts::drawTextCentTransparent(surface, Fonts::getFont(Fonts::FONTSMALL),
-                                   OverlayText(9),
-                                   0, 300, true, false, text_color, -1);
+    DrawTextCenteredInBox(surface, Fonts::getFont(Fonts::FONTSMALL),
+                          TText(OK_SLOT_HINT),
+                          surface->w / 2, dock_y + dock_h - 22, muted_color);
+
+    if (confirm_overwrite)
+    {
+        const int cw = 700;
+        const int ch = 130;
+        const int cx = (surface->w - cw) / 2;
+        const int cy = (surface->h - ch) / 2 - 40;
+        DrawRoundedCard(surface, cx, cy, cw, ch, 18, 0xFF, 0xFF, 0xFF, true);
+        DrawFocusOutline(surface, cx, cy, cw, ch, 18);
+        DrawTextCenteredInBox(surface, Fonts::getFont(Fonts::FONTBIG),
+                              TText(OK_SLOT_OVERWRITE),
+                              cx + cw / 2, cy + ch / 2, text_color);
+    }
+}
+
+void DrawOptionsPanel(SDL_Surface* surface, GameMenu* gameMenu, int opt_sel,
+                      SDL_Color text_color, SDL_Color muted_color, SDL_Color green_color)
+{
+    DrawTopPill(surface, TText(OK_OPT_TITLE), text_color);
+
+    const int panel_w = 680;
+    const int panel_h = 376;
+    const int panel_x = (surface->w - panel_w) / 2;
+    const int panel_y = 148;
+    DrawRoundedCard(surface, panel_x, panel_y, panel_w, panel_h, 20, 0xF7, 0xF6, 0xF2, true);
+
+    bool is_full = (gameMenu->current_ratio != NULL && *gameMenu->current_ratio == RATIO_16_9);
+    bool scanlines_on = false;
+    #ifdef SALVIA_GPU_VIDEO
+    if (gameMenu->current_shader != NULL)
+        scanlines_on = (ShaderRegistry::instance()->idAt(*gameMenu->current_shader) == "04-scanlines");
+    #endif
+
+    std::vector<Cheat>& cheats = CheatManager::instance()->list();
+    char cheat_val[48];
+    if (cheats.empty())
+        sprintf(cheat_val, "%s", TText(OK_OPT_CHEATS_NONE));
+    else
+        sprintf(cheat_val, "%d >", (int)cheats.size());
+
+    const char* labels[4] = {
+        TText(OK_OPT_ASPECT),
+        TText(OK_OPT_SCANLINE),
+        TText(OK_OPT_CHEATS),
+        TText(OK_OPT_BACK)
+    };
+    const char* values[4] = {
+        is_full ? TText(OK_OPT_ASPECT_FULL) : TText(OK_OPT_ASPECT_43),
+        scanlines_on ? TText(OK_OPT_ON) : TText(OK_OPT_OFF),
+        cheat_val,
+        ""
+    };
+
+    for (int i = 0; i < 4; ++i)
+    {
+        int rx = panel_x + 28;
+        int ry = panel_y + 24 + i * 74;
+        int rw = panel_w - 56;
+        int rh = 60;
+        bool sel = (i == opt_sel);
+
+        DrawRoundedCard(surface, rx, ry, rw, rh, 12,
+                        sel ? 0xFF : 0xEF, sel ? 0xFF : 0xEC, sel ? 0xFF : 0xE6, sel);
+        if (sel)
+            DrawFocusOutline(surface, rx, ry, rw, rh, 12);
+        else
+            DrawBorderOutline(surface, rx, ry, rw, rh, 12, 0xD6, 0xD2, 0xC8);
+
+        DrawTextLeftVCenter(surface, Fonts::getFont(Fonts::FONTBIG),
+                            labels[i], rx + 24, ry + rh / 2, text_color);
+        if (values[i][0] != '\0')
+        {
+            DrawTextRightVCenter(surface, Fonts::getFont(Fonts::FONTBIG),
+                                 values[i], rx + rw - 24, ry + rh / 2,
+                                 sel ? green_color : muted_color);
+        }
+    }
+
+    DrawTextCenteredInBox(surface, Fonts::getFont(Fonts::FONTSMALL),
+                          TText(OK_SLOT_HINT),
+                          surface->w / 2, panel_y + panel_h - 24, muted_color);
+}
+
+void DrawCheatsPanel(SDL_Surface* surface, int cheat_sel,
+                     SDL_Color text_color, SDL_Color muted_color, SDL_Color green_color)
+{
+    DrawTopPill(surface, TText(OK_CHEAT_TITLE), text_color);
+
+    const int panel_w = 760;
+    const int panel_h = 430;
+    const int panel_x = (surface->w - panel_w) / 2;
+    const int panel_y = 128;
+    DrawRoundedCard(surface, panel_x, panel_y, panel_w, panel_h, 20, 0xF7, 0xF6, 0xF2, true);
+
+    std::vector<Cheat>& cheats = CheatManager::instance()->list();
+    const int visible = 5;
+    int start = 0;
+    if (cheat_sel >= visible)
+        start = cheat_sel - visible + 1;
+
+    for (int row = 0; row < visible && (start + row) < (int)cheats.size(); ++row)
+    {
+        int idx = start + row;
+        int rx = panel_x + 28;
+        int ry = panel_y + 24 + row * 70;
+        int rw = panel_w - 56;
+        int rh = 56;
+        bool sel = (idx == cheat_sel);
+
+        DrawRoundedCard(surface, rx, ry, rw, rh, 12,
+                        sel ? 0xFF : 0xEF, sel ? 0xFF : 0xEC, sel ? 0xFF : 0xE6, sel);
+        if (sel)
+            DrawFocusOutline(surface, rx, ry, rw, rh, 12);
+        else
+            DrawBorderOutline(surface, rx, ry, rw, rh, 12, 0xD6, 0xD2, 0xC8);
+
+        std::string desc = cheats[idx].desc;
+        if (desc.size() > 32)
+            desc = desc.substr(0, 30) + "..";
+        DrawTextLeftVCenter(surface, Fonts::getFont(Fonts::FONTSMALL),
+                            desc.c_str(), rx + 20, ry + rh / 2, text_color);
+
+        const char* state_str = cheats[idx].enabled ? TText(OK_OPT_ON) : TText(OK_OPT_OFF);
+        DrawTextRightVCenter(surface, Fonts::getFont(Fonts::FONTSMALL),
+                             state_str, rx + rw - 20, ry + rh / 2,
+                             cheats[idx].enabled ? green_color : muted_color);
+    }
+
+    DrawTextCenteredInBox(surface, Fonts::getFont(Fonts::FONTSMALL),
+                          TText(OK_CHEAT_HINT),
+                          surface->w / 2, panel_y + panel_h - 24, muted_color);
 }
 } /* namespace */
 
@@ -179,24 +483,52 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
         return true;
 
     static int selected = 0;
-    static int slot_mode = 0; /* 0=main menu, 1=save slot, 2=load slot */
+    static int mode = MODE_MAIN;
     static int slot_selected = 0;
+    static int opt_selected = 0;
+    static int cheat_selected = 0;
+    static bool confirm_overwrite = false;
 
     if (g_liangjhSlotTest)
     {
-        slot_mode = 1;
+        mode = MODE_SAVE_SLOTS;
         g_liangjhSlotTest = false;
     }
 
     t_joy_state& inputs = gameMenu->joystick->inputs;
 
-    /* PC 键盘：Esc 关闭悬浮菜单/槽位选择（与 B 键等效）。 */
-    if (inputs.keyboard_state[RETROK_ESCAPE].keyjoydown)
+    bool key_esc = ConsumeKey(inputs, RETROK_ESCAPE);
+    bool key_b = ConsumeKey(inputs, RETROK_z);
+    bool key_a = ConsumeKey(inputs, RETROK_RETURN) || ConsumeKey(inputs, RETROK_x);
+    bool key_left = ConsumeKey(inputs, RETROK_LEFT) || ConsumeKey(inputs, RETROK_a);
+    bool key_right = ConsumeKey(inputs, RETROK_RIGHT) || ConsumeKey(inputs, RETROK_d);
+    bool key_up = ConsumeKey(inputs, RETROK_UP) || ConsumeKey(inputs, RETROK_w);
+    bool key_down = ConsumeKey(inputs, RETROK_DOWN) || ConsumeKey(inputs, RETROK_s);
+
+    bool act_back = key_esc || key_b ||
+                    inputs.getAnyReleased(0, JOY_BUTTON_B) ||
+                    inputs.getAnyReleased(0, JOY_BUTTON_SELECT);
+    bool act_accept = key_a || inputs.getAnyReleased(0, JOY_BUTTON_A);
+    bool act_left = key_left || inputs.getAnyReleased(0, JOY_BUTTON_LEFT);
+    bool act_right = key_right || inputs.getAnyReleased(0, JOY_BUTTON_RIGHT);
+    bool act_up = key_up || inputs.getAnyReleased(0, JOY_BUTTON_UP);
+    bool act_down = key_down || inputs.getAnyReleased(0, JOY_BUTTON_DOWN);
+
+    if (act_back)
     {
-        inputs.keyboard_state[RETROK_ESCAPE].keyjoydown = false;
-        if (slot_mode != 0)
+        if (confirm_overwrite)
         {
-            slot_mode = 0;
+            confirm_overwrite = false;
+            return true;
+        }
+        if (mode == MODE_CHEATS)
+        {
+            mode = MODE_OPTIONS;
+            return true;
+        }
+        if (mode != MODE_MAIN)
+        {
+            mode = MODE_MAIN;
             return true;
         }
         gameMenu->clearOverlay();
@@ -204,126 +536,229 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
         return true;
     }
 
-    if (inputs.getAnyReleased(0, JOY_BUTTON_B) || inputs.getAnyReleased(0, JOY_BUTTON_SELECT))
+    if (mode == MODE_SAVE_SLOTS || mode == MODE_LOAD_SLOTS)
     {
-        if (slot_mode != 0)
+        if (confirm_overwrite)
         {
-            slot_mode = 0;
-            return true;
-        }
-        gameMenu->clearOverlay();
-        gameMenu->setEmuStatus(EMU_STARTED);
-        return true;
-    }
-
-    if (slot_mode != 0)
-    {
-        if (inputs.getAnyReleased(0, JOY_BUTTON_LEFT))
-            slot_selected = (slot_selected + 2) % 3;
-        if (inputs.getAnyReleased(0, JOY_BUTTON_RIGHT))
-            slot_selected = (slot_selected + 1) % 3;
-
-        if (inputs.getAnyReleased(0, JOY_BUTTON_A))
-        {
-            gameMenu->statesSram.saveContext.g_currentSlot = slot_selected;
-            if (slot_mode == 1)
+            if (act_accept)
             {
+                confirm_overwrite = false;
+                gameMenu->statesSram.saveContext.g_currentSlot = slot_selected;
                 gameMenu->statesSram.saveContext.action_postponed.cycles = 1;
                 gameMenu->statesSram.saveContext.action_postponed.action = SAVE_STATE;
+                mode = MODE_MAIN;
+                gameMenu->clearOverlay();
+                gameMenu->setEmuStatus(EMU_STARTED);
+                return true;
             }
-            else
+        }
+        else
+        {
+            if (act_left)
+                slot_selected = (slot_selected + 2) % 3;
+            if (act_right)
+                slot_selected = (slot_selected + 1) % 3;
+
+            if (act_accept)
             {
-                gameMenu->statesSram.loadState();
+                if (mode == MODE_SAVE_SLOTS)
+                {
+                    if (SlotStateExists(slot_selected))
+                    {
+                        confirm_overwrite = true;
+                    }
+                    else
+                    {
+                        gameMenu->statesSram.saveContext.g_currentSlot = slot_selected;
+                        gameMenu->statesSram.saveContext.action_postponed.cycles = 1;
+                        gameMenu->statesSram.saveContext.action_postponed.action = SAVE_STATE;
+                        mode = MODE_MAIN;
+                        gameMenu->clearOverlay();
+                        gameMenu->setEmuStatus(EMU_STARTED);
+                        return true;
+                    }
+                }
+                else if (SlotStateExists(slot_selected))
+                {
+                    gameMenu->statesSram.saveContext.g_currentSlot = slot_selected;
+                    gameMenu->statesSram.loadState();
+                    mode = MODE_MAIN;
+                    gameMenu->clearOverlay();
+                    gameMenu->setEmuStatus(EMU_STARTED);
+                    return true;
+                }
             }
-            slot_mode = 0;
-            gameMenu->clearOverlay();
-            gameMenu->setEmuStatus(EMU_STARTED);
-            return true;
+        }
+    }
+    else if (mode == MODE_OPTIONS)
+    {
+        if (act_up && opt_selected > 0)
+            opt_selected -= 1;
+        if (act_down && opt_selected < 3)
+            opt_selected += 1;
+
+        if (act_accept)
+        {
+            if (opt_selected == 0)
+            {
+                ConfigEmu* cfgEmu = gameMenu->getCfgLoader()->getCfgEmu();
+                if (cfgEmu != NULL) cfgEmu->aspectRatio = 0;
+                int nextRatio = (gameMenu->current_ratio != NULL && *gameMenu->current_ratio == RATIO_16_9)
+                    ? RATIO_4_3 : RATIO_16_9;
+                if (gameMenu->current_ratio != NULL)
+                    *gameMenu->current_ratio = nextRatio;
+                #ifdef SALVIA_GPU_VIDEO
+                SDL_XBOX_SetDisplaySize(aspectRatioValues[nextRatio]);
+                gameMenu->getCfgLoader()->current_video_settings.ratio = aspectRatioValues[nextRatio];
+                #endif
+            }
+            else if (opt_selected == 1)
+            {
+                #ifdef SALVIA_GPU_VIDEO
+                ConfigEmu* cfgEmu = gameMenu->getCfgLoader()->getCfgEmu();
+                if (cfgEmu != NULL) cfgEmu->shaderMode = 0;
+                ShaderRegistry* shaders = ShaderRegistry::instance();
+                bool is_scan = (gameMenu->current_shader != NULL &&
+                                shaders->idAt(*gameMenu->current_shader) == "04-scanlines");
+                int target = is_scan
+                    ? shaders->indexOf(ShaderRegistry::defaultId())
+                    : shaders->indexOf("04-scanlines");
+                if (target < 0) target = 0;
+                if (gameMenu->current_shader != NULL)
+                    *gameMenu->current_shader = target;
+                XBOX_SelectEffect(target);
+                gameMenu->getCfgLoader()->current_video_settings.filter = target;
+                #endif
+            }
+            else if (opt_selected == 2)
+            {
+                if (!CheatManager::instance()->empty())
+                {
+                    cheat_selected = 0;
+                    mode = MODE_CHEATS;
+                }
+            }
+            else if (opt_selected == 3)
+            {
+                mode = MODE_MAIN;
+            }
+        }
+    }
+    else if (mode == MODE_CHEATS)
+    {
+        std::vector<Cheat>& cheats = CheatManager::instance()->list();
+        if (cheats.empty())
+        {
+            mode = MODE_OPTIONS;
+        }
+        else
+        {
+            if (act_up && cheat_selected > 0)
+                cheat_selected -= 1;
+            if (act_down && cheat_selected + 1 < (int)cheats.size())
+                cheat_selected += 1;
+            if (act_accept)
+            {
+                cheats[cheat_selected].enabled = !cheats[cheat_selected].enabled;
+                CheatManager::instance()->applyToCore();
+            }
         }
     }
     else
     {
-        if (inputs.getAnyReleased(0, JOY_BUTTON_LEFT))
+        if (act_left)
             selected = (selected + kButtonCount - 1) % kButtonCount;
-        if (inputs.getAnyReleased(0, JOY_BUTTON_RIGHT))
+        if (act_right)
             selected = (selected + 1) % kButtonCount;
 
-        if (inputs.getAnyReleased(0, JOY_BUTTON_A))
+        if (act_accept)
         {
             switch (selected)
             {
-                case 0: /* Resume */
+                case 0:
                     gameMenu->clearOverlay();
                     gameMenu->setEmuStatus(EMU_STARTED);
                     return true;
-
-                case 1: /* Open save-slot selector */
-                    slot_mode = 1;
+                case 1:
+                    mode = MODE_SAVE_SLOTS;
+                    confirm_overwrite = false;
                     slot_selected = gameMenu->statesSram.saveContext.g_currentSlot;
                     break;
-
-                case 2: /* Open load-slot selector */
-                    slot_mode = 2;
+                case 2:
+                    mode = MODE_LOAD_SLOTS;
+                    confirm_overwrite = false;
                     slot_selected = gameMenu->statesSram.saveContext.g_currentSlot;
                     break;
-
-                case 3: /* Video/options: reuse existing aspect hotkey */
-                    gameMenu->processHotkeys(HK_RATIO);
+                case 3:
+                    mode = MODE_OPTIONS;
+                    opt_selected = 0;
                     break;
-
-                case 4: /* Change game: save SRAM then return to frontend */
+                case 4:
+                    mode = MODE_MAIN;
                     liangjhReturnToFrontend();
                     return true;
             }
         }
     }
 
-    /* Background: frozen frame when available, otherwise warm background. */
+    /* 背景：有冻结游戏帧时叠一层微暗遮罩；否则用暖白底。 */
     if (gameMenu->bg_screenshot != NULL)
-        SDL_BlitSurface(gameMenu->bg_screenshot, NULL, surface, NULL);
-    else
-        SDL_FillRect(surface, NULL, SDL_MapRGB(surface->format, 0xF7, 0xF6, 0xF2));
-
-    /* 按核心启动语言码加载悬浮窗文案（同语言复用缓存）。 */
-    LoadOverlayLocale(liangjhLanguageCode());
-    SDL_Color text_color = { 0x1A, 0x1A, 0x1A, 255 };
-    Uint32 white = SDL_MapRGB(surface->format, 0xFF, 0xFF, 0xFF);
-    Uint32 button_bg = SDL_MapRGB(surface->format, 0xEF, 0xEC, 0xE6);
-    Uint32 border_green = SDL_MapRGB(surface->format, 0x10, 0x7C, 0x10);
-    Uint32 border_gray = SDL_MapRGB(surface->format, 0x99, 0x99, 0x99);
-
-    if (slot_mode != 0)
     {
-        DrawSlotSelector(surface, gameMenu, slot_mode, slot_selected, text_color,
-                         white, button_bg, border_green, border_gray);
+        SDL_BlitSurface(gameMenu->bg_screenshot, NULL, surface, NULL);
+        boxRGBA(surface, 0, 0, (Sint16)(surface->w - 1), (Sint16)(surface->h - 1),
+                0, 0, 0, 96);
     }
     else
     {
-        Fonts::drawTextCentTransparent(surface, Fonts::getFont(Fonts::FONTBIG),
-                                       OverlayText(5),
-                                       0, 70, true, false, text_color, -1);
+        SDL_FillRect(surface, NULL, SDL_MapRGB(surface->format, 0xE6, 0xE3, 0xDC));
+    }
 
-        FillRect(surface, kPanelX, kPanelY, kPanelW, kPanelH, white);
-        FillRect(surface, kPanelX, kPanelY, kPanelW, 4,
-                 SDL_MapRGB(surface->format, 0xDD, 0xDD, 0xDD));
+    LoadOverlayLocale(liangjhLanguageCode());
+    SDL_Color text_color = { 0x1A, 0x1A, 0x1A, 255 };
+    SDL_Color muted_color = { 0x66, 0x66, 0x66, 255 };
+    SDL_Color green_color = { 0x10, 0x7C, 0x10, 255 };
+
+    if (mode == MODE_SAVE_SLOTS || mode == MODE_LOAD_SLOTS)
+    {
+        DrawSlotSelector(surface, slot_selected, confirm_overwrite,
+                         text_color, muted_color, green_color);
+    }
+    else if (mode == MODE_OPTIONS)
+    {
+        DrawOptionsPanel(surface, gameMenu, opt_selected,
+                         text_color, muted_color, green_color);
+    }
+    else if (mode == MODE_CHEATS)
+    {
+        DrawCheatsPanel(surface, cheat_selected,
+                        text_color, muted_color, green_color);
+    }
+    else
+    {
+        DrawTopPill(surface, TText(OK_PAUSED), text_color);
+
+        DrawRoundedCard(surface, kPanelX, kPanelY, kPanelW, kPanelH, 20,
+                        0xF7, 0xF6, 0xF2, true);
 
         for (int i = 0; i < kButtonCount; ++i)
         {
-            int bx = kPanelX + 30 + i * (kButtonW + kButtonGap);
-            FillRect(surface, bx, kButtonY, kButtonW, kButtonH,
-                     (i == selected) ? white : button_bg);
-            DrawBorder(surface, bx, kButtonY, kButtonW, kButtonH,
-                       (i == selected) ? border_green : border_gray,
-                       (i == selected) ? 4 : 2);
+            int bx = kPanelX + 26 + i * (kButtonW + kButtonGap);
+            bool sel = (i == selected);
+            DrawRoundedCard(surface, bx, kButtonY, kButtonW, kButtonH, 14,
+                            sel ? 0xFF : 0xEF, sel ? 0xFF : 0xEC, sel ? 0xFF : 0xE6, sel);
+            if (sel)
+                DrawFocusOutline(surface, bx, kButtonY, kButtonW, kButtonH, 14);
+            else
+                DrawBorderOutline(surface, bx, kButtonY, kButtonW, kButtonH, 14, 0xD6, 0xD2, 0xC8);
 
-            const char* label = OverlayText(i);
-            DrawTextCentered(surface, Fonts::getFont(Fonts::FONTBIG), label,
-                             bx + kButtonW / 2, kButtonY + kButtonH / 2, text_color);
+            DrawTextCenteredInBox(surface, Fonts::getFont(Fonts::FONTBIG),
+                                  TText(i), bx + kButtonW / 2, kButtonY + kButtonH / 2,
+                                  text_color);
         }
 
-        Fonts::drawTextCentTransparent(surface, Fonts::getFont(Fonts::FONTSMALL),
-                                       OverlayText(9),
-                                       0, 300, true, false, text_color, -1);
+        DrawTextCenteredInBox(surface, Fonts::getFont(Fonts::FONTSMALL),
+                              TText(OK_SLOT_HINT),
+                              surface->w / 2, kPanelY + kPanelH - 22, muted_color);
     }
 
     if (g_liangjhCaptureOverlay)

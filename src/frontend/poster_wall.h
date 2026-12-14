@@ -18,6 +18,7 @@ struct DisplayCard
     std::string full_path;
     std::string cover_key;
     bool        has_rom;
+    bool        has_save;
 };
 
 struct GameCategory
@@ -62,11 +63,17 @@ public:
 private:
     void ReloadCategory();
     void BuildPage();
+    void LoadConfig();
+    void SaveConfig();
+    const char* CoreKeyForCategory(int category) const;
+    std::string ResolveStateBase(const DisplayCard& card) const;
+    bool CardHasAnySave(const DisplayCard& card) const;
     void ChangeCategory(int delta);
     void MoveFocus(int dx, int dy);
     void PollInput();
-    void TriggerLaunch();
+    void TriggerLaunch(uint8_t auto_load_slot = 0xFF);
 
+    void RenderHeader(D3D9Canvas& canvas);
     void RenderSidebar(D3D9Canvas& canvas);
     void RenderCards(D3D9Canvas& canvas);
     void RenderHints(D3D9Canvas& canvas);
@@ -93,15 +100,18 @@ private:
     int         focus_;
     int         page_count_;
     int         language_;   /* 0 = zh_CN, 1 = en_US */
+    int         aspect_ratio_;      /* 0 = 经典 4:3, 1 = 铺满全屏 */
+    int         scanlines_enabled_; /* 0 = 关, 1 = 开 */
     int         sidebar_sel_;     /* 侧栏光标：0~2 分类，3 = Xbox 设置入口 */
     bool        settings_open_;   /* 管理员设置页（设计文档 3.2 隐藏高级设置） */
-    int         settings_sel_;    /* 设置页菜单项 0~2 */
+    int         settings_sel_;    /* 设置页菜单项 0~4 */
     bool        save_panel_;      /* Y 键存档缩略图预览面板 */
     int         save_sel_;        /* 面板槽位 0~2 */
     bool        prev_left_;       /* 左右键边沿检测（面板选择用） */
     bool        prev_right_;
-    TextureInfo save_thumbs_[3];  /* 最近 3 张存档缩略图（打开面板时加载） */
+    TextureInfo save_thumbs_[3];  /* 当前游戏 3 个槽位的存档缩略图 */
     bool        save_thumb_ok_[3];
+    bool        save_slot_exists_[3];
     bool        in_sidebar_;
     bool        exit_;
     bool        confirm_exit_;

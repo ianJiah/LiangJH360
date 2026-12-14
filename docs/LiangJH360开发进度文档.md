@@ -591,3 +591,21 @@ GBA（mGBA）、世嘉（Genesis-Plus-GX）、街机（FBNeo）已完成编译�
 | M1 | Xbox 真机可运行 NES | 前端文字渲染、真机部署、手柄校准 |
 | M2 | 四机种稳定运行 | GBA/SEGA/Arcade ROM 验收、存档与音频 |
 | M3 | 发布候选版 | 封面资源、打包脚本、8 小时稳定性测试 |
+
+---
+
+### 阶段十：高优 Bug 修复、体验闭环与工程清理（2026-12-14）
+
+**已完成**：
+
+- **高优 Bug 与流程闭环**：
+  - 修复 `assets/i18n/en.ini` 第 375 行缺失换行导致英文悬浮菜单首项显示 `[overlay.resume]` 的问题，并补全画面与辅助/金手指/覆盖确认多语言词条。
+  - 彻底打通 Win32 防双开与焦点回跳闭环：`platform_launcher_win32.cpp` 记录上次写出的上下文临时文件路径并供父前端在 `wait_exit` 返回后读取；`Salvia.vcxproj` 接入 `platform_launcher_win32.cpp/.cpp_xbox`，`liangjhReturnToFrontend()` 改为调用 `PlatformLauncher::ReturnToMenu(ctx)` 并在回跳前等待异步 SRAM 写入落盘。
+  - 修复 `PosterWall::PollInput` 中 `prev_up_/prev_down_/prev_left_/prev_right_` 在设置页和存档面板边沿检测前被覆盖的 Bug；修复 `SetCategory` / `ApplyReturnContext` 分类索引越界（3→2）。
+  - 打通“前端 Y 键存档预览 → `auto_load_slot` 直达读档”全链路：`OpenSavePanel` 改为按当前聚焦游戏精确探测 `.state{,1,2}` 与 `.png`（去除 `_findfirst` 通配扫描），`salvia.cpp::loadGameAtStart` 在游戏加载后自动读取指定存档槽。
+  - 实现 `liangjh360.cfg` 配置持久化（语言 / 默认画面比例 / 怀旧扫描线），设置页版本号更新为 `LiangJH360 v1.0`。
+- **现代化 UI / 体验升级**：
+  - 海报墙新增顶部机种标题与游戏总数/页码信息栏，已有存档的卡片右上角显示“存档”绿标，设置页扩展至 5 项（语言/比例/扫描线/刷新/返回）。
+  - 游戏内悬浮菜单（`quickoverlay.cpp`）全面升级为圆角卡片与绿色焦点描边现代视觉（复用 `SDL_gfxPrimitives`），支持 PC 键盘导航、保存覆盖二次确认弹窗、以及【画面与辅助】二级子面板（画面比例 / 怀旧扫描线实时切换 / `CheatManager` 金手指开关）。
+- **工程瘦身与脚本对齐**：
+  - 移除未接入解决方案的阶段一空骨架 `src/corerunner/`；更新 `scripts/check_assets_utf8.ps1` 校验路径至 `build/bin/*`；更新 `docs/使用说明.md` 与 `.gitignore`（排除本地 `resource/`）。

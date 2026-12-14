@@ -18,6 +18,7 @@
 
 # --- Test ROMs (copyrighted, never upload to hosting) ---
 test/roms/
+resource/
 
 # --- Raw cover assets (large binaries, third-party copyright) ---
 # 仓库只保留 tools/make_covers.py 与 test/unit/；256x256 PNG 转换产物直接进本地部署目录。

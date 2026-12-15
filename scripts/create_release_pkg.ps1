@@ -6,15 +6,15 @@
     - 剔除调试与运行残留：*.pdb / *.ilk / *.exp / *.lib / regress_*.png / core_out.txt /
       quick_overlay.bmp / menu.tmp / log / logs / data/saves / data/states / shadercache /
       tmp 内容 / liangjh360.cfg / salvia.cfg。
-    - pure 模式（默认，合规发布）：不含任何 ROM 与受版权保护封面，仅保留 Roms\{nes,md,gba}
-      和 assets\covers\{nes,md,gba} 空骨架目录。
+    - pure 模式（默认，合规发布）：不含任何 ROM 与受版权保护封面，仅保留 Roms\{nes,md,gba,snes}
+      和 assets\covers\{nes,md,gba,snes} 空骨架目录。
     - full 模式：保留本地已部署 ROM 与封面（仅供个人真机/本地自测）。
     - 自动生成 README_使用与存放说明.txt 并打包为 ZIP。
 #>
 param(
     [ValidateSet("pure", "full")]
     [string]$Mode = "pure",
-    [string]$Version = "v1.0"
+    [string]$Version = "v1.1"
 )
 
 $ErrorActionPreference = "Stop"
@@ -36,17 +36,18 @@ LiangJH360 $Version 使用与目录存放说明
 一、目录结构说明
 ----------------
 1. 主程序与核心（请勿拆分子目录，保持同级根目录放置）
-   - Windows 端：LiangJH360.exe、core_nes.exe、core_sega.exe、core_gba.exe 及配套 SDL/图像 DLL
-   - Xbox 360 端：LiangJH360.xex、core_nes.xex、core_sega.xex、core_gba.xex
+   - Windows 端：LiangJH360.exe、core_nes.exe、core_sega.exe、core_gba.exe、core_snes.exe 及配套 SDL/图像 DLL
+   - Xbox 360 端：LiangJH360.xex、core_nes.xex、core_sega.xex、core_gba.xex、core_snes.xex
 
 2. 游戏 ROM 目录（Roms\）
-   - Roms\nes\ ：FC / 红白机游戏（.nes / .zip）
-   - Roms\md\  ：世嘉 MD 游戏（.md / .bin / .gen / .smd / .zip）
-   - Roms\gba\ ：GBA 掌机游戏（.gba / .zip）
+   - Roms\nes\  ：FC / 红白机游戏（.nes / .zip）
+   - Roms\md\   ：世嘉 MD 游戏（.md / .bin / .gen / .smd / .zip）
+   - Roms\gba\  ：GBA 掌机游戏（.gba / .zip）
+   - Roms\snes\ ：SFC / 超任游戏（.sfc / .smc / .fig / .swc / .zip）
    * 重要规范：为兼容 Xbox 360 FATX 文件系统，物理文件名请使用短英文/拼音 ASCII 命名（长度 ≤ 42 字符，例如 super_mario.nes、contra4.md）。中文显示标题通过 assets\db\games_index.dat 自动映射。
 
 3. 封面目录（assets\covers\）
-   - assets\covers\nes\、assets\covers\md\、assets\covers\gba\
+   - assets\covers\nes\、assets\covers\md\、assets\covers\gba\、assets\covers\snes\
    - 封面尺寸为 256x256 PNG（或 DXT1 DDS），文件名与 ROM 主名一致（如 super_mario.png）。
    - 未提供封面时，前端将自动渲染内置复古像素占位插画。
 
@@ -62,9 +63,9 @@ LiangJH360 $Version 使用与目录存放说明
        cheat1_desc = "无敌状态"
        cheat1_code = "0045:01"
    - 存放路径（任选其一，文件名与 ROM 短名一致）：
-       data\cheats\<核心名>\<rom_short_name>.cht   （核心名：Nestopia / Genesis Plus GX / mgba）
-       data\cheats\<core_key>\<rom_short_name>.cht （core_key：core_nes / core_sega / core_gba）
-   - 进入游戏后按 Back / Esc 呼出悬浮菜单 ->【画面与辅助】->【金手指】即可逐项开关。
+       data\cheats\<核心名>\<rom_short_name>.cht   （核心名：Nestopia / Genesis Plus GX / mgba / Snes9x）
+       data\cheats\<core_key>\<rom_short_name>.cht （core_key：core_nes / core_sega / core_gba / core_snes）
+   - 进入游戏后按 Back + Y / Esc 呼出悬浮菜单 ->【画面与辅助】->【金手指】即可逐项开关。
 
 二、真机与快捷键操作
 --------------------
@@ -137,7 +138,7 @@ function Export-CleanPackage([string]$SrcDir, [string]$DstDir, [string]$Platform
     }
 
     # 重建空运行骨架目录，方便玩家直接拷贝资源
-    foreach ($sys in @("nes", "md", "gba")) {
+    foreach ($sys in @("nes", "md", "gba", "snes")) {
         New-Item -ItemType Directory -Path (Join-Path $DstDir "Roms\$sys") -Force | Out-Null
         New-Item -ItemType Directory -Path (Join-Path $DstDir "assets\covers\$sys") -Force | Out-Null
     }

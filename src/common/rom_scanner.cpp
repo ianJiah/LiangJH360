@@ -188,6 +188,7 @@ const char* RomScanner::SystemDirName(SystemKey sys)
     case SYS_NES:    return "nes";
     case SYS_SEGA:   return "md";
     case SYS_GBA:    return "gba";
+    case SYS_SNES:   return "snes";
     case SYS_ARCADE: return "arcade";
     default:         return "nes";
     }
@@ -207,6 +208,9 @@ bool RomScanner::IsAcceptedExtension(SystemKey sys, const std::string& ext_lower
                ext_lower == ".gen" || ext_lower == ".smd" || ext_lower == ".zip";
     case SYS_GBA:
         return ext_lower == ".gba" || ext_lower == ".zip";
+    case SYS_SNES:
+        return ext_lower == ".sfc" || ext_lower == ".smc" ||
+               ext_lower == ".fig" || ext_lower == ".swc" || ext_lower == ".zip";
     case SYS_ARCADE:
         return ext_lower == ".zip";
     default:
@@ -271,6 +275,8 @@ std::vector<RomEntry> RomScanner::Scan(SystemKey sys)
     candidates.push_back(JoinPath(cwd_root, sys_dir));
     if (sys == SYS_SEGA)
         candidates.push_back(JoinPath(cwd_root, "Genesis"));
+    if (sys == SYS_SNES)
+        candidates.push_back(JoinPath(cwd_root, "sfc"));
     if (sys == SYS_ARCADE)
         candidates.push_back(JoinPath(cwd_root, "fbneo"));
 #endif

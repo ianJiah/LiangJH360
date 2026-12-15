@@ -2,11 +2,11 @@
 
 Xbox 360 / Windows 双平台复古游戏前端，基于开源项目 [Salvia](https://github.com/danibiker/Salvia) 重构（GPL-3.0）。
 
-**v1.0 聚焦三个平台**：FC（红白机 / Nestopia）、世嘉 MD（Genesis-Plus-GX）、GBA（mGBA）。
+**v1.1 现已覆盖四个平台**：FC（红白机 / Nestopia）、世嘉 MD（Genesis-Plus-GX）、GBA（mGBA）、SFC（超级任天堂 / Snes9x）。
 
 ## 特性
 
-- 海报墙主界面：3 主机分类 + 4x2 卡片网格，中文标题由 `assets/db/games_index.dat` 离线索引映射，256x256 封面（ASCII 文件名，Xenia 兼容）
+- 海报墙主界面：4 主机分类 + 4x2 卡片网格，中文标题由 `assets/db/games_index.dat` 离线索引映射，256x256 封面（ASCII 文件名，Xenia 兼容）
 - 多 xex 进程接力架构：前端与核心为独立进程（Xbox 360 无动态库加载能力），游戏内 Back + Y（键盘 Esc）呼出 5 按钮悬浮菜单
 - 即时存档 3 槽位：保存/读取进度并生成 PNG 缩略图，换游戏返回主界面自动恢复光标
 - 双语界面（简体中文 / English），管理员设置页切换，悬浮窗文案走 `assets/i18n/zh.ini` / `en.ini`
@@ -16,7 +16,7 @@ Xbox 360 / Windows 双平台复古游戏前端，基于开源项目 [Salvia](htt
 
 - Windows：Visual Studio 2022（Win32 平台）
 - Xbox 360：Visual Studio 2022 + RXDK（Xbox 360 平台）
-- 一键打包：`tools\package_distro.bat`——构建双端前端与 `core_nes` / `core_sega` / `core_gba` 三个核心，同步产物与资产到部署目录，并执行 UTF-8 编码校验与 FATX 42 字符文件名检查
+- 一键打包：`tools\package_distro.bat`——构建双端前端与 `core_nes` / `core_sega` / `core_gba` / `core_snes` 四个核心，同步产物与资产到部署目录，并执行 UTF-8 编码校验与 FATX 42 字符文件名检查
 - 上游历史构建说明见 `docs/COMPILING.md`（VS2010 时代，仅作参考）
 
 ## 部署目录结构（build/bin/*/Release）
@@ -26,9 +26,10 @@ LiangJH360.xex / LiangJH360.exe   前端
 core_nes.xex / core_nes.exe       FC 核心
 core_sega.xex / core_sega.exe     MD 核心
 core_gba.xex / core_gba.exe       GBA 核心
+core_snes.xex / core_snes.exe     SFC 核心
 system\                            可选 BIOS（放入 gba_bios.bin 提升 GBA 兼容度，缺失时 mGBA 内置 HLE）
-Roms\nes / md / gba                游戏 ROM（短 ASCII 文件名，FATX 42 字节上限内）
-assets\covers\nes / md / gba       256x256 PNG 封面（<short_name>.png）
+Roms\nes / md / gba / snes         游戏 ROM（短 ASCII 文件名，FATX 42 字节上限内）
+assets\covers\nes / md / gba / snes 256x256 PNG 封面（<short_name>.png）
 assets\db\games_index.dat          中文标题索引（crc32,short_name,title_zh,title_en）
 assets\i18n\*.ini                  多语言文案
 ```

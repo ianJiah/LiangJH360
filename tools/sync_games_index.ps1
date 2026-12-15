@@ -3,7 +3,7 @@
     同步并自动补全 assets\db\games_index.dat，然后部署到 Win32 / Xbox360 运行目录。
 .DESCRIPTION
     1. 读取现有 assets\db\games_index.dat（保留已人工校对的中文标题）。
-    2. 扫描指定 Roms 目录下的 NES/MD/GBA ROM 并计算 CRC32。
+    2. 扫描指定 Roms 目录下的 NES/MD/GBA/SFC ROM 并计算 CRC32。
     3. 对索引中缺失的新 ROM，按 CRC32 对照 resource\roms 提取中文名称；
        同时自动回填已有条目的 CRC32，写出无 BOM UTF-8 格式。
     4. 同步 games_index.dat 到 Win32 与 Xbox360 部署目录并执行 UTF-8 校验。
@@ -108,7 +108,7 @@ $updatedCrc = 0
 $unresolved = New-Object System.Collections.Generic.List[string]
 
 if (Test-Path $RomDir) {
-    $exts = @(".nes", ".md", ".bin", ".gen", ".smd", ".gba", ".zip")
+    $exts = @(".nes", ".md", ".bin", ".gen", ".smd", ".gba", ".sfc", ".smc", ".fig", ".swc", ".zip")
     $roms = Get-ChildItem $RomDir -Recurse -File |
             Where-Object { $exts -contains $_.Extension.ToLower() } |
             Sort-Object { $_.Directory.Name }, { $_.BaseName }

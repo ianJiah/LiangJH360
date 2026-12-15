@@ -88,6 +88,9 @@ std::string CoreIdentity::ResolveCoreKey(const std::string& exe_or_libname)
     if (name == "core_gba" || name == "gambatte" || name == "mgba" ||
         name == "vba-next" || name == "vba_next" || name == "gba")
         return "core_gba";
+    if (name == "core_snes" || name == "snes9x" || name == "snes9x2010" ||
+        name == "snes9x_next" || name == "sfc" || name == "snes")
+        return "core_snes";
     if (name == "core_arcade" || name == "fbneo" || name == "finalburn" ||
         name == "arcade")
         return "core_arcade";
@@ -98,7 +101,8 @@ std::string CoreIdentity::ResolveCoreKey(const std::string& exe_or_libname)
 bool CoreIdentity::IsCoreKey(const std::string& name)
 {
     return name == "core_nes" || name == "core_sega" ||
-           name == "core_gba" || name == "core_arcade";
+           name == "core_gba" || name == "core_snes" ||
+           name == "core_arcade";
 }
 
 void CoreIdentity::MigrateLegacySaves(const std::string& app_dir, const std::string& core_key)
@@ -113,6 +117,8 @@ void CoreIdentity::MigrateLegacySaves(const std::string& app_dir, const std::str
         legacy_name = "Genesis-Plus-GX";
     else if (core_key == "core_gba")
         legacy_name = "Gambatte";
+    else if (core_key == "core_snes")
+        legacy_name = "Snes9x";
     else if (core_key == "core_arcade")
         legacy_name = "fbneo";
     else

@@ -4,7 +4,7 @@
 
 /*
  * 核心规范名映射与旧存档迁移。
- * 规范核心键：core_nes / core_sega / core_gba / core_arcade。
+ * 规范核心键：core_nes / core_sega / core_gba / core_snes / core_arcade。
  */
 class CoreIdentity
 {

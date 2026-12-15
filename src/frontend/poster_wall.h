@@ -21,10 +21,20 @@ struct DisplayCard
     bool        has_save;
 };
 
-struct GameCategory
+/*
+ * 单个主机平台展示与运行规格描述表。
+ * 统一绑定 RomScanner 机种、资源目录、核心名称与中英文标题，
+ * 新增平台时只需追加静态配置行，无需在多个 switch/if 中同步散落修改。
+ */
+struct SystemPlatformSpec
 {
-    const char* name_zh;
-    const char* name_en;
+    SystemKey   sys;       /* 对应的 RomScanner 机种枚举 */
+    const char* sys_dir;   /* Roms\<sys_dir> 与 covers\<sys_dir> 子目录名 */
+    const char* core_key;  /* 核心规范名（core_nes / core_sega / core_gba / core_snes） */
+    const char* name_zh;   /* 左侧分类栏中文名称 */
+    const char* name_en;   /* 左侧分类栏英文名称 */
+    const char* header_zh; /* 顶部标题栏中文名称 */
+    const char* header_en; /* 顶部标题栏英文名称 */
 };
 
 /*
@@ -84,7 +94,8 @@ private:
     void RenderExitConfirm(D3D9Canvas& canvas);
     void RenderShapeProbe(D3D9Canvas& canvas);
 
-    const GameCategory& Category() const;
+    const SystemPlatformSpec& Platform() const;
+    const SystemPlatformSpec& PlatformAt(int category) const;
     const DisplayCard& FocusedCard() const;
     const char* T(const char* zh, const char* en) const;
 

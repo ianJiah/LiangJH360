@@ -2,10 +2,10 @@
 setlocal enabledelayedexpansion
 chcp 65001 >nul
 rem ============================================================
-rem LiangJH360 v1.0 一键打包脚本（FC / MD / GBA 三平台收敛版）
+rem LiangJH360 v1.1 一键打包脚本（FC / MD / GBA / SFC 四平台版）
 rem 用法：tools\package_distro.bat [--skip-build]
 rem 职责：
-rem   1. 双端前端 + 三核心构建（Release=core_sega / Release_Nestopia=core_nes / Release_mgba=core_gba）
+rem   1. 双端前端 + 四核心构建（Release=core_sega / Release_Nestopia=core_nes / Release_mgba=core_gba / Release_Snes9x_latest=core_snes）
 rem   2. 双端产物及 Win32 运行时 DLL 拷贝到部署运行目录
 rem   3. 版本库必需资产（db/gbk_map/i18n/shaders/fonts/extra）同步到双端
 rem   4. 建目录（system/tmp/data\cheats/Roms/covers）+ 清理历史旧名与街机残留
@@ -28,7 +28,7 @@ if /I "%~1"=="--skip-build" (
     goto :sync_bins
 )
 
-echo [1/6] 构建双端前端 + 三核心（增量）...
+echo [1/6] 构建双端前端 + 四核心（增量）...
 rem --- Win32 ---
 "%MSBUILD%" "%FRONT_PROJ%" /t:Build /p:Configuration=Release /p:Platform=Win32 /p:DeployOnBuild=false /m /v:q /nologo
 if errorlevel 1 goto :fail
@@ -38,6 +38,8 @@ if errorlevel 1 goto :fail
 if errorlevel 1 goto :fail
 "%MSBUILD%" "%SALVIA_PROJ%" /t:Build /p:Configuration=Release_mgba /p:Platform=Win32 /m /v:q /nologo
 if errorlevel 1 goto :fail
+"%MSBUILD%" "%SALVIA_PROJ%" /t:Build /p:Configuration=Release_Snes9x_latest /p:Platform=Win32 /m /v:q /nologo
+if errorlevel 1 goto :fail
 rem --- Xbox 360 ---
 "%MSBUILD%" "%FRONT_PROJ%" /t:Build /p:Configuration=Release /p:Platform="Xbox 360" /p:DeployOnBuild=false /m /v:q /nologo
 if errorlevel 1 goto :fail
@@ -46,6 +48,8 @@ if errorlevel 1 goto :fail
 "%MSBUILD%" "%SALVIA_PROJ%" /t:Build /p:Configuration=Release_Nestopia /p:Platform="Xbox 360" /p:DeployOnBuild=false /m /v:q /nologo
 if errorlevel 1 goto :fail
 "%MSBUILD%" "%SALVIA_PROJ%" /t:Build /p:Configuration=Release_mgba /p:Platform="Xbox 360" /p:DeployOnBuild=false /m /v:q /nologo
+if errorlevel 1 goto :fail
+"%MSBUILD%" "%SALVIA_PROJ%" /t:Build /p:Configuration=Release_Snes9x_latest /p:Platform="Xbox 360" /p:DeployOnBuild=false /m /v:q /nologo
 if errorlevel 1 goto :fail
 
 :sync_bins
@@ -58,10 +62,12 @@ copy /Y "%XBOX_OUT%\Release\LiangJH360.xex" "%DEPLOY_XBOX%\LiangJH360.xex" >nul
 copy /Y "%XBOX_OUT%\Release\core_sega.xex" "%DEPLOY_XBOX%\core_sega.xex" >nul
 copy /Y "%XBOX_OUT%\Release_Nestopia\core_nes.xex" "%DEPLOY_XBOX%\core_nes.xex" >nul
 copy /Y "%XBOX_OUT%\Release_mgba\core_gba.xex" "%DEPLOY_XBOX%\core_gba.xex" >nul
+copy /Y "%XBOX_OUT%\Release_Snes9x_latest\core_snes.xex" "%DEPLOY_XBOX%\core_snes.xex" >nul
 
 rem --- Win32：core_sega.exe 由默认 Release 配置直接输出到 DEPLOY_WIN，无需拷贝 ---
 copy /Y "%ROOT%\build\bin\Win32\Release_Nestopia\core_nes.exe" "%DEPLOY_WIN%\core_nes.exe" >nul
 copy /Y "%ROOT%\build\bin\Win32\Release_mgba\core_gba.exe" "%DEPLOY_WIN%\core_gba.exe" >nul
+copy /Y "%ROOT%\build\bin\Win32\Release_Snes9x_latest\core_snes.exe" "%DEPLOY_WIN%\core_snes.exe" >nul
 
 rem --- Win32 运行时 DLL（从 third_party/libs 自动收集） ---
 copy /Y "%LIBS_DIR%\SDL-1.2.14\lib\SDL.dll" "%DEPLOY_WIN%\SDL.dll" >nul
@@ -112,22 +118,24 @@ if exist "%DEPLOY_XBOX%\cores" (
     rmdir "%DEPLOY_XBOX%\cores" >nul 2>&1
 )
 del /Q "%DEPLOY_XBOX%\core_arcade.xex" >nul 2>&1
+del /Q "%DEPLOY_XBOX%\Snes9x.xex" >nul 2>&1
 rem --- Win32 旧架构与街机残留 ---
 del /Q "%DEPLOY_WIN%\CoreRunner_NES.exe" >nul 2>&1
 del /Q "%DEPLOY_WIN%\core_arcade.exe" >nul 2>&1
+del /Q "%DEPLOY_WIN%\Snes9x.exe" >nul 2>&1
 
 for %%D in ("%DEPLOY_XBOX%" "%DEPLOY_WIN%") do (
     if not exist "%%~D\system" mkdir "%%~D\system"
     if not exist "%%~D\tmp" mkdir "%%~D\tmp"
     if not exist "%%~D\data\cheats" mkdir "%%~D\data\cheats"
-    for %%S in (nes md gba) do (
+    for %%S in (nes md gba snes) do (
         if not exist "%%~D\Roms\%%S" mkdir "%%~D\Roms\%%S"
         if not exist "%%~D\assets\covers\%%S" mkdir "%%~D\assets\covers\%%S"
     )
 )
 
 rem 说明文件用 powershell 写入：chcp 65001 下 cmd echo 重定向容易出现路径异常
-powershell -NoProfile -Command "$u=[System.Text.UTF8Encoding]::new($false); foreach($d in @('%DEPLOY_XBOX%','%DEPLOY_WIN%')){ [IO.File]::WriteAllText((Join-Path $d 'system\README.txt'), \"Put optional GBA BIOS here:`r`n  gba_bios.bin  (MD5: a860e8c0b6d573d191e4ec7db1b1e4f6, optional; mGBA falls back to built-in HLE when missing)`r`n\", $u); [IO.File]::WriteAllText((Join-Path $d 'data\cheats\README.txt'), \"RetroArch .cht cheat files go here:`r`n  data\\cheats\\<CoreName>\\<rom_short_name>.cht`r`n  or data\\cheats\\<core_key>\\<rom_short_name>.cht`r`n  CoreName: Nestopia / Genesis Plus GX / mgba`r`n  core_key: core_nes / core_sega / core_gba`r`n  Format: cheat0_desc = `\"Infinite Lives`\"`r`n          cheat0_code = `\"...`\"`r`n\", $u) }"
+powershell -NoProfile -Command "$u=[System.Text.UTF8Encoding]::new($false); foreach($d in @('%DEPLOY_XBOX%','%DEPLOY_WIN%')){ [IO.File]::WriteAllText((Join-Path $d 'system\README.txt'), \"Put optional GBA BIOS here:`r`n  gba_bios.bin  (MD5: a860e8c0b6d573d191e4ec7db1b1e4f6, optional; mGBA falls back to built-in HLE when missing)`r`n\", $u); [IO.File]::WriteAllText((Join-Path $d 'data\cheats\README.txt'), \"RetroArch .cht cheat files go here:`r`n  data\\cheats\\<CoreName>\\<rom_short_name>.cht`r`n  or data\\cheats\\<core_key>\\<rom_short_name>.cht`r`n  CoreName: Nestopia / Genesis Plus GX / mgba / Snes9x`r`n  core_key: core_nes / core_sega / core_gba / core_snes`r`n  Format: cheat0_desc = `\"Infinite Lives`\"`r`n          cheat0_code = `\"...`\"`r`n\", $u) }"
 
 echo [5/6] 资产 UTF-8 编码校验（scripts\check_assets_utf8.ps1）...
 powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT%\scripts\check_assets_utf8.ps1" "%DEPLOY_XBOX%\assets"

@@ -1,9 +1,9 @@
 # LiangJH360 开发进度文档
 
-- 文档版本：v1.0
-- 更新日期：2026-12-14
+- 文档版本：v1.1
+- 更新日期：2026-12-15
 - 对应设计文档：`docs/LiangJH360设计文档v1.2.md`
-- 当前阶段：阶段十与 v1.0 发行收口完成（FC / MD / GBA 三平台双端打包、硬核读档/暂停修复与发行包净化就绪）
+- 当前阶段：阶段二（SFC / `core_snes` 扩展）完成（FC / MD / GBA / SFC 四平台双端构建、Win32 与 Xenia 验证通过）
 
 ---
 
@@ -13,7 +13,7 @@ LiangJH360 是基于 Salvia 源码基线的 Xbox 360 复古游戏模拟器前端
 
 核心架构：
 
-- **独立前端 + 多核心执行器**：`LiangJH360.xex/.exe` 负责海报墙与调度，各机种独立核心执行器 `core_nes` / `core_sega` / `core_gba` 与前端同置运行根目录（`build/bin/*/Release/`），保证双端 `game:\` 挂载一致。
+- **独立前端 + 多核心执行器**：`LiangJH360.xex/.exe` 负责海报墙与调度，各机种独立核心执行器 `core_nes` / `core_sega` / `core_gba` / `core_snes` 与前端同置运行根目录（`build/bin/*/Release/`），保证双端 `game:\` 挂载一致。
 - **LaunchContext 进程接力**：前端通过 Xbox `XSetLaunchData` / Windows `--launch-context` 传递 512 字节启动上下文，核心执行器静默加载 ROM；退出时回写 `MODE_RETURN_MENU` 并回跳前端。
 - **技术栈**：C++03、D3D9、SDL 1.2、SDL_ttf、SDL_image、XAudio2、RXDK-360、VS2022。
 - **语言**：默认简体中文，支持中英文切换；新增源文件统一 UTF-8 BOM。
@@ -610,6 +610,17 @@ GBA（mGBA）、世嘉（Genesis-Plus-GX）、街机（FBNeo）已完成编译�
     2. Xenia 下 `game:\` 对建目录/写文件为只读，`salvia.cpp::extractAndLoadGame` 对未压缩 ROM 仍强行 `CreateDirectoryA("game:\\tmp")` 并在失败时中止加载；放宽 `createDir` 前置拦截（非压缩 ROM 与内存解压 `!info.need_fullpath` 直接加载）并在 `LaunchContext` 阶段同步重载 `zh.ini` / `en.ini`。
   - **无手柄测试适配**：完成 `E:\xenia_canary\xenia-canary.config.toml` 的 `[HID]`（`hid = "keyboard"`、`keyboard_mode = 1`）与 `[HID.Key]` 键位映射。
   - **实测结果**：Xenia Canary 成功完成 `LiangJH360.xex` → `XLaunchNewImage` → `core_nes.xex` → 加载 NES 游戏并稳定 **59.99 FPS** 运行（D3D12 + XAudio2）。
+
+### 阶段十一（规划 Stage 1 & Stage 2）：v1.0 发布收口与 SFC (`core_snes`) 扩展（2026-12-14 ~ 2026-12-15，已完成）
+
+- **Stage 1（v1.0 收口，commit `e9366dd9`）**：
+  - 修复 `cfgloader.cpp` 默认 `hardcoreRA=false` 误判导致的【快速连按暂停锁定】与【静默读档失败】；修复 `quickoverlay.cpp` 3 槽存档缩略图 24→32 位缩放触发 Win32 `SDL.dll` `SDL_SoftStretch` DEP 崩溃（改用纯 C++ `StretchSurfaceNearest32`）；补充 `.cht` 的 `core_key` 回退查找与 `NotoSansSC-Regular.ttf` / `gbk_map.dat` 归档。
+  - 清理 `poster_wall.cpp` 遗留硬编码标题特判与 `main.cpp` CLI 参数跳过 bug；新增 `tools/package_release.bat` 与 `scripts/create_release_pkg.ps1` 一键净化发行打包。
+  - 完成 Win32 三核心 6 游戏回归、Y 键存档预览与 Xenia Canary 三核心启动/写盘/回跳验证。
+- **Stage 2（SFC 扩展，`core_snes`）**：
+  - 双端静态编译 `third_party/libretro/snes9x` (`snes9x.lib` Win32 `/MD` + Xbox 360 `/MT`)，在 `Salvia.vcxproj` 绑定 `Release_Snes9x_latest` → `core_snes.exe/.xex`。
+  - 在 `CoreIdentity`、`RomScanner`（`SYS_SNES` → `snes`，支持 `.sfc/.smc/.fig/.swc/.zip`）注册超级任天堂；将 `PosterWall` 重构为统一 `SystemPlatformSpec` 配置表并新增 SFC 狗骨头手柄图标与紫金占位插画。
+  - Win32（《三国志3》《46亿年物语》三槽存取/4:3/扫描线/回跳）与 Xenia Canary（4 分类切换/`core_snes.xex` 启动/悬浮窗/回跳恢复焦点）验证通过；净化发行包升级至 `v1.1`。
 
 ---
 

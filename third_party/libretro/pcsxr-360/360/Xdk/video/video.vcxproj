@@ -159,7 +159,7 @@
     <ClCompile>
       <Optimization>Disabled</Optimization>
       <FavorSizeOrSpeed>Neither</FavorSizeOrSpeed>
-      <AdditionalIncludeDirectories>../../win32/;../../common/;../../../libpcsxcore/;../../lib/zlib-1.2.5/;$(SolutionDir);$(DXSDK_DIR)Include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>../../win32/;../../common/;../../../libpcsxcore/;../../lib/zlib-1.2.5/;../../../../../libs/dxsdk/build/native/include;$(SolutionDir);$(DXSDK_DIR)Include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>LIBRETRO;_LIB;_DEBUG;WIN32;NOPSXREC;_CRT_SECURE_NO_WARNINGS;_CRT_NONSTDC_NO_DEPRECATE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
       <ForcedIncludeFiles>pcsxr_win32_pre.h</ForcedIncludeFiles>
@@ -179,9 +179,9 @@
     <ClCompile>
       <Optimization>MaxSpeed</Optimization>
       <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
-      <AdditionalIncludeDirectories>../../win32/;../../common/;../../../libpcsxcore/;../../lib/zlib-1.2.5/;$(SolutionDir);$(DXSDK_DIR)Include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>../../win32/;../../common/;../../../libpcsxcore/;../../lib/zlib-1.2.5/;../../../../../libs/dxsdk/build/native/include;$(SolutionDir);$(DXSDK_DIR)Include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>LIBRETRO;_LIB;NDEBUG;WIN32;NOPSXREC;_CRT_SECURE_NO_WARNINGS;_CRT_NONSTDC_NO_DEPRECATE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
       <ForcedIncludeFiles>pcsxr_win32_pre.h</ForcedIncludeFiles>
       <CompileAs>Default</CompileAs>
       <ExceptionHandling>false</ExceptionHandling>

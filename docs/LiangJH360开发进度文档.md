@@ -626,6 +626,11 @@ GBA（mGBA）、世嘉（Genesis-Plus-GX）、街机（FBNeo）已完成编译�
   - 在 `CoreIdentity` 注册 `FinalBurn Neo` 等核心别名；在 `PosterWall` 的 `SystemPlatformSpec` 接入第 5 机种 `SYS_ARCADE`（“街机 · FBNeo”），新增街机摇杆台图标与霓虹夜空像素占位插画。
   - 扩展 `quickoverlay.cpp` 为动态主栏按钮：当 `liangjhIsArcadeCore()` 为真时插入【投币 (+1)】（6 按钮自适应居中布局）；在 `salvia.cpp` 实现 `g_liangjhCoinPulseFrames` 投币脉冲（`JOYPAD_SELECT`）+ 右摇杆 `R3`（未按 Select 时）/ 键盘 `5` 一键投币 + Toast `已投币 +1` 提示，并禁用 `core_*` 下的 `CurlClient` 5 秒网络阻塞检测，加载失败时展示 BIOS/ZIP 指引页并安全回跳前端。
   - Win32（`dino.zip` / `captcomm.zip` 启动、悬浮窗与 5 键投币→`CREDIT 1` + 三槽存档/扫描线 + 异常包安全回退 `exitCode=0`/`retMode=2`）与 Xenia Canary（`街机` 分类→`core_arcade.xex` 启动→6 按钮悬浮窗投币→`CREDIT 1`→回跳 `LiangJH360.xex`）验证通过；`tools/package_distro.bat` 与 `v1.2` 净化发行包已对齐五核心。
+- **Stage 4（PS1 扩展，`core_psx` / `pcsxr-360`，v1.5）**：
+  - 修复 `pcsxr-360`（`pcsxr`/`core`/`cdrom`/`audio`/`input`/`video`）Win32 Release 运行库 `/MD` 对齐与 `dxsdk\build\native\include` 路径，双端编通 `pcsxr.lib`，并在 `Salvia.vcxproj` 绑定 `EMU_OUT_PSX=core_psx`（输出 `core_psx.exe` / `core_psx.xex`）。
+  - 注册 `CoreIdentity`（`core_psx` / `pcsxr-360`）与 `RomScanner`（`SYS_PSX`→`psx`，仅扫描 `.chd/.m3u/.pbp/.cue`，禁用 `.bin` 并自动解析 `.m3u` 折叠隐藏分碟）；`PosterWall` 收紧 6 分类侧栏高度与间距（`548 < 640`），新增 PS1 光盘主机图标与灰蓝占位插画；`tools/convert_psx_to_chd.ps1` 提供 `chdman` 批量转换脚本。
+  - 在 `quickoverlay.cpp` 实现多碟【换盘 (X/N)】按钮与可视化 `MODE_DISC_SELECT` 选盘面板（封装 `dischelper.h::swapDisc` + `saveLastDiscIndex`）；在 `salvia.cpp` 补全 PC 键盘 `1/2/3/4`→`L2/R2/L3/R3` 映射与缺失 `system\scph*.bin` 时的非阻断兼容提示。
+  - Win32（双碟 `valkyrie.m3u` 隐藏分碟、`we99` 无 BIOS HLE 提示、`valkyrie` 实测 BIOS 启动、换盘 `1/2→2/2`、三槽存档、`Memcard1.mcd`、4:3/扫描线与回跳）及 Xenia Canary（配置 `config\core_PCSXR-360.opt` `pcsxr360_cpu_core=1` 绕开 Xenia 静态 `.bss` JIT 限制后，6 分类海报墙→`core_psx.xex` 启动→多碟【换盘】面板→回跳 `LiangJH360.xex` 全通过；实机仍保持默认 Dynarec 全速运行）验证通过，导出 `v1.5` 六核心净化发行包（物理 RGH/JTAG 真机实测待实机环境验证）。
 
 ---
 

@@ -52,7 +52,8 @@ static const SystemPlatformSpec kPlatforms[] =
     { SYS_SEGA, "md",   "core_sega", "世嘉",   "SEGA", "世嘉 MD · Mega Drive",         "SEGA Mega Drive" },
     { SYS_GBA,  "gba",  "core_gba",  "GBA",    "GBA",  "GBA 掌机 · Game Boy Advance", "Game Boy Advance" },
     { SYS_SNES,   "snes",   "core_snes",   "超任",   "SFC",    "超级任天堂 · SFC / SNES",     "Super Famicom · SNES" },
-    { SYS_ARCADE, "arcade", "core_arcade", "街机",   "Arcade", "街机 · FBNeo",                "Arcade · FBNeo" }
+    { SYS_ARCADE, "arcade", "core_arcade", "街机",   "Arcade", "街机 · FBNeo",                "Arcade · FBNeo" },
+    { SYS_PSX,    "psx",    "core_psx",    "PS1",    "PS1",    "PS1 · PlayStation",           "PlayStation · PS1" }
 };
 static const int kPlatformCount = (int)(sizeof(kPlatforms) / sizeof(kPlatforms[0]));
 
@@ -273,6 +274,18 @@ void DrawCategoryIcon(D3D9Canvas& canvas, SystemKey sys, float x, float y, D3DCO
         canvas.FillRoundedRect(x + 53.0f * s, y + 32.0f * s, 7.5f * s, 7.5f * s,
                                3.75f * s, cutout);
     }
+    else if (sys == SYS_PSX)
+    {
+        /* PS1 经典上掀盖灰白方主机造型：圆角机身 + 顶部光盘盖 + 中心轴孔。 */
+        canvas.FillRoundedRect(x + 6.0f * s, y + 10.0f * s, 60.0f * s, 36.0f * s,
+                               8.0f * s, color);
+        canvas.FillRoundedRect(x + 21.0f * s, y + 13.0f * s, 30.0f * s, 30.0f * s,
+                               15.0f * s, cutout);
+        canvas.FillRoundedRect(x + 31.0f * s, y + 23.0f * s, 10.0f * s, 10.0f * s,
+                               5.0f * s, color);
+        canvas.FillRoundedRect(x + 11.0f * s, y + 33.0f * s, 6.0f * s, 6.0f * s,
+                               3.0f * s, cutout);
+    }
 
 }
 
@@ -312,6 +325,14 @@ void DrawPixelAdventureCover(D3D9Canvas& canvas, SystemKey sys, bool jungle,
         far_hill = D3DCOLOR_XRGB(0x4E, 0x3D, 0x94);
         near_hill = D3DCOLOR_XRGB(0x1D, 0x28, 0x61);
         brick = D3DCOLOR_XRGB(0xE8, 0x5B, 0x48);
+    }
+    else if (sys == SYS_PSX)
+    {
+        /* PS1 时代灰蓝科幻夜景配色：冷银青天空配深蓝山峰与青绿能量地面。 */
+        sky = D3DCOLOR_XRGB(0x32, 0x42, 0x5E);
+        far_hill = D3DCOLOR_XRGB(0x5B, 0x6E, 0x92);
+        near_hill = D3DCOLOR_XRGB(0x26, 0x35, 0x50);
+        brick = D3DCOLOR_XRGB(0x38, 0x9D, 0xBD);
     }
 
     canvas.FillRoundedRect(x, y, w, h, 12.0f, sky);
@@ -1204,34 +1225,39 @@ void PosterWall::RenderSidebar(D3D9Canvas& canvas)
     canvas.FillRoundedRect(kSidebarW - 1.0f, 0.0f, 1.0f, kScreenH, 0.0f,
                            D3DCOLOR_XRGB(0xE5, 0xE2, 0xDC));
 
-    /* 高亮对象：卡片区显示当前分类，侧栏内显示光标选择。 */
+    /* 高亮对象：卡片区显示当前分类，侧栏内显示光标选择。
+     * 6 分类时收紧单项高度与间距（36 + 5*88 + 72 = 548 < xb_y 640），避免遮挡底部设置入口。 */
     int highlight = in_sidebar_ ? sidebar_sel_ : category_;
+    const float top_y = (kPlatformCount >= 6) ? 36.0f : 40.0f;
+    const float item_step = (kPlatformCount >= 6) ? 88.0f : 104.0f;
+    const float item_h = (kPlatformCount >= 6) ? 72.0f : 84.0f;
+    const float icon_y_off = (item_h - 54.0f * 0.55f) * 0.5f;
 
     for (int i = 0; i < kPlatformCount; ++i)
     {
         const SystemPlatformSpec& spec = kPlatforms[i];
-        float item_y = 40.0f + i * 104.0f;
+        float item_y = top_y + i * item_step;
         bool selected = (i == highlight);
 
         if (selected)
         {
             /* 柔和投影 + 纯白胶囊：当前选中主机分类。 */
-            canvas.FillRoundedRect(11.0f, item_y + 3.0f, 132.0f, 84.0f, 16.0f,
+            canvas.FillRoundedRect(11.0f, item_y + 3.0f, 132.0f, item_h, 16.0f,
                                    D3DCOLOR_ARGB(20, 0, 0, 0));
-            canvas.FillRoundedRect(8.0f, item_y, 132.0f, 84.0f, 16.0f, kColorCard);
+            canvas.FillRoundedRect(8.0f, item_y, 132.0f, item_h, 16.0f, kColorCard);
         }
         else
         {
             /* 未选中：淡白横条卡片，与暖米色背景形成层次。 */
-            canvas.FillRoundedRect(8.0f, item_y, 132.0f, 84.0f, 16.0f,
+            canvas.FillRoundedRect(8.0f, item_y, 132.0f, item_h, 16.0f,
                                    D3DCOLOR_ARGB(70, 0xFF, 0xFF, 0xFF));
         }
 
         D3DCOLOR icon_color = selected ? D3DCOLOR_XRGB(0x24, 0x2A, 0x24)
                                        : D3DCOLOR_XRGB(0x55, 0x58, 0x55);
-        DrawCategoryIcon(canvas, spec.sys, 16.0f, item_y + 27.0f, icon_color, 0.55f);
+        DrawCategoryIcon(canvas, spec.sys, 16.0f, item_y + icon_y_off, icon_color, 0.55f);
 
-        RECT name_rect = { 56, (LONG)item_y, (LONG)(kSidebarW - 6), (LONG)(item_y + 84.0f) };
+        RECT name_rect = { 56, (LONG)item_y, (LONG)(kSidebarW - 6), (LONG)(item_y + item_h) };
         canvas.DrawText(24, T(spec.name_zh, spec.name_en), name_rect,
                         kColorText, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     }

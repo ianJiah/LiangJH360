@@ -153,6 +153,7 @@ extern bool g_liangjhCaptureOverlay;
 extern bool g_liangjhSlotTest;
 /* 街机核心一键投币脉冲计数（帧数）：倒计时期间对 port 0 注入 JOYPAD_SELECT。 */
 static int g_liangjhCoinPulseFrames = 0;
+static bool liangjhHasPsxBios();
 
 // Current ROM path (needed to persist last disc index on closeGame) and to add information
 // to the exception
@@ -1996,6 +1997,10 @@ static bool keyboardPadBtn(t_joy_state* inputs, unsigned joypadId)
                                                inputs->keyboard_state[RETROK_d].keyjoydown;
     case RETRO_DEVICE_ID_JOYPAD_L:      return inputs->keyboard_state[RETROK_q].keyjoydown;
     case RETRO_DEVICE_ID_JOYPAD_R:      return inputs->keyboard_state[RETROK_e].keyjoydown;
+    case RETRO_DEVICE_ID_JOYPAD_L2:     return inputs->keyboard_state[RETROK_1].keyjoydown;
+    case RETRO_DEVICE_ID_JOYPAD_R2:     return inputs->keyboard_state[RETROK_2].keyjoydown;
+    case RETRO_DEVICE_ID_JOYPAD_L3:     return inputs->keyboard_state[RETROK_3].keyjoydown;
+    case RETRO_DEVICE_ID_JOYPAD_R3:     return inputs->keyboard_state[RETROK_4].keyjoydown;
     default:                            return false;
     }
 }
@@ -2889,6 +2894,15 @@ bool loadGameAtStart(int argc, char *argv[]){
 							gameMenu->showSystemMessage(loadErr, 3000);
 					}
 				}
+
+				/* PS1 若缺少 scph*.bin BIOS，弹出非阻断轻提示告知将使用内置 HLE 兼容启动。 */
+				if (CoreIdentity::ResolveCoreKey(Constant::getAppExecutable()) == "core_psx" &&
+					!liangjhHasPsxBios()) {
+					std::string biosWarn = LanguageManager::instance()->get("overlay.psx.nobios");
+					if (biosWarn.empty() || biosWarn[0] == '[')
+						biosWarn = "No PS1 BIOS (system\\scph*.bin) found; using built-in HLE mode";
+					gameMenu->showSystemMessage(biosWarn, 3500);
+				}
 #ifndef _XBOX
 				for (int i = 1; i < argc; ++i) {
 					if (strcmp(argv[i], "--overlay-test") == 0 || strcmp(argv[i], "--slot-test") == 0) {
@@ -2988,14 +3002,84 @@ const char* liangjhLanguageCode()
 	return "zh_CN";
 }
 
-bool liangjhIsArcadeCore()
+static std::string liangjhCurrentCoreKey()
 {
 	std::string key = CoreIdentity::ResolveCoreKey(Constant::getAppExecutable());
 	if (key.empty() && gameMenu != NULL && gameMenu->getCfgLoader() != NULL) {
 		key = CoreIdentity::ResolveCoreKey(
 			gameMenu->getCfgLoader()->configMain[cfg::libretro_core].valueStr);
 	}
-	return key == "core_arcade";
+	return key;
+}
+
+static bool liangjhHasPsxBios()
+{
+	if (gameMenu == NULL || gameMenu->getCfgLoader() == NULL)
+		return false;
+	std::string sysDir = gameMenu->getCfgLoader()->configMain[cfg::libretrosystem].valueStr;
+	if (sysDir.empty())
+		return false;
+	std::string pattern = sysDir;
+	if (pattern[pattern.size() - 1] != '\\' && pattern[pattern.size() - 1] != '/')
+		pattern += '\\';
+	pattern += '*';
+
+	WIN32_FIND_DATAA fd;
+	HANDLE hFind = FindFirstFileA(pattern.c_str(), &fd);
+	if (hFind == INVALID_HANDLE_VALUE)
+		return false;
+
+	bool found = false;
+	do {
+		if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0)
+			continue;
+		std::string name(fd.cFileName);
+		for (size_t i = 0; i < name.size(); ++i)
+			name[i] = (char)tolower((unsigned char)name[i]);
+		if (name.size() >= 8 &&
+			name.compare(0, 4, "scph") == 0 &&
+			name.compare(name.size() - 4, 4, ".bin") == 0) {
+			found = true;
+			break;
+		}
+	} while (FindNextFileA(hFind, &fd));
+	FindClose(hFind);
+	return found;
+}
+
+bool liangjhIsArcadeCore()
+{
+	return liangjhCurrentCoreKey() == "core_arcade";
+}
+
+bool liangjhHasMultiDisc()
+{
+	return g_hasDiskControl && disk_control.get_num_images != NULL &&
+		   disk_control.get_num_images() > 1;
+}
+
+unsigned liangjhGetDiscCount()
+{
+	if (!g_hasDiskControl || disk_control.get_num_images == NULL)
+		return 0;
+	return disk_control.get_num_images();
+}
+
+unsigned liangjhGetCurrentDisc()
+{
+	if (!g_hasDiskControl || disk_control.get_image_index == NULL)
+		return 0;
+	return disk_control.get_image_index();
+}
+
+bool liangjhSwapToDisc(unsigned disc_idx)
+{
+	if (!liangjhHasMultiDisc())
+		return false;
+	bool ok = swapDisc(disc_idx);
+	if (ok && !g_currentRompath.empty())
+		saveLastDiscIndex(g_currentRompath, disc_idx);
+	return ok;
 }
 
 void liangjhTriggerCoinPulse(GameMenu* menu, int frames)

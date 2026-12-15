@@ -179,6 +179,94 @@ struct RomEntryLess
         return a.full_path < b.full_path;
     }
 };
+
+std::string ParentDirectory(const std::string& path)
+{
+    size_t pos = path.find_last_of("\\/");
+    if (pos == std::string::npos)
+        return "";
+    return path.substr(0, pos);
+}
+
+std::string NormalizeRelativeLine(const std::string& raw)
+{
+    std::string s = raw;
+    /* 跳过 UTF-8 BOM。 */
+    if (s.size() >= 3 &&
+        (unsigned char)s[0] == 0xEF &&
+        (unsigned char)s[1] == 0xBB &&
+        (unsigned char)s[2] == 0xBF)
+    {
+        s = s.substr(3);
+    }
+    while (!s.empty() && (s[0] == ' ' || s[0] == '\t'))
+        s.erase(0, 1);
+    while (!s.empty() && (s[s.size() - 1] == '\r' || s[s.size() - 1] == '\n' ||
+                          s[s.size() - 1] == ' ' || s[s.size() - 1] == '\t'))
+    {
+        s.erase(s.size() - 1, 1);
+    }
+    for (size_t i = 0; i < s.size(); ++i)
+    {
+        if (s[i] == '/')
+            s[i] = '\\';
+    }
+    if (s.size() >= 2 && s[0] == '.' && s[1] == '\\')
+        s = s.substr(2);
+    return s;
+}
+
+/*
+ * PS1 多碟游戏防重复卡片：解析 .m3u 播放列表引用的 .chd / .cue 路径，
+ * 从外层扫描结果中剔除已被 .m3u 收录的单碟文件，仅保留整套 .m3u 合集卡片。
+ */
+void FilterM3uReferencedDiscs(std::vector<RomEntry>* entries)
+{
+    if (entries == NULL || entries->empty())
+        return;
+
+    std::set<std::string> referenced;
+    for (size_t i = 0; i < entries->size(); ++i)
+    {
+        if ((*entries)[i].ext != ".m3u")
+            continue;
+
+        FILE* fp = fopen((*entries)[i].full_path.c_str(), "rb");
+        if (fp == NULL)
+            continue;
+
+        std::string base_dir = ParentDirectory((*entries)[i].full_path);
+        char line_buf[512];
+        while (fgets(line_buf, sizeof(line_buf), fp) != NULL)
+        {
+            std::string rel = NormalizeRelativeLine(line_buf);
+            if (rel.empty() || rel[0] == '#')
+                continue;
+
+            bool is_abs = (rel.find(':') != std::string::npos) ||
+                          (!rel.empty() && rel[0] == '\\');
+            std::string full_ref = is_abs ? rel : JoinPath(base_dir, rel);
+            referenced.insert(ToLowerText(full_ref));
+        }
+        fclose(fp);
+    }
+
+    if (referenced.empty())
+        return;
+
+    std::vector<RomEntry> filtered;
+    for (size_t i = 0; i < entries->size(); ++i)
+    {
+        const RomEntry& entry = (*entries)[i];
+        if (entry.ext != ".m3u" &&
+            referenced.find(ToLowerText(entry.full_path)) != referenced.end())
+        {
+            continue;
+        }
+        filtered.push_back(entry);
+    }
+    entries->swap(filtered);
+}
 } /* namespace */
 
 const char* RomScanner::SystemDirName(SystemKey sys)
@@ -190,6 +278,7 @@ const char* RomScanner::SystemDirName(SystemKey sys)
     case SYS_GBA:    return "gba";
     case SYS_SNES:   return "snes";
     case SYS_ARCADE: return "arcade";
+    case SYS_PSX:    return "psx";
     default:         return "nes";
     }
 }
@@ -213,6 +302,10 @@ bool RomScanner::IsAcceptedExtension(SystemKey sys, const std::string& ext_lower
                ext_lower == ".fig" || ext_lower == ".swc" || ext_lower == ".zip";
     case SYS_ARCADE:
         return ext_lower == ".zip";
+    case SYS_PSX:
+        /* PS1 仅扫描光盘入口格式，严禁把孤立 .bin 音轨列作独立游戏卡片。 */
+        return ext_lower == ".chd" || ext_lower == ".m3u" ||
+               ext_lower == ".pbp" || ext_lower == ".cue";
     default:
         return false;
     }
@@ -279,6 +372,8 @@ std::vector<RomEntry> RomScanner::Scan(SystemKey sys)
         candidates.push_back(JoinPath(cwd_root, "sfc"));
     if (sys == SYS_ARCADE)
         candidates.push_back(JoinPath(cwd_root, "fbneo"));
+    if (sys == SYS_PSX)
+        candidates.push_back(JoinPath(cwd_root, "ps1"));
 #endif
 
     bool found_dir = false;
@@ -308,6 +403,9 @@ std::vector<RomEntry> RomScanner::Scan(SystemKey sys)
         }
         result.swap(unique);
     }
+
+    if (sys == SYS_PSX)
+        FilterM3uReferencedDiscs(&result);
 
     std::sort(result.begin(), result.end(), RomEntryLess());
 

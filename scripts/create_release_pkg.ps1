@@ -6,15 +6,15 @@
     - 剔除调试与运行残留：*.pdb / *.ilk / *.exp / *.lib / regress_*.png / core_out.txt /
       quick_overlay.bmp / menu.tmp / log / logs / data/saves / data/states / shadercache /
       tmp 内容 / liangjh360.cfg / salvia.cfg。
-    - pure 模式（默认，合规发布）：不含任何 ROM 与受版权保护封面，仅保留 Roms\{nes,md,gba,snes,arcade}
-      和 assets\covers\{nes,md,gba,snes,arcade} 空骨架目录。
+    - pure 模式（默认，合规发布）：不含任何 ROM 与受版权保护封面，仅保留 Roms\{nes,md,gba,snes,arcade,psx}
+      和 assets\covers\{nes,md,gba,snes,arcade,psx} 空骨架目录。
     - full 模式：保留本地已部署 ROM 与封面（仅供个人真机/本地自测）。
     - 自动生成 README_使用与存放说明.txt 并打包为 ZIP。
 #>
 param(
     [ValidateSet("pure", "full")]
     [string]$Mode = "pure",
-    [string]$Version = "v1.2"
+    [string]$Version = "v1.5"
 )
 
 $ErrorActionPreference = "Stop"
@@ -36,8 +36,8 @@ LiangJH360 $Version 使用与目录存放说明
 一、目录结构说明
 ----------------
 1. 主程序与核心（请勿拆分子目录，保持同级根目录放置）
-   - Windows 端：LiangJH360.exe、core_nes.exe、core_sega.exe、core_gba.exe、core_snes.exe、core_arcade.exe 及配套 SDL/图像 DLL
-   - Xbox 360 端：LiangJH360.xex、core_nes.xex、core_sega.xex、core_gba.xex、core_snes.xex、core_arcade.xex
+   - Windows 端：LiangJH360.exe、core_nes.exe、core_sega.exe、core_gba.exe、core_snes.exe、core_arcade.exe、core_psx.exe 及配套 SDL/图像 DLL
+   - Xbox 360 端：LiangJH360.xex、core_nes.xex、core_sega.xex、core_gba.xex、core_snes.xex、core_arcade.xex、core_psx.xex
 
 2. 游戏 ROM 目录（Roms\）
    - Roms\nes\    ：FC / 红白机游戏（.nes / .zip）
@@ -45,16 +45,19 @@ LiangJH360 $Version 使用与目录存放说明
    - Roms\gba\    ：GBA 掌机游戏（.gba / .zip）
    - Roms\snes\   ：SFC / 超任游戏（.sfc / .smc / .fig / .swc / .zip）
    - Roms\arcade\ ：街机游戏（FBNeo，请使用 FBNeo 对应版本完整 .zip 包，切勿解压）
-   * 重要规范：为兼容 Xbox 360 FATX 文件系统，物理文件名请使用短英文/拼音 ASCII 命名（长度 ≤ 42 字符，例如 super_mario.nes、dino.zip）。中文显示标题通过 assets\db\games_index.dat 自动映射。
+   - Roms\psx\    ：PS1 光盘镜像（仅扫描 .chd / .m3u / .pbp / .cue；严禁单独放无 .cue 音轨 .bin）。多碟游戏请建 .m3u 列出各碟文件名，前端会自动隐藏分碟只展示 1 张封面并在菜单提供【换盘】。推荐在仓库根目录用 tools\convert_psx_to_chd.ps1 将 .cue/.bin 压缩为单文件 .chd。
+   * 重要规范：为兼容 Xbox 360 FATX 文件系统，物理文件名请使用短英文/拼音 ASCII 命名（长度 ≤ 42 字符，例如 super_mario.nes、dino.zip、ff7.m3u）。中文显示标题通过 assets\db\games_index.dat 自动映射。
 
 3. 封面目录（assets\covers\）
-   - assets\covers\nes\、assets\covers\md\、assets\covers\gba\、assets\covers\snes\、assets\covers\arcade\
-   - 封面尺寸为 256x256 PNG（或 DXT1 DDS），文件名与 ROM 主名一致（如 super_mario.png、dino.png）。
+   - assets\covers\nes\、assets\covers\md\、assets\covers\gba\、assets\covers\snes\、assets\covers\arcade\、assets\covers\psx\
+   - 封面尺寸为 256x256 PNG（或 DXT1 DDS），文件名与 ROM 主名一致（如 super_mario.png、ff7.png）。
    - 未提供封面时，前端将自动渲染内置复古像素占位插画。
 
-4. BIOS 与街机配套文件（system\）
+4. BIOS、记忆卡与街机配套文件（system\ / data\）
    - GBA 可选 BIOS：system\gba_bios.bin（建议校验 MD5: a860e8c0b6d573d191e4ec7db1b1e4f6，缺失时 mGBA 回退内置 HLE）。
    - NeoGeo / PGM 街机必需 BIOS：将 neogeo.zip、pgm.zip 等放入 system\ 或 Roms\arcade\，请使用与 FBNeo 匹配的完整 romset。
+   - PS1 BIOS（强烈推荐）：放入 system\scph5501.bin / scph1001.bin / scph5500.bin 等（全小写/大写 scph*.bin 均可，缺失时将使用兼容 HLE 但部分游戏会报错）。
+   - PS1 虚拟记忆卡：统一保存于 data\saves\core_psx\Memcard1.mcd 与 Memcard2.mcd，多碟游戏共用同一套记忆卡存档。
 
 5. 金手指导入说明（data\cheats\）
    - 支持 RetroArch 标准 .cht 文本格式，主要读取 cheatN_desc 与 cheatN_code 字段，例如：
@@ -64,17 +67,18 @@ LiangJH360 $Version 使用与目录存放说明
        cheat1_desc = "无敌状态"
        cheat1_code = "0045:01"
    - 存放路径（任选其一，文件名与 ROM 短名一致）：
-       data\cheats\<核心名>\<rom_short_name>.cht   （核心名：Nestopia / Genesis Plus GX / mgba / Snes9x / FinalBurn Neo）
-       data\cheats\<core_key>\<rom_short_name>.cht （core_key：core_nes / core_sega / core_gba / core_snes / core_arcade）
+       data\cheats\<核心名>\<rom_short_name>.cht   （核心名：Nestopia / Genesis Plus GX / mgba / Snes9x / FinalBurn Neo / PCSXR-360）
+       data\cheats\<core_key>\<rom_short_name>.cht （core_key：core_nes / core_sega / core_gba / core_snes / core_arcade / core_psx）
    - 进入游戏后按 Back + Y / Esc 呼出悬浮菜单 ->【画面与辅助】->【金手指】即可逐项开关。
 
 二、真机与快捷键操作
 --------------------
 - 前端选游戏：方向键/左摇杆移动，A 启动，Y 预览 3 槽存档并直达读档，B 返回侧栏，LB/RB 切机种，LB+RB 热刷新列表。
 - 管理员设置：侧栏底部绿色 Xbox 图标按 A 进入（可切换语言、默认 4:3/全屏、怀旧扫描线）。
-- 游戏内悬浮菜单：手柄按 Back + Y（或单按 Back）/ 键盘按 Esc 呼出（继续游戏 / [街机] 投币 (+1) / 保存进度 / 读取进度 / 画面与辅助 / 换个游戏）。
+- 游戏内悬浮菜单：手柄按 Back + Y（或单按 Back）/ 键盘按 Esc 呼出（继续游戏 / [街机] 投币 (+1) / [多碟] 换盘 / 保存进度 / 读取进度 / 画面与辅助 / 换个游戏）。
 - 街机一键投币：手柄在游戏内直接按右摇杆 R3（未按住 Back 时）、或呼出菜单选择【投币 (+1)】，键盘可直接按 5 或 Shift 投币。
-- 键盘映射：方向键或 WASD 移动，Z=B，X=A，C=Y，V=X，Shift=Select（投币），5=街机快捷投币，Enter=Start，Q/E=L/R，F5=即时存档，F7=读档。
+- PS1 多碟换盘：使用 .m3u 启动多碟游戏后，呼出悬浮菜单选择【换盘 (X/N)】即可可视化切换光盘并自动开关仓。
+- 键盘映射：方向键或 WASD 移动，Z=B，X=A，C=Y，V=X，Shift=Select（投币），5=街机快捷投币，Enter=Start，Q/E=L/R，1/2/3/4=L2/R2/L3/R3，F5=即时存档，F7=读档。
 "@
 
 function Export-CleanPackage([string]$SrcDir, [string]$DstDir, [string]$PlatformTag) {
@@ -140,7 +144,7 @@ function Export-CleanPackage([string]$SrcDir, [string]$DstDir, [string]$Platform
     }
 
     # 重建空运行骨架目录，方便玩家直接拷贝资源
-    foreach ($sys in @("nes", "md", "gba", "snes", "arcade")) {
+    foreach ($sys in @("nes", "md", "gba", "snes", "arcade", "psx")) {
         New-Item -ItemType Directory -Path (Join-Path $DstDir "Roms\$sys") -Force | Out-Null
         New-Item -ItemType Directory -Path (Join-Path $DstDir "assets\covers\$sys") -Force | Out-Null
     }

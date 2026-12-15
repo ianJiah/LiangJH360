@@ -17,3 +17,9 @@ bool liangjhIsArcadeCore();
 
 /* 向街机核心注入短暂投币（SELECT）脉冲并弹出轻提示。 */
 void liangjhTriggerCoinPulse(GameMenu* gameMenu, int frames);
+
+/* 多光盘支持：判断是否有多碟列表、获取总数/当前碟索引及执行切换光盘。 */
+bool liangjhHasMultiDisc();
+unsigned liangjhGetDiscCount();
+unsigned liangjhGetCurrentDisc();
+bool liangjhSwapToDisc(unsigned disc_idx);

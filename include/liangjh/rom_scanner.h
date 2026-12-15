@@ -11,7 +11,8 @@ enum SystemKey
     SYS_GBA = 2,
     SYS_SNES = 3,
     SYS_ARCADE = 4,
-    SYS_COUNT = 5
+    SYS_PSX = 5,
+    SYS_COUNT = 6
 };
 
 struct RomEntry
@@ -37,7 +38,7 @@ public:
     /* 扩展名白名单判定（ext_lower 含点且小写）。 */
     static bool IsAcceptedExtension(SystemKey sys, const std::string& ext_lower);
 
-    /* 机种对应的 ROM 子目录名（nes/md/gba/snes/arcade）。 */
+    /* 机种对应的 ROM 子目录名（nes/md/gba/snes/arcade/psx）。 */
     static const char* SystemDirName(SystemKey sys);
 
     /* 计算文件 CRC32（标准多项式 0xEDB88320）。 */

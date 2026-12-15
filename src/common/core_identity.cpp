@@ -95,6 +95,10 @@ std::string CoreIdentity::ResolveCoreKey(const std::string& exe_or_libname)
         name == "finalburn neo" || name == "final burn neo" ||
         name == "fb alpha" || name == "finalburn alpha" || name == "arcade")
         return "core_arcade";
+    if (name == "core_psx" || name == "pcsxr-360" || name == "pcsxr_360" ||
+        name == "pcsxr" || name == "psx" || name == "ps1" ||
+        name == "beetle-psx" || name == "pcsx_rearmed")
+        return "core_psx";
 
     return "";
 }
@@ -103,7 +107,7 @@ bool CoreIdentity::IsCoreKey(const std::string& name)
 {
     return name == "core_nes" || name == "core_sega" ||
            name == "core_gba" || name == "core_snes" ||
-           name == "core_arcade";
+           name == "core_arcade" || name == "core_psx";
 }
 
 void CoreIdentity::MigrateLegacySaves(const std::string& app_dir, const std::string& core_key)
@@ -122,6 +126,8 @@ void CoreIdentity::MigrateLegacySaves(const std::string& app_dir, const std::str
         legacy_name = "Snes9x";
     else if (core_key == "core_arcade")
         legacy_name = "fbneo";
+    else if (core_key == "core_psx")
+        legacy_name = "pcsxr-360";
     else
         return;
 

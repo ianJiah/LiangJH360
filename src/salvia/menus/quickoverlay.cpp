@@ -30,13 +30,15 @@ enum OverlayMode
     MODE_SAVE_SLOTS = 1,
     MODE_LOAD_SLOTS = 2,
     MODE_OPTIONS = 3,
-    MODE_CHEATS = 4
+    MODE_CHEATS = 4,
+    MODE_DISC_SELECT = 5
 };
 
 enum MainAction
 {
     ACT_RESUME = 0,
     ACT_COIN,
+    ACT_DISC,
     ACT_SAVE,
     ACT_LOAD,
     ACT_OPTIONS,
@@ -76,6 +78,11 @@ enum OverlayKeyId
     OK_CHEAT_TITLE,
     OK_CHEAT_HINT,
     OK_COIN,
+    OK_DISC,
+    OK_DISC_TITLE,
+    OK_DISC_ITEM,
+    OK_DISC_CURRENT,
+    OK_DISC_HINT,
     OK_COUNT
 };
 
@@ -103,7 +110,12 @@ const char* kOverlayKeys[OK_COUNT] = {
     "overlay.opt.back",
     "overlay.cheat.title",
     "overlay.cheat.hint",
-    "overlay.coin"
+    "overlay.coin",
+    "overlay.disc",
+    "overlay.disc.title",
+    "overlay.disc.item",
+    "overlay.disc.current",
+    "overlay.disc.hint"
 };
 
 const char* kFallbackEn[OK_COUNT] = {
@@ -130,7 +142,12 @@ const char* kFallbackEn[OK_COUNT] = {
     "Back to Menu",
     "CHEATS",
     "A Toggle    B Back",
-    "+1 Coin"
+    "+1 Coin",
+    "Disc",
+    "SELECT DISC",
+    "Disc %u",
+    "Active",
+    "A Swap Disc    B Back"
 };
 
 std::string g_overlay_texts[OK_COUNT];
@@ -548,6 +565,58 @@ void CloseOverlayToGame(GameMenu* gameMenu, int& mode, int& selected, bool& conf
     gameMenu->clearOverlay();
     gameMenu->setEmuStatus(EMU_STARTED);
 }
+
+void DrawDiscSelectorPanel(SDL_Surface* surface, int disc_sel, unsigned total_discs,
+                           unsigned cur_disc, SDL_Color text_color,
+                           SDL_Color muted_color, SDL_Color green_color)
+{
+    DrawTopPill(surface, TText(OK_DISC_TITLE), text_color);
+
+    const int panel_w = 640;
+    const int panel_h = 390;
+    const int panel_x = (surface->w - panel_w) / 2;
+    const int panel_y = 148;
+    DrawRoundedCard(surface, panel_x, panel_y, panel_w, panel_h, 20, 0xF7, 0xF6, 0xF2, true);
+
+    const int visible = 4;
+    int start = 0;
+    if (disc_sel >= visible)
+        start = disc_sel - visible + 1;
+
+    for (int row = 0; row < visible && (unsigned)(start + row) < total_discs; ++row)
+    {
+        unsigned idx = (unsigned)(start + row);
+        int rx = panel_x + 28;
+        int ry = panel_y + 28 + row * 74;
+        int rw = panel_w - 56;
+        int rh = 58;
+        bool sel = ((int)idx == disc_sel);
+
+        DrawRoundedCard(surface, rx, ry, rw, rh, 12,
+                        sel ? 0xFF : 0xEF, sel ? 0xFF : 0xEC, sel ? 0xFF : 0xE6, sel);
+        if (sel)
+            DrawFocusOutline(surface, rx, ry, rw, rh, 12);
+        else
+            DrawBorderOutline(surface, rx, ry, rw, rh, 12, 0xD6, 0xD2, 0xC8);
+
+        char row_label[64];
+        _snprintf(row_label, sizeof(row_label) - 1, TText(OK_DISC_ITEM), idx + 1);
+        row_label[sizeof(row_label) - 1] = '\0';
+        DrawTextLeftVCenter(surface, Fonts::getFont(Fonts::FONTBIG),
+                            row_label, rx + 22, ry + rh / 2, text_color);
+
+        if (idx == cur_disc)
+        {
+            DrawTextRightVCenter(surface, Fonts::getFont(Fonts::FONTSMALL),
+                                 TText(OK_DISC_CURRENT), rx + rw - 22, ry + rh / 2,
+                                 green_color);
+        }
+    }
+
+    DrawTextCenteredInBox(surface, Fonts::getFont(Fonts::FONTSMALL),
+                          TText(OK_DISC_HINT),
+                          surface->w / 2, panel_y + panel_h - 24, muted_color);
+}
 } /* namespace */
 
 bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
@@ -564,6 +633,7 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
     static int slot_selected = 0;
     static int opt_selected = 0;
     static int cheat_selected = 0;
+    static int disc_selected = 0;
     static bool confirm_overwrite = false;
 
     if (g_liangjhSlotTest)
@@ -598,24 +668,39 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
     bool act_up = key_up || inputs.getAnyReleased(0, JOY_BUTTON_UP);
     bool act_down = key_down || inputs.getAnyReleased(0, JOY_BUTTON_DOWN);
 
-    /* 动态构建主栏按钮列表：街机核心额外插入【投币 (+1)】快捷键按钮。 */
+    /* 提前加载 i18n，确保动态按钮文本（如“换盘 (1/2)”）在首帧即本地化。 */
+    LoadOverlayLocale(liangjhLanguageCode());
+
+    /* 动态构建主栏按钮列表：街机核心插入【投币 (+1)】，多碟核心插入【换盘 (X/N)】。 */
     std::vector<int> main_actions;
-    std::vector<int> main_labels;
+    std::vector<std::string> main_labels;
     main_actions.push_back(ACT_RESUME);
-    main_labels.push_back(OK_RESUME);
+    main_labels.push_back(TText(OK_RESUME));
     if (liangjhIsArcadeCore())
     {
         main_actions.push_back(ACT_COIN);
-        main_labels.push_back(OK_COIN);
+        main_labels.push_back(TText(OK_COIN));
+    }
+    const bool has_multi_disc = liangjhHasMultiDisc();
+    const unsigned disc_total = has_multi_disc ? liangjhGetDiscCount() : 0;
+    const unsigned disc_cur = has_multi_disc ? liangjhGetCurrentDisc() : 0;
+    if (has_multi_disc)
+    {
+        char disc_btn[64];
+        _snprintf(disc_btn, sizeof(disc_btn) - 1, "%s (%u/%u)",
+                  TText(OK_DISC), disc_cur + 1, disc_total);
+        disc_btn[sizeof(disc_btn) - 1] = '\0';
+        main_actions.push_back(ACT_DISC);
+        main_labels.push_back(disc_btn);
     }
     main_actions.push_back(ACT_SAVE);
-    main_labels.push_back(OK_SAVE);
+    main_labels.push_back(TText(OK_SAVE));
     main_actions.push_back(ACT_LOAD);
-    main_labels.push_back(OK_LOAD);
+    main_labels.push_back(TText(OK_LOAD));
     main_actions.push_back(ACT_OPTIONS);
-    main_labels.push_back(OK_VIDEO);
+    main_labels.push_back(TText(OK_VIDEO));
     main_actions.push_back(ACT_CHANGE);
-    main_labels.push_back(OK_CHANGE);
+    main_labels.push_back(TText(OK_CHANGE));
 
     const int button_count = (int)main_actions.size();
     if (selected < 0 || selected >= button_count)
@@ -765,6 +850,28 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
             }
         }
     }
+    else if (mode == MODE_DISC_SELECT)
+    {
+        if (!has_multi_disc || disc_total <= 1)
+        {
+            mode = MODE_MAIN;
+        }
+        else
+        {
+            if (disc_selected < 0 || (unsigned)disc_selected >= disc_total)
+                disc_selected = (int)disc_cur;
+            if (act_up)
+                disc_selected = (disc_selected + (int)disc_total - 1) % (int)disc_total;
+            if (act_down)
+                disc_selected = (disc_selected + 1) % (int)disc_total;
+            if (act_accept)
+            {
+                liangjhSwapToDisc((unsigned)disc_selected);
+                CloseOverlayToGame(gameMenu, mode, selected, confirm_overwrite);
+                return true;
+            }
+        }
+    }
     else
     {
         if (act_left)
@@ -783,6 +890,13 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
                     liangjhTriggerCoinPulse(gameMenu, 12);
                     CloseOverlayToGame(gameMenu, mode, selected, confirm_overwrite);
                     return true;
+                case ACT_DISC:
+                    if (has_multi_disc)
+                    {
+                        disc_selected = (int)((disc_cur + 1) % disc_total);
+                        mode = MODE_DISC_SELECT;
+                    }
+                    break;
                 case ACT_SAVE:
                     mode = MODE_SAVE_SLOTS;
                     confirm_overwrite = false;
@@ -837,6 +951,11 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
         DrawCheatsPanel(surface, cheat_selected,
                         text_color, muted_color, green_color);
     }
+    else if (mode == MODE_DISC_SELECT)
+    {
+        DrawDiscSelectorPanel(surface, disc_selected, disc_total, disc_cur,
+                              text_color, muted_color, green_color);
+    }
     else
     {
         DrawTopPill(surface, TText(OK_PAUSED), text_color);
@@ -861,7 +980,7 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
             else
                 DrawBorderOutline(surface, bx, kButtonY, btn_w, kButtonH, 14, 0xD6, 0xD2, 0xC8);
 
-            const char* btn_text = TText(main_labels[i]);
+            const char* btn_text = main_labels[i].c_str();
             TTF_Font* label_font = Fonts::getFont(Fonts::FONTBIG);
             if (label_font != NULL)
             {

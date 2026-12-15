@@ -621,6 +621,11 @@ GBA（mGBA）、世嘉（Genesis-Plus-GX）、街机（FBNeo）已完成编译�
   - 双端静态编译 `third_party/libretro/snes9x` (`snes9x.lib` Win32 `/MD` + Xbox 360 `/MT`)，在 `Salvia.vcxproj` 绑定 `Release_Snes9x_latest` → `core_snes.exe/.xex`。
   - 在 `CoreIdentity`、`RomScanner`（`SYS_SNES` → `snes`，支持 `.sfc/.smc/.fig/.swc/.zip`）注册超级任天堂；将 `PosterWall` 重构为统一 `SystemPlatformSpec` 配置表并新增 SFC 狗骨头手柄图标与紫金占位插画。
   - Win32（《三国志3》《46亿年物语》三槽存取/4:3/扫描线/回跳）与 Xenia Canary（4 分类切换/`core_snes.xex` 启动/悬浮窗/回跳恢复焦点）验证通过；净化发行包升级至 `v1.1`。
+- **Stage 3（街机扩展，`core_arcade` / FBNeo，v1.2）**：
+  - 恢复并启用 `Salvia.vcxproj` 的 `Release_finalburn` 双端目标（输出 `core_arcade.exe` / `core_arcade.xex`）；`extractAndLoadGame` 尊重 `info.block_extract` 直接向 FBNeo 传入完整 `.zip` 路径，跳过解包破坏。
+  - 在 `CoreIdentity` 注册 `FinalBurn Neo` 等核心别名；在 `PosterWall` 的 `SystemPlatformSpec` 接入第 5 机种 `SYS_ARCADE`（“街机 · FBNeo”），新增街机摇杆台图标与霓虹夜空像素占位插画。
+  - 扩展 `quickoverlay.cpp` 为动态主栏按钮：当 `liangjhIsArcadeCore()` 为真时插入【投币 (+1)】（6 按钮自适应居中布局）；在 `salvia.cpp` 实现 `g_liangjhCoinPulseFrames` 投币脉冲（`JOYPAD_SELECT`）+ 右摇杆 `R3`（未按 Select 时）/ 键盘 `5` 一键投币 + Toast `已投币 +1` 提示，并禁用 `core_*` 下的 `CurlClient` 5 秒网络阻塞检测，加载失败时展示 BIOS/ZIP 指引页并安全回跳前端。
+  - Win32（`dino.zip` / `captcomm.zip` 启动、悬浮窗与 5 键投币→`CREDIT 1` + 三槽存档/扫描线 + 异常包安全回退 `exitCode=0`/`retMode=2`）与 Xenia Canary（`街机` 分类→`core_arcade.xex` 启动→6 按钮悬浮窗投币→`CREDIT 1`→回跳 `LiangJH360.xex`）验证通过；`tools/package_distro.bat` 与 `v1.2` 净化发行包已对齐五核心。
 
 ---
 

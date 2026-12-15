@@ -151,6 +151,8 @@ LaunchContext g_liangjhLaunchContext;
 bool g_liangjhHasLaunchContext = false;
 extern bool g_liangjhCaptureOverlay;
 extern bool g_liangjhSlotTest;
+/* 街机核心一键投币脉冲计数（帧数）：倒计时期间对 port 0 注入 JOYPAD_SELECT。 */
+static int g_liangjhCoinPulseFrames = 0;
 
 // Current ROM path (needed to persist last disc index on closeGame) and to add information
 // to the exception
@@ -573,7 +575,8 @@ bool extractAndLoadGame(std::string rompath, bool tmpDelete = true){
 		unzipped.romsize       = 0;
 	} else {
 		detectContainer(rompath, isM3U, container);
-		const bool noUncompress = gameMenu->getCfgLoader()->getCfgEmu()->no_uncompress || container;
+		/* 遵循 libretro block_extract 标志：FBNeo 等街机核心需直接接收完整 ZIP 路径。 */
+		const bool noUncompress = gameMenu->getCfgLoader()->getCfgEmu()->no_uncompress || info.block_extract || container;
 		if (noUncompress){
 			LOG_DEBUG("Loading rom directly %s", rompath.c_str());
 			progress_loader.reset();
@@ -1945,6 +1948,22 @@ void retro_input_poll(void) {
         int r = ((unsigned)in->rapidFireRateIdx < 3) ? in->rapidFireRateIdx : 1;
         in->turboPhaseOn = ((SDL_GetTicks() / RF_HALF_MS[r]) & 1) == 0;
     }
+
+    /* 街机核心快捷投币：未按住 Select(Back) 修饰键时短按右摇杆 R3，或键盘按 5 键。 */
+    if (liangjhIsArcadeCore()) {
+        static bool s_coinR3Held = false;
+        static bool s_coinKey5Held = false;
+        const int modBtn = in->mapperHotkeys.getSdlBtn(0, HK_MODIFIER);
+        const bool modDown = (modBtn >= 0) && in->getSdlBtn(0, modBtn);
+        const int r3Btn = sdlBtnOf(JOY_BUTTON_R3);
+        const bool r3Down = !modDown && (r3Btn >= 0) && in->getSdlBtn(0, r3Btn);
+        const bool key5Down = in->keyboard_state[RETROK_5].keyjoydown;
+        if ((r3Down && !s_coinR3Held) || (key5Down && !s_coinKey5Held)) {
+            liangjhTriggerCoinPulse(gameMenu, 12);
+        }
+        s_coinR3Held = r3Down;
+        s_coinKey5Held = key5Down;
+    }
 }
 
 /*
@@ -2025,9 +2044,17 @@ int16_t retro_input_state(unsigned port, unsigned device, unsigned index, unsign
 					mask |= (int16_t)(1 << i);
 				}
 			}
+			if (port == 0 && g_liangjhCoinPulseFrames > 0)
+				mask |= (int16_t)(1 << RETRO_DEVICE_ID_JOYPAD_SELECT);
+			if (liangjhIsArcadeCore())
+				mask &= (int16_t)~(1 << RETRO_DEVICE_ID_JOYPAD_R3);
 			return mask;
 		} else {
 			if (id < maxJoyTargets) {
+				if (port == 0 && id == RETRO_DEVICE_ID_JOYPAD_SELECT && g_liangjhCoinPulseFrames > 0)
+					return 1;
+				if (liangjhIsArcadeCore() && id == RETRO_DEVICE_ID_JOYPAD_R3)
+					return 0;
 				if (sdlModifier >= 0 && inputs->mapperCore.getSdlBtn(port, id) == sdlModifier)
 					return modAlCore ? 1 : 0;
 				/* 手柄或键盘（玩家 1）任一按下即视为按下；手柄 hotkey 修饰键
@@ -2872,6 +2899,38 @@ bool loadGameAtStart(int argc, char *argv[]){
 					}
 				}
 #endif
+			} else {
+				/* LaunchContext 模式下加载失败：展示明确错误提示并安全返回前端，避免掉入旧调试菜单。 */
+				std::string failTitle = LanguageManager::instance()->get("overlay.load_fail.title");
+				if (failTitle.empty() || failTitle[0] == '[')
+					failTitle = "Failed to Launch Game";
+				const char* detailKey = liangjhIsArcadeCore() ? "overlay.load_fail.arcade" : "overlay.load_fail.generic";
+				std::string failDetail = LanguageManager::instance()->get(detailKey);
+				if (failDetail.empty() || failDetail[0] == '[')
+					failDetail = "Check ROM file or BIOS in system\\ folder.";
+
+				gameMenu->fillOverlay(clBackground);
+				const int lineH = Fonts::getLineSkip(Fonts::FONTBIG);
+				Fonts::drawTextCentTransparent(gameMenu->overlay, Fonts::getFont(Fonts::FONTBIG),
+					failTitle.c_str(), 0, -lineH, true, true, Constant::colors[clWhite].sdlColor, 0);
+				Fonts::drawTextCentTransparent(gameMenu->overlay, Fonts::getFont(Fonts::FONTSMALL),
+					failDetail.c_str(), 0, lineH / 2, true, true, Constant::colors[clWhite].sdlColor, 0);
+				salviaFlip(gameMenu->gameScreen);
+
+				Uint32 waitStart = SDL_GetTicks();
+				while (SDL_GetTicks() - waitStart < 1800) {
+					gameMenu->joystick->pollKeys(EMU_MENU);
+					if (gameMenu->joystick->evento.quit)
+						break;
+					t_joy_state& in = gameMenu->joystick->inputs;
+					if (in.getAnyTap(0, JOY_BUTTON_A) || in.getAnyTap(0, JOY_BUTTON_B) ||
+						in.keyboard_state[RETROK_RETURN].keyjoydown ||
+						in.keyboard_state[RETROK_ESCAPE].keyjoydown) {
+						break;
+					}
+					SDL_Delay(40);
+				}
+				liangjhReturnToFrontend();
 			}
 			return ok;
 		}
@@ -2927,6 +2986,29 @@ const char* liangjhLanguageCode()
 	if (g_liangjhHasLaunchContext)
 		return g_liangjhLaunchContext.lang_code;
 	return "zh_CN";
+}
+
+bool liangjhIsArcadeCore()
+{
+	std::string key = CoreIdentity::ResolveCoreKey(Constant::getAppExecutable());
+	if (key.empty() && gameMenu != NULL && gameMenu->getCfgLoader() != NULL) {
+		key = CoreIdentity::ResolveCoreKey(
+			gameMenu->getCfgLoader()->configMain[cfg::libretro_core].valueStr);
+	}
+	return key == "core_arcade";
+}
+
+void liangjhTriggerCoinPulse(GameMenu* menu, int frames)
+{
+	if (frames <= 0)
+		frames = 12;
+	g_liangjhCoinPulseFrames = frames;
+	if (menu != NULL) {
+		std::string msg = LanguageManager::instance()->get("overlay.coin.toast");
+		if (msg.empty() || msg[0] == '[')
+			msg = "Coin Inserted +1";
+		menu->showSystemMessage(msg, 1800);
+	}
 }
 
 void liangjhReturnToFrontend()
@@ -3029,6 +3111,8 @@ inline void updateGame() {
 		}
 	}
 	retro_run();
+	if (g_liangjhCoinPulseFrames > 0)
+		g_liangjhCoinPulseFrames--;
 #ifdef _XBOX
 	/* Lo que viene (mira, FPS, mensajes) pinta en el overlay.  Aqui la GPU ha
 	 * tenido toda la emulacion de este frame para terminar el anterior, asi
@@ -3117,8 +3201,10 @@ void closeResources() {
 
 	gameMenu->statesSram.deinitSaveSystem();
 	Launcher::unmountAll();
-	CurlClient curlClient;
-	curlClient.close();
+	if (!g_liangjhHasLaunchContext) {
+		CurlClient curlClient;
+		curlClient.close();
+	}
 
 	delete logger;
 	delete listMenu;
@@ -3422,17 +3508,19 @@ void initObjects(int argc, char *argv[]){
 	ConfigEmu *emu = cfgLoader->getCfgEmu();
 	gameMenu->keyb->setKeyboardLayout(emu->keyboard_type, gameMenu->overlay->w, gameMenu->overlay->h);
 	gameMenu->statesSram.initSaveSystem();
-	CurlClient curlClient;
-	curlClient.init();
+	if (!g_liangjhHasLaunchContext) {
+		CurlClient curlClient;
+		curlClient.init();
 
-	if (curlClient.getNetInitStat() == NET_NONE){
-		gameMenu->showLangSystemMessage("msg.network.none", 3000);
-	} else if (curlClient.getNetInitStat() == NET_ERROR_IP){
-		gameMenu->showLangSystemMessage("msg.network.noip", 3000);
-	} else if (curlClient.getNetInitStat() == NET_ERROR_WSA){
-		gameMenu->showLangSystemMessage("msg.network.wsa", 3000);
-	} else if (curlClient.getNetInitStat() == NET_ERROR_WINSOCK){
-		gameMenu->showLangSystemMessage("msg.network.winsock", 3000);
+		if (curlClient.getNetInitStat() == NET_NONE){
+			gameMenu->showLangSystemMessage("msg.network.none", 3000);
+		} else if (curlClient.getNetInitStat() == NET_ERROR_IP){
+			gameMenu->showLangSystemMessage("msg.network.noip", 3000);
+		} else if (curlClient.getNetInitStat() == NET_ERROR_WSA){
+			gameMenu->showLangSystemMessage("msg.network.wsa", 3000);
+		} else if (curlClient.getNetInitStat() == NET_ERROR_WINSOCK){
+			gameMenu->showLangSystemMessage("msg.network.winsock", 3000);
+		}
 	}
 
 	//Estado inicial del fondo HLSL: el constructor fija EMU_MENU directo,

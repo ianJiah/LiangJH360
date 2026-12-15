@@ -92,7 +92,8 @@ std::string CoreIdentity::ResolveCoreKey(const std::string& exe_or_libname)
         name == "snes9x_next" || name == "sfc" || name == "snes")
         return "core_snes";
     if (name == "core_arcade" || name == "fbneo" || name == "finalburn" ||
-        name == "arcade")
+        name == "finalburn neo" || name == "final burn neo" ||
+        name == "fb alpha" || name == "finalburn alpha" || name == "arcade")
         return "core_arcade";
 
     return "";

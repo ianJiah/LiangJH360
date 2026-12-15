@@ -51,7 +51,8 @@ static const SystemPlatformSpec kPlatforms[] =
     { SYS_NES,  "nes",  "core_nes",  "红白机", "NES",  "红白机 · FC / NES",            "Famicom · NES" },
     { SYS_SEGA, "md",   "core_sega", "世嘉",   "SEGA", "世嘉 MD · Mega Drive",         "SEGA Mega Drive" },
     { SYS_GBA,  "gba",  "core_gba",  "GBA",    "GBA",  "GBA 掌机 · Game Boy Advance", "Game Boy Advance" },
-    { SYS_SNES, "snes", "core_snes", "超任",   "SFC",  "超级任天堂 · SFC / SNES",     "Super Famicom · SNES" }
+    { SYS_SNES,   "snes",   "core_snes",   "超任",   "SFC",    "超级任天堂 · SFC / SNES",     "Super Famicom · SNES" },
+    { SYS_ARCADE, "arcade", "core_arcade", "街机",   "Arcade", "街机 · FBNeo",                "Arcade · FBNeo" }
 };
 static const int kPlatformCount = (int)(sizeof(kPlatforms) / sizeof(kPlatforms[0]));
 
@@ -256,6 +257,22 @@ void DrawCategoryIcon(D3D9Canvas& canvas, SystemKey sys, float x, float y, D3DCO
         canvas.FillRoundedRect(x + 56.0f * s, y + 26.5f * s, 6.5f * s, 6.5f * s,
                                3.2f * s, cutout);
     }
+    else if (sys == SYS_ARCADE)
+    {
+        /* 街机摇杆台造型：街机底座 + 摇杆杆身与圆头 + 右侧三颗街机大按键。 */
+        canvas.FillRoundedRect(x + 4.0f * s, y + 24.0f * s, 64.0f * s, 26.0f * s,
+                               7.0f * s, color);
+        canvas.FillRoundedRect(x + 17.0f * s, y + 12.0f * s, 5.0f * s, 14.0f * s,
+                               2.0f * s, color);
+        canvas.FillRoundedRect(x + 13.0f * s, y + 4.0f * s, 13.0f * s, 13.0f * s,
+                               6.5f * s, color);
+        canvas.FillRoundedRect(x + 31.0f * s, y + 32.0f * s, 7.5f * s, 7.5f * s,
+                               3.75f * s, cutout);
+        canvas.FillRoundedRect(x + 42.0f * s, y + 29.0f * s, 7.5f * s, 7.5f * s,
+                               3.75f * s, cutout);
+        canvas.FillRoundedRect(x + 53.0f * s, y + 32.0f * s, 7.5f * s, 7.5f * s,
+                               3.75f * s, cutout);
+    }
 
 }
 
@@ -287,6 +304,14 @@ void DrawPixelAdventureCover(D3D9Canvas& canvas, SystemKey sys, bool jungle,
         far_hill = D3DCOLOR_XRGB(0x8C, 0x66, 0xAC);
         near_hill = D3DCOLOR_XRGB(0x38, 0x58, 0x8A);
         brick = D3DCOLOR_XRGB(0xE8, 0xB4, 0x4B);
+    }
+    else if (sys == SYS_ARCADE)
+    {
+        /* 街机厅霓虹夜空配色：深邃靛紫天空配霓虹红橙机台地面。 */
+        sky = D3DCOLOR_XRGB(0x28, 0x20, 0x56);
+        far_hill = D3DCOLOR_XRGB(0x4E, 0x3D, 0x94);
+        near_hill = D3DCOLOR_XRGB(0x1D, 0x28, 0x61);
+        brick = D3DCOLOR_XRGB(0xE8, 0x5B, 0x48);
     }
 
     canvas.FillRoundedRect(x, y, w, h, 12.0f, sky);

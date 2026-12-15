@@ -33,15 +33,22 @@ enum OverlayMode
     MODE_CHEATS = 4
 };
 
-const int kButtonCount = 5;
+enum MainAction
+{
+    ACT_RESUME = 0,
+    ACT_COIN,
+    ACT_SAVE,
+    ACT_LOAD,
+    ACT_OPTIONS,
+    ACT_CHANGE
+};
+
 const int kPanelX = 70;
 const int kPanelY = 448;
 const int kPanelW = 1140;
 const int kPanelH = 228;
 const int kButtonY = 492;
-const int kButtonW = 200;
 const int kButtonH = 112;
-const int kButtonGap = 22;
 
 enum OverlayKeyId
 {
@@ -68,6 +75,7 @@ enum OverlayKeyId
     OK_OPT_BACK,
     OK_CHEAT_TITLE,
     OK_CHEAT_HINT,
+    OK_COIN,
     OK_COUNT
 };
 
@@ -94,7 +102,8 @@ const char* kOverlayKeys[OK_COUNT] = {
     "overlay.opt.cheats.none",
     "overlay.opt.back",
     "overlay.cheat.title",
-    "overlay.cheat.hint"
+    "overlay.cheat.hint",
+    "overlay.coin"
 };
 
 const char* kFallbackEn[OK_COUNT] = {
@@ -120,7 +129,8 @@ const char* kFallbackEn[OK_COUNT] = {
     "No cheats",
     "Back to Menu",
     "CHEATS",
-    "A Toggle    B Back"
+    "A Toggle    B Back",
+    "+1 Coin"
 };
 
 std::string g_overlay_texts[OK_COUNT];
@@ -588,6 +598,29 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
     bool act_up = key_up || inputs.getAnyReleased(0, JOY_BUTTON_UP);
     bool act_down = key_down || inputs.getAnyReleased(0, JOY_BUTTON_DOWN);
 
+    /* 动态构建主栏按钮列表：街机核心额外插入【投币 (+1)】快捷键按钮。 */
+    std::vector<int> main_actions;
+    std::vector<int> main_labels;
+    main_actions.push_back(ACT_RESUME);
+    main_labels.push_back(OK_RESUME);
+    if (liangjhIsArcadeCore())
+    {
+        main_actions.push_back(ACT_COIN);
+        main_labels.push_back(OK_COIN);
+    }
+    main_actions.push_back(ACT_SAVE);
+    main_labels.push_back(OK_SAVE);
+    main_actions.push_back(ACT_LOAD);
+    main_labels.push_back(OK_LOAD);
+    main_actions.push_back(ACT_OPTIONS);
+    main_labels.push_back(OK_VIDEO);
+    main_actions.push_back(ACT_CHANGE);
+    main_labels.push_back(OK_CHANGE);
+
+    const int button_count = (int)main_actions.size();
+    if (selected < 0 || selected >= button_count)
+        selected = 0;
+
     if (act_back)
     {
         if (confirm_overwrite)
@@ -735,32 +768,36 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
     else
     {
         if (act_left)
-            selected = (selected + kButtonCount - 1) % kButtonCount;
+            selected = (selected + button_count - 1) % button_count;
         if (act_right)
-            selected = (selected + 1) % kButtonCount;
+            selected = (selected + 1) % button_count;
 
         if (act_accept)
         {
-            switch (selected)
+            switch (main_actions[selected])
             {
-                case 0:
+                case ACT_RESUME:
                     CloseOverlayToGame(gameMenu, mode, selected, confirm_overwrite);
                     return true;
-                case 1:
+                case ACT_COIN:
+                    liangjhTriggerCoinPulse(gameMenu, 12);
+                    CloseOverlayToGame(gameMenu, mode, selected, confirm_overwrite);
+                    return true;
+                case ACT_SAVE:
                     mode = MODE_SAVE_SLOTS;
                     confirm_overwrite = false;
                     slot_selected = gameMenu->statesSram.saveContext.g_currentSlot;
                     break;
-                case 2:
+                case ACT_LOAD:
                     mode = MODE_LOAD_SLOTS;
                     confirm_overwrite = false;
                     slot_selected = gameMenu->statesSram.saveContext.g_currentSlot;
                     break;
-                case 3:
+                case ACT_OPTIONS:
                     mode = MODE_OPTIONS;
                     opt_selected = 0;
                     break;
-                case 4:
+                case ACT_CHANGE:
                     mode = MODE_MAIN;
                     liangjhReturnToFrontend();
                     return true;
@@ -807,19 +844,34 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
         DrawRoundedCard(surface, kPanelX, kPanelY, kPanelW, kPanelH, 20,
                         0xF7, 0xF6, 0xF2, true);
 
-        for (int i = 0; i < kButtonCount; ++i)
+        const int margin_x = 26;
+        const int btn_gap = (button_count >= 6) ? 14 : 22;
+        const int btn_w = (kPanelW - margin_x * 2 - (button_count - 1) * btn_gap) / button_count;
+        const int total_w = button_count * btn_w + (button_count - 1) * btn_gap;
+        const int start_x = kPanelX + (kPanelW - total_w) / 2;
+
+        for (int i = 0; i < button_count; ++i)
         {
-            int bx = kPanelX + 26 + i * (kButtonW + kButtonGap);
+            int bx = start_x + i * (btn_w + btn_gap);
             bool sel = (i == selected);
-            DrawRoundedCard(surface, bx, kButtonY, kButtonW, kButtonH, 14,
+            DrawRoundedCard(surface, bx, kButtonY, btn_w, kButtonH, 14,
                             sel ? 0xFF : 0xEF, sel ? 0xFF : 0xEC, sel ? 0xFF : 0xE6, sel);
             if (sel)
-                DrawFocusOutline(surface, bx, kButtonY, kButtonW, kButtonH, 14);
+                DrawFocusOutline(surface, bx, kButtonY, btn_w, kButtonH, 14);
             else
-                DrawBorderOutline(surface, bx, kButtonY, kButtonW, kButtonH, 14, 0xD6, 0xD2, 0xC8);
+                DrawBorderOutline(surface, bx, kButtonY, btn_w, kButtonH, 14, 0xD6, 0xD2, 0xC8);
 
-            DrawTextCenteredInBox(surface, Fonts::getFont(Fonts::FONTBIG),
-                                  TText(i), bx + kButtonW / 2, kButtonY + kButtonH / 2,
+            const char* btn_text = TText(main_labels[i]);
+            TTF_Font* label_font = Fonts::getFont(Fonts::FONTBIG);
+            if (label_font != NULL)
+            {
+                int tw = 0, th = 0;
+                Fonts::getSize(label_font, std::string(btn_text), tw, th);
+                if (tw > btn_w - 14 && Fonts::getFont(Fonts::FONTSMALL) != NULL)
+                    label_font = Fonts::getFont(Fonts::FONTSMALL);
+            }
+            DrawTextCenteredInBox(surface, label_font,
+                                  btn_text, bx + btn_w / 2, kButtonY + kButtonH / 2,
                                   text_color);
         }
 

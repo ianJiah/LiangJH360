@@ -654,11 +654,20 @@ GBA（mGBA）、世嘉（Genesis-Plus-GX）、街机（FBNeo）已完成编译�
    - 在 `tools/make_covers.py` 基础上补充一键整理脚本：扫描 `resource/` 等散装中文素材，自动完成 FATX 短名化（≤32 字符 ASCII）、256×256 PNG/DXT1 `.dds` 批量转换，并自动生成 `assets/db/games_index.dat`（含 CRC32 校验值）。
    - 清理 `poster_wall.cpp` 中遗留的 `IsMarioRom` / `IsDonkeyKongRom` / `ResolveRomTitle` 硬编码特判，完全由 `games_index.dat` 驱动。
 
-### P2：工程瘦身与客厅主机体验打磨
+### P2：工程瘦身与客厅主机体验打磨（阶段五已完成 — 2026-12-15）
 
-1. **子核心执行器启动速度与体积瘦身**：
-   - 当前单个 `core_*.xex`（约 9.9~12.4 MB）在初始化阶段仍会执行 `Scrapper`（扫描 `scrap_translations.cfg`）、MIDI 合成器（扫描数十个 `system/sc55` / `mt32` ROM）与全套旧版 XMB 图标加载；为 `LiangJH` 模式裁剪这些后台探测后，冷启动切换可再提速约 0.5~1 秒并减少内存占用。
-2. **客厅视听与细节体验提升**：
-   - 为海报墙加入低占用的流式背景音乐与方向/确认轻音效（支持设置页一键静音）；
-   - 优化纯 ASCII 标题在中文模式下的截断字数阈值（区分 ASCII 与中文字符宽度，避免 `altered_beast` 等英文原名在中文界面下被过早截断为 `altered_b...`）；
-   - 可选增加“最近游玩”快捷分类或卡片收藏标记，进一步降低家庭长辈找常用游戏的成本。
+1. **只读介质可写回退与子核心冷启动提速**：
+   - `CoreIdentity::GetCandidateDataDirs` / `ResolveWritableDataDir`（`include/liangjh/core_identity.h`、`src/common/core_identity.cpp`）：按 `game:\data` -> `Usb0:\LiangJH360\data` -> `Usb1:\LiangJH360\data` -> `Hdd1:\LiangJH360\data` 探测写入权限并自动创建 `saves/` 与 `states/` 子目录，供核心运行时（`src/salvia/io/cfgloader.cpp`）与主海报墙存档预览及配置保存复用。
+   - 独立子核心（`core_*`）在直启模式下跳过 `findAllBgMusic()`、`findAllSoundfonts()`、`MenuAssetLoader` 预加载及 `MusicPlayer` / `tileMap` 菜单资源加载（`cfgloader.cpp`、`gamemenu.cpp`、`salvia.cpp`），Win32 六核心冷启动窗口就绪耗时实测 343–388 ms。
+2. **客厅视听、混排标题截断、最近游玩与设置页 v1.5**：
+   - 新增 `src/frontend/ui_audio.h/.cpp`（接入 `src/frontend/LiangJH360.vcxproj` + `rmp3.c`）：程序化合成 16-bit PCM UI 轻音效（移动/确认/返回），并支持流式播放可选 `assets\music\menu.mp3` 或 `menu.wav`；Win32 使用 `waveOut`（启动子核心前自动 `Pause(true)` 释放设备），Xbox 360 使用 `XAudio2`；自测无头模式静默跳过硬件打开。
+   - `PosterWall`（`src/frontend/poster_wall.h/.cpp`）新增视觉宽度感知截断（ASCII 计 55、宽字符计 100，预算 935），修复如 `a_altered_beast`（15 字符 = 825 单位）等纯英文名在中文模式下被误截断的问题，并微调顶部标题对齐避免与焦点边框轻触。
+   - 左侧分类栏扩展为 7 项（6 主机 + `最近` 时钟图标），`liangjh360.cfg` 持久化 `ui_sound_enabled` 与最多 8 条 `recent_0..7` 跨平台历史；设置面板升级至 6 项（新增 `界面音效`）与 `LiangJH360 v1.5` 尾注。
+3. **资源整理脚本工具化**：
+   - 升级 `tools/make_covers.py`（支持 `--dds` 调用 `texconv` 或内置 DXT1 编码器导出 `.dds`、`--gravity` 裁切对齐、`--organize-rom-dir` FATX <=32 字符短名规范化）与 `tools/sync_games_index.ps1`（适配 PS1 `.chd/.m3u/.pbp/.cue`、跳过 `.bin` 与 `.m3u` 内分盘、新增 `-OrganizeFrom` 与 `-LiteralPath` 安全拷贝）。
+4. **双端与脚本验证结果（`test` 分支实测，所有断言均为最新代码构建后实跑输出）**：
+   - 全量构建 `tools/package_distro.bat`（Win32 + Xbox 360 全 14 目标）：退出码 `0`，资产 UTF-8 `checked 17 file(s), fail=0`，`FATX check OK`。
+   - Win32 前端 7 项 CLI 自测（含新增 `--test-p2`）全部通过；`--dump-roms` 6 机种识别准确；交互链路实测设置静音落盘、`adventure_island.nes` 与 `dino.zip` 跨核心切换写入 `最近游玩` 并从 `最近` 二次启动回跳（`retMode=2`），`crash_log_exists=False`；六核心独立冷启动烟测全部 `exited=True retMode=2`（343–388 ms）；构造合法 16-bit PCM `menu.wav` 实测识别 `44100 Hz, 1 ch`。
+   - 脚本工具实测 `make_covers.py --organize-rom-dir --dds` 输出 FATX 短名 ROM、256x256 PNG 与 `DDS ` DXT1 纹理；`sync_games_index.ps1` 正确处理含方括号 `[...]` 的中文 ROM 名提取标题并过滤 PS1 `.bin`/`.m3u` 分盘。
+   - Xenia Canary 集成实测设置 v1.5、`core_nes.xex` 启动回跳写入 `game:\liangjh360.cfg`（`recent_count=1`）、`最近游玩`（第 7 分类）二次启动 `core_nes.xex`，全程 `Unhandled_OR_FATAL=0`。
+   - **硬件说明**：当前验证环境无实体 RGH/JTAG Xbox 360 真机连接，规划文档 §6.1 中的实体主机 `Hdd1:` / `Usb0:` 光盘只读实机热插拔与十分钟长烤仍需真机验收阶段补跑确认。

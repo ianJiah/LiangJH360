@@ -67,7 +67,7 @@
       <AdditionalIncludeDirectories>$(DXSDK_DIR)Include;$(LJHRootDir)third_party\libs\dxsdk\build\native\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
-      <AdditionalDependencies>d3d9.lib;d3dx9.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>d3d9.lib;d3dx9.lib;winmm.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(DXSDK_DIR)Lib;$(LJHRootDir)third_party\libs\dxsdk\build\native\release\lib\x86;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>
@@ -104,7 +104,7 @@
       <Optimization>Disabled</Optimization>
       <PreprocessorDefinitions>WIN32;_DEBUG;_CONSOLE;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
-      <AdditionalIncludeDirectories>$(LJHRootDir)include\liangjh;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(LJHRootDir)third_party\libs\libretro-common\include;$(LJHRootDir)include\liangjh;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -116,7 +116,7 @@
       <Optimization>Full</Optimization>
       <PreprocessorDefinitions>WIN32;NDEBUG;_CONSOLE;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
-      <AdditionalIncludeDirectories>$(LJHRootDir)include\liangjh;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(LJHRootDir)third_party\libs\libretro-common\include;$(LJHRootDir)include\liangjh;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -128,7 +128,7 @@
       <Optimization>Disabled</Optimization>
       <PreprocessorDefinitions>_XBOX;_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
-      <AdditionalIncludeDirectories>$(LJHRootDir)third_party\libs\libSDLx360\SDL\include;$(LJHRootDir)third_party\libs\SDL_ttf360;$(LJHRootDir)third_party\libs\SDL_ttf360\include;$(LJHRootDir)include\liangjh;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(LJHRootDir)third_party\libs\libSDLx360\SDL\include;$(LJHRootDir)third_party\libs\SDL_ttf360;$(LJHRootDir)third_party\libs\SDL_ttf360\include;$(LJHRootDir)third_party\libs\libretro-common\include;$(LJHRootDir)include\liangjh;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Xbox 360'">
@@ -137,15 +137,18 @@
       <Optimization>Full</Optimization>
       <PreprocessorDefinitions>_XBOX;NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
-      <AdditionalIncludeDirectories>$(LJHRootDir)third_party\libs\libSDLx360\SDL\include;$(LJHRootDir)third_party\libs\SDL_ttf360;$(LJHRootDir)third_party\libs\SDL_ttf360\include;$(LJHRootDir)include\liangjh;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(LJHRootDir)third_party\libs\libSDLx360\SDL\include;$(LJHRootDir)third_party\libs\SDL_ttf360;$(LJHRootDir)third_party\libs\SDL_ttf360\include;$(LJHRootDir)third_party\libs\libretro-common\include;$(LJHRootDir)include\liangjh;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="main.cpp" />
     <ClCompile Include="poster_wall.cpp" />
+    <ClCompile Include="ui_audio.cpp" />
+    <ClCompile Include="$(LJHRootDir)third_party\libs\libretro-common\formats\mp3\rmp3.c" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="poster_wall.h" />
+    <ClInclude Include="ui_audio.h" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\common\LiangJH_Common.vcxproj">

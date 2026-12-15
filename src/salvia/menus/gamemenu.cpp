@@ -1,4 +1,4 @@
-#include "gamemenu.h"
+﻿#include "gamemenu.h"
 
 #include <gfx/SDL_gfxPrimitives.h>
 #include <gfx/SDL_rotozoom.h>
@@ -50,7 +50,9 @@ GameMenu::GameMenu(CfgLoader *cfgLoader) : m_csInited(false)
 	InitializeCriticalSection(&m_csSnaptit);
 	InitializeCriticalSection(&m_csSynopsis);
 	m_csInited = true;
-	m_menuAssetLoader.start(this);
+	if (!CoreIdentity::IsCoreKey(CoreIdentity::StripExtension(Constant::getAppExecutable()))) {
+		m_menuAssetLoader.start(this);
+	}
 
 	face_h_big = Fonts::getLineSkip(Fonts::FONTBIG);
 	face_h_small = Fonts::getLineSkip(Fonts::FONTSMALL);

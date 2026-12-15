@@ -6,6 +6,7 @@
 #include "offline_index.h"
 #include "rom_scanner.h"
 #include "texture_lru_cache.h"
+#include "ui_audio.h"
 
 #include <string>
 #include <vector>
@@ -17,6 +18,7 @@ struct DisplayCard
     std::string display_name; /* UTF-8 短名，用于标题回退与中文关键字判断 */
     std::string full_path;
     std::string cover_key;
+    SystemKey   sys;
     bool        has_rom;
     bool        has_save;
 };
@@ -69,6 +71,12 @@ public:
     /* 开启诊断日志（--dump-launch / --input-log）。 */
     void SetDiagnostics(bool enable) { diagnostics_ = enable; }
     void SetInputLog(bool enable) { input_log_ = enable; }
+    void SetHeadlessAudio(bool enable) { headless_audio_ = enable; }
+    int  RecentCount() const { return (int)recent_games_.size(); }
+
+    /* UTF-8 视觉宽度计算与按宽度安全截断（ASCII=55，宽字符=100）。 */
+    static int MeasureTitleVisualWidth(const char* text);
+    static std::string TruncateTitleByWidth(const std::string& text, int max_units);
 
 private:
     void ReloadCategory();
@@ -96,11 +104,18 @@ private:
 
     const SystemPlatformSpec& Platform() const;
     const SystemPlatformSpec& PlatformAt(int category) const;
+    const SystemPlatformSpec& PlatformForSys(SystemKey sys) const;
+    bool IsRecentCategory() const;
+    void RecordRecent(SystemKey sys, const std::string& full_path);
+    void BuildRecentRoms(std::vector<RomEntry>* out_roms,
+                         std::vector<SystemKey>* out_systems) const;
     const DisplayCard& FocusedCard() const;
     const char* T(const char* zh, const char* en) const;
 
     std::string CoverPath(const std::string& short_name, const std::string& display_name,
                           const char* ext) const;
+    std::string CoverPathFor(SystemKey sys, const std::string& short_name,
+                             const std::string& display_name, const char* ext) const;
 
 #ifndef _XBOX
     bool KeyDown(int virtual_key) const;
@@ -113,9 +128,10 @@ private:
     int         language_;   /* 0 = zh_CN, 1 = en_US */
     int         aspect_ratio_;      /* 0 = 经典 4:3, 1 = 铺满全屏 */
     int         scanlines_enabled_; /* 0 = 关, 1 = 开 */
-    int         sidebar_sel_;     /* 侧栏光标：0~2 分类，3 = Xbox 设置入口 */
+    int         ui_sound_enabled_;  /* 0 = 关, 1 = 开 */
+    int         sidebar_sel_;       /* 侧栏光标：0~5 机种，6 = 最近，7 = Xbox 设置入口 */
     bool        settings_open_;   /* 管理员设置页（设计文档 3.2 隐藏高级设置） */
-    int         settings_sel_;    /* 设置页菜单项 0~4 */
+    int         settings_sel_;    /* 设置页菜单项 0~5 */
     bool        save_panel_;      /* Y 键存档缩略图预览面板 */
     int         save_sel_;        /* 面板槽位 0~2 */
     bool        prev_left_;       /* 左右键边沿检测（面板选择用） */
@@ -129,6 +145,7 @@ private:
     bool        diagnostics_;
     bool        input_log_;
     bool        shape_probe_;
+    bool        headless_audio_;
     float       focus_scale_;
     float       toast_timer_;
     std::string toast_;
@@ -136,11 +153,19 @@ private:
     std::string asset_dir_;
 
     std::vector<RomEntry>   roms_;
+    std::vector<SystemKey>  rom_systems_;
     std::vector<DisplayCard> cards_;
+    struct RecentRomEntry
+    {
+        std::string sys_dir;
+        std::string full_path;
+    };
+    std::vector<RecentRomEntry> recent_games_;
 
     TextureLRUCache cover_cache_;
     GamepadInput    gamepad_;
     DirRepeater     dir_repeater_;
+    UiAudio         ui_audio_;
 
     bool prev_accept_;
     bool prev_back_;

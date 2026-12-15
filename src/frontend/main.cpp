@@ -10,6 +10,7 @@
 #include <d3dx9.h>
 #endif
 
+#include "core_identity.h"
 #include "d3d9_canvas.h"
 #include "log_util.h"
 #include "pixel_swizzle.h"
@@ -17,6 +18,7 @@
 #include "poster_wall.h"
 #include "shape_pipeline.h"
 #include "text_encoding.h"
+#include "ui_audio.h"
 
 #ifndef _XBOX
 static LRESULT CALLBACK LiangJHWindowProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
@@ -299,6 +301,68 @@ static int RunEncodingTest()
     printf(failures == 0 ? "ENCODING_OK\n" : "ENCODING_FAIL\n");
     return failures;
 }
+
+static int RunP2Test()
+{
+    int failures = 0;
+
+    /* 1. 中英文混排视觉宽度截断测试：altered_beast（13*55=715）在中文模式下不得误截断。 */
+    int w_altered = PosterWall::MeasureTitleVisualWidth("altered_beast");
+    std::string t_altered = PosterWall::TruncateTitleByWidth("altered_beast", 935);
+    if (w_altered != 715 || t_altered != "altered_beast")
+    {
+        printf("FAIL p2 width altered_beast w=%d out=%s\n", w_altered, t_altered.c_str());
+        ++failures;
+    }
+
+    std::string long_zh = "\xE8\xB6\x85\xE7\xBA\xA7\xE9\xA9\xAC\xE9\x87\x8C\xE5\xA5\xA5\xE5\x85\x84\xE5\xBC\x9F\xE4\xBC\xA0\xE5\xA5\x87\xE7\x89\x88\xE5\x90\x88\xE9\x9B\x86"; /* 12 汉字=1200 */
+    int w_zh = PosterWall::MeasureTitleVisualWidth(long_zh.c_str());
+    std::string t_zh = PosterWall::TruncateTitleByWidth(long_zh, 935);
+    int w_zh_trunc = PosterWall::MeasureTitleVisualWidth(t_zh.c_str());
+    if (w_zh != 1200 || t_zh.size() <= 3 || w_zh_trunc > 935 ||
+        t_zh.compare(t_zh.size() - 3, 3, "...") != 0)
+    {
+        printf("FAIL p2 zh truncate w=%d trunc_w=%d out=%s\n", w_zh, w_zh_trunc, t_zh.c_str());
+        ++failures;
+    }
+
+    /* 2. 可写数据目录回退探测（创建临时 data\saves 与 data\states）。 */
+    char temp_dir[MAX_PATH];
+    if (GetTempPathA(MAX_PATH, temp_dir) > 0)
+    {
+        std::string probe_root = std::string(temp_dir) + "liangjh_p2_probe";
+        std::string resolved = CoreIdentity::ResolveWritableDataDir(probe_root);
+        std::string expect_data = probe_root + "\\data";
+        if (resolved != expect_data ||
+            GetFileAttributesA((expect_data + "\\saves").c_str()) == INVALID_FILE_ATTRIBUTES ||
+            GetFileAttributesA((expect_data + "\\states").c_str()) == INVALID_FILE_ATTRIBUTES)
+        {
+            printf("FAIL p2 writable data dir resolved=%s\n", resolved.c_str());
+            ++failures;
+        }
+        RemoveDirectoryA((expect_data + "\\saves").c_str());
+        RemoveDirectoryA((expect_data + "\\states").c_str());
+        RemoveDirectoryA(expect_data.c_str());
+        RemoveDirectoryA(probe_root.c_str());
+    }
+
+    /* 3. UI 音频初始化、无头静默保护、静音与暂停生命周期。 */
+    {
+        UiAudio audio;
+        audio.Init("", true, true);
+        audio.PlaySfx(UI_SFX_MOVE);
+        audio.PlaySfx(UI_SFX_CONFIRM);
+        audio.SetEnabled(false);
+        audio.Pause(true);
+        audio.Pause(false);
+        audio.SetEnabled(true);
+        audio.Update();
+        audio.Shutdown();
+    }
+
+    printf(failures == 0 ? "P2_TEST_OK\n" : "P2_TEST_FAIL\n");
+    return failures;
+}
 #endif
 
 #ifdef _XBOX
@@ -351,6 +415,7 @@ int main(int argc, char* argv[])
     bool test_shape_shader = false;
     bool test_shape_degenerate = false;
     bool test_encoding = false;
+    bool test_p2 = false;
 
 #ifndef _XBOX
     for (int i = 1; i < argc; ++i)
@@ -399,6 +464,8 @@ int main(int argc, char* argv[])
             test_shape_degenerate = true;
         else if (strcmp(argv[i], "--test-encoding") == 0)
             test_encoding = true;
+        else if (strcmp(argv[i], "--test-p2") == 0)
+            test_p2 = true;
         else if (strcmp(argv[i], "--launch-context") == 0)
             ++i;
         else
@@ -425,6 +492,8 @@ int main(int argc, char* argv[])
     }
     if (test_encoding)
         return RunEncodingTest();
+    if (test_p2)
+        return RunP2Test();
 #endif
 
 #ifndef _XBOX
@@ -466,8 +535,10 @@ int main(int argc, char* argv[])
     if (dump_roms)
     {
         PosterWall wall;
+        wall.SetHeadlessAudio(true);
         wall.Init(NULL);
         wall.DumpRoms();
+        wall.Shutdown();
         return 0;
     }
 
@@ -547,6 +618,7 @@ int main(int argc, char* argv[])
 #endif
 
     PosterWall wall;
+    wall.SetHeadlessAudio(max_frames > 0 || screenshot_path != NULL || shape_probe);
     wall.Init(canvas.Device());
     wall.SetShapeProbe(shape_probe);
     wall.SetLanguage(initial_language);
@@ -640,6 +712,7 @@ int main(int argc, char* argv[])
     if (dump_cache)
         wall.DumpCache();
 
+    wall.Shutdown();
     canvas.Shutdown();
 
     if (shape_stats)

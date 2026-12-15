@@ -65,6 +65,50 @@ void CopyDirectoryRecursive(const std::string& src, const std::string& dst)
 
     FindClose(handle);
 }
+
+std::string TrimTrailingSlash(const std::string& path)
+{
+    std::string out = path;
+    while (!out.empty() &&
+           (out[out.size() - 1] == '\\' || out[out.size() - 1] == '/'))
+    {
+        /* 保留形如 game: 之后的冒号语义，仅去末尾分隔符。 */
+        out.erase(out.size() - 1);
+    }
+    return out;
+}
+
+void EnsureDirTree(const std::string& dir_path)
+{
+    std::string p = TrimTrailingSlash(dir_path);
+    if (p.empty())
+        return;
+
+    for (size_t i = 0; i < p.size(); ++i)
+    {
+        if (p[i] == '\\' || p[i] == '/')
+        {
+            std::string sub = p.substr(0, i);
+            if (!sub.empty() && sub[sub.size() - 1] != ':')
+                CreateDirectoryA(sub.c_str(), NULL);
+        }
+    }
+    CreateDirectoryA(p.c_str(), NULL);
+}
+
+bool TryWriteProbe(const std::string& data_dir)
+{
+    EnsureDirTree(data_dir);
+    std::string probe = TrimTrailingSlash(data_dir) + "\\.ljh_wprobe";
+    FILE* fp = fopen(probe.c_str(), "wb");
+    if (fp == NULL)
+        return false;
+    const char ok = '1';
+    size_t written = fwrite(&ok, 1, 1, fp);
+    fclose(fp);
+    DeleteFileA(probe.c_str());
+    return written == 1;
+}
 } /* namespace */
 
 std::string CoreIdentity::StripExtension(const std::string& path)
@@ -150,4 +194,48 @@ void CoreIdentity::MigrateLegacySaves(const std::string& app_dir, const std::str
         CopyDirectoryRecursive(legacy, target);
         LJLog(LOG_LEVEL_INFO, "save migrate", "%s -> %s", legacy.c_str(), target.c_str());
     }
+}
+
+std::vector<std::string> CoreIdentity::GetCandidateDataDirs(const std::string& app_dir)
+{
+    std::vector<std::string> dirs;
+    std::string base = TrimTrailingSlash(app_dir);
+    if (!base.empty())
+        dirs.push_back(base + "\\data");
+
+#ifdef _XBOX
+    const char* xbox_fallbacks[3] = {
+        "Usb0:\\LiangJH360\\data",
+        "Usb1:\\LiangJH360\\data",
+        "Hdd1:\\LiangJH360\\data"
+    };
+    for (int i = 0; i < 3; ++i)
+    {
+        if (dirs.empty() || ToLowerText(dirs[0]) != ToLowerText(xbox_fallbacks[i]))
+            dirs.push_back(xbox_fallbacks[i]);
+    }
+    if (dirs.empty())
+        dirs.push_back("game:\\data");
+#else
+    if (dirs.empty())
+        dirs.push_back("data");
+#endif
+    return dirs;
+}
+
+std::string CoreIdentity::ResolveWritableDataDir(const std::string& app_dir)
+{
+    std::vector<std::string> candidates = GetCandidateDataDirs(app_dir);
+    for (size_t i = 0; i < candidates.size(); ++i)
+    {
+        if (TryWriteProbe(candidates[i]))
+        {
+            EnsureDirTree(candidates[i] + "\\saves");
+            EnsureDirTree(candidates[i] + "\\states");
+            if (i > 0)
+                LJLog(LOG_LEVEL_INFO, "writable data fallback", "%s", candidates[i].c_str());
+            return candidates[i];
+        }
+    }
+    return candidates.empty() ? std::string("data") : candidates[0];
 }

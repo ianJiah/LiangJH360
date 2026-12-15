@@ -1,4 +1,4 @@
-#include "cfgloader.h"
+﻿#include "cfgloader.h"
 #include <utils/langmanager.h>
 #include <const/constant.h>
 #include <const/cfgconst.h>
@@ -9,6 +9,7 @@
 #include <video/shaderpreset.h>
 #include <audio/sc55synth.h>
 #include <audio/mt32synth.h>
+#include <core_identity.h>
 
 #include <libretro/libretro.h>
 
@@ -40,9 +41,12 @@ CfgLoader::CfgLoader(){
 
 	// Se cargan los textos una vez que hemos cargado la configuracion y ya tenemos idioma asignado
 	checkSystemLang();
-	
-	findAllBgMusic();
-	findAllSoundfonts();
+
+	/* LiangJH 独立核心运行器无旧版背景音乐与角色扮演 MIDI 需求，跳过目录扫描加速冷启动。 */
+	if (!CoreIdentity::IsCoreKey(CoreIdentity::StripExtension(Constant::getAppExecutable()))) {
+		findAllBgMusic();
+		findAllSoundfonts();
+	}
 }
 
 CfgLoader::~CfgLoader(){
@@ -119,10 +123,12 @@ void CfgLoader::initMainConfig(){
 	configMain[cfg::libretrosystem] = cfg::t_cfg_props("libretrosystem", dir.getDirActual() + Constant::getFileSep() + "system");
 	configMain[cfg::libretrosystem].desc = "#Directory where the libretro bios are stored";
 
-	configMain[cfg::libretro_save] = cfg::t_cfg_props("libretro_save", dir.getDirActual() + Constant::getFileSep() + "data" + Constant::getFileSep() + "saves");
+	/* 探测首个可写 data 根目录（兼容只读 game:\ 场景下的 Usb0/Hdd1 回退）。 */
+	std::string writableDataDir = CoreIdentity::ResolveWritableDataDir(dir.getDirActual());
+	configMain[cfg::libretro_save] = cfg::t_cfg_props("libretro_save", writableDataDir + Constant::getFileSep() + "saves");
 	configMain[cfg::libretro_save].desc = "#Directory to store sram data of games";
 
-	configMain[cfg::libretro_state] = cfg::t_cfg_props("libretro_state", dir.getDirActual() + Constant::getFileSep() + "data" + Constant::getFileSep() + "states");
+	configMain[cfg::libretro_state] = cfg::t_cfg_props("libretro_state", writableDataDir + Constant::getFileSep() + "states");
 	configMain[cfg::libretro_state].desc = "#Directory to store savestates";
 
 	configMain[cfg::roms_path] = cfg::t_cfg_props("roms_path", romPath);	

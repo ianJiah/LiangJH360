@@ -1,10 +1,11 @@
 ﻿#pragma once
 
 #include <string>
+#include <vector>
 
 /*
- * 核心规范名映射与旧存档迁移。
- * 规范核心键：core_nes / core_sega / core_gba / core_snes / core_arcade。
+ * 核心规范名映射、旧存档迁移与可写数据目录探测。
+ * 规范核心键：core_nes / core_sega / core_gba / core_snes / core_arcade / core_psx。
  */
 class CoreIdentity
 {
@@ -17,6 +18,16 @@ public:
 
     /* 判断是否为规范核心键。 */
     static bool IsCoreKey(const std::string& name);
+
+    /* 返回按优先级排列的候选 data 根目录列表（不含末尾反斜杠）。 */
+    static std::vector<std::string> GetCandidateDataDirs(const std::string& app_dir);
+
+    /*
+     * 探测首个可写 data 根目录（Xbox: game:\data -> Usb0:\LiangJH360\data ->
+     * Usb1:\LiangJH360\data -> Hdd1:\LiangJH360\data；Win32: <app_dir>\data），
+     * 并自动创建 saves/states 子目录；全只读时回退首项。
+     */
+    static std::string ResolveWritableDataDir(const std::string& app_dir);
 
     /*
      * 旧存档目录迁移：将 data\saves|states 下旧核心名目录复制到 core_key 目录。

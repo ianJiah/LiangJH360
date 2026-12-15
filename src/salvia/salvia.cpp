@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 //Evita errores al usar el min o max de windows.h al incluir el filtro "io/xbrz/xbrz.h"
 #define NOMINMAX 
@@ -3504,8 +3504,10 @@ void initObjects(int argc, char *argv[]){
 	/* LiangJH: 在构造 GameMenu/加载字体之前应用 LaunchContext 的语言，确保
 	   zh_CN 能加载 assets/fonts/NotoSansSC-Regular.ttf 中文回退字体与 i18n 文案；
 	   同时关闭成就硬核模式与后台成就请求，确保客厅模式下随时可呼出菜单与读档。 */
+	/* 独立核心以 LaunchContext 启动时直接进入游戏，跳过旧版菜单 BGM 与 XMB 砖墙贴图加载。 */
 	LaunchContext early_ctx;
-	if (readLiangJHLaunchContext(argc, argv, &early_ctx)) {
+	const bool hasEarlyLaunchCtx = readLiangJHLaunchContext(argc, argv, &early_ctx);
+	if (hasEarlyLaunchCtx) {
 		cfgLoader->configMain[cfg::enableAchievements].valueBool = false;
 		cfgLoader->configMain[cfg::hardcoreRA].valueBool = false;
 		Achievements::instance()->setHardcoreMode(false);
@@ -3552,15 +3554,17 @@ void initObjects(int argc, char *argv[]){
 			* cancion que poner. */
 		SDL_PauseAudio(1);
 
-		g_music = new MusicPlayer();
-		/* Volumen ANTES de cargar: load() calcula el destino de la rampa a
-			* partir de el, asi que ponerlo despues dejaria la primera reproduccion
-			* al 100% hasta el primer cambio de estado. */
-		g_music->setVolume(cfgLoader->configMain[cfg::musicVolume].valueInt * 10);
+		if (!hasEarlyLaunchCtx || early_ctx.mode != MODE_LAUNCH_GAME) {
+			g_music = new MusicPlayer();
+			/* Volumen ANTES de cargar: load() calcula el destino de la rampa a
+				* partir de el, asi que ponerlo despues dejaria la primera reproduccion
+				* al 100% hasta el primer cambio de estado. */
+			g_music->setVolume(cfgLoader->configMain[cfg::musicVolume].valueInt * 10);
 
-		/* La cancion la elige applyMenuMusic segun el core activo, con la
-			* general como respaldo; ya no hay ruta fija en el codigo. */
-		applyMenuMusic();
+			/* La cancion la elige applyMenuMusic segun el core activo, con la
+				* general como respaldo; ya no hay ruta fija en el codigo. */
+			applyMenuMusic();
+		}
 	}
 
 	/* El SoundFont NO se abre aqui: se abre cuando un core pide el interface
@@ -3571,7 +3575,9 @@ void initObjects(int argc, char *argv[]){
 	listMenu = new ListMenu(gameMenu->overlay->w, gameMenu->overlay->h);
 	listMenu->setLayout(LAYBOXES, gameMenu->overlay->w, gameMenu->overlay->h);
 	tileMap = new TileMap(9, 0, 16, 16);
-	tileMap->load(Constant::getAppDir() + Constant::getFileSep() + "assets" + Constant::getFileSep() + "art" + Constant::getFileSep() + "bricks2.png");
+	if (!hasEarlyLaunchCtx || early_ctx.mode != MODE_LAUNCH_GAME) {
+		tileMap->load(Constant::getAppDir() + Constant::getFileSep() + "assets" + Constant::getFileSep() + "art" + Constant::getFileSep() + "bricks2.png");
+	}
 	initializeMenus(*listMenu, *gameMenu, *cfgLoader);
 	
 	//Callback de environment

@@ -1,9 +1,9 @@
 # LiangJH360 开发进度文档
 
-- 文档版本：v0.9
-- 更新日期：2026-12-08
+- 文档版本：v1.0
+- 更新日期：2026-12-14
 - 对应设计文档：`docs/LiangJH360设计文档v1.2.md`
-- 当前阶段：阶段九（目标界面视觉对齐：窄侧栏 / Xbox 设置入口 / 封面 1:1）完成，Xenia/真机视觉复测待执行
+- 当前阶段：阶段十与 v1.0 发行收口完成（FC / MD / GBA 三平台双端打包、硬核读档/暂停修复与发行包净化就绪）
 
 ---
 
@@ -13,7 +13,7 @@ LiangJH360 是基于 Salvia 源码基线的 Xbox 360 复古游戏模拟器前端
 
 核心架构：
 
-- **独立前端 + 多核心执行器**：`LiangJH360.xex/.exe` 负责海报墙与调度，各机种独立核心执行器 `cores\*.xex/.exe` 负责实际模拟。
+- **独立前端 + 多核心执行器**：`LiangJH360.xex/.exe` 负责海报墙与调度，各机种独立核心执行器 `core_nes` / `core_sega` / `core_gba` 与前端同置运行根目录（`build/bin/*/Release/`），保证双端 `game:\` 挂载一致。
 - **LaunchContext 进程接力**：前端通过 Xbox `XSetLaunchData` / Windows `--launch-context` 传递 512 字节启动上下文，核心执行器静默加载 ROM；退出时回写 `MODE_RETURN_MENU` 并回跳前端。
 - **技术栈**：C++03、D3D9、SDL 1.2、SDL_ttf、SDL_image、XAudio2、RXDK-360、VS2022。
 - **语言**：默认简体中文，支持中英文切换；新增源文件统一 UTF-8 BOM。
@@ -417,66 +417,60 @@ LiangJH360 是基于 Salvia 源码基线的 Xbox 360 复古游戏模拟器前端
 ## 三、当前项目结构
 
 ```text
-F:\ljh\projects\LiangJH360\
-├── doc\
-│   ├── LiangJH360设计文档v1.2.md
-│   └── LiangJH360开发进度文档.md
-├── src\                         # Salvia 源码树
-│   ├── salvia.cpp               # 主入口、LaunchContext、回跳
-│   ├── menus\quickoverlay.cpp   # 5 按钮悬浮菜单 / 3 槽存档界面
-│   ├── menus\quickoverlay.h
-│   ├── io\hotkeys.cpp           # Back(SELECT) 单键呼出
-│   └── io\inputsmenu.h          # 悬浮菜单路由
-├── liangjh\
-│   ├── LiangJH360.sln
-│   ├── common\
-│   │   ├── include\launch_context.h
-│   │   ├── include\platform_launcher.h
-│   │   ├── include\locale_manager.h
-│   │   ├── include\d3d9_canvas.h
-│   │   └── src\...
-│   ├── frontend\
-│   │   ├── LiangJH360.vcxproj
-│   │   └── src\main.cpp
-│   │       └── src\poster_wall.cpp
-│   └── corerunner\              # 核心执行器骨架模板
-├── DistroWin\                   # Windows 测试/部署目录
-├── Distro360\                   # Xbox 360 部署目录
-│   └── cores\
-└── libs\                        # SDL、D3DX、curl、wolfssl 等依赖
+F:\ljh\projects\LiangJH360-remake\
+├── LiangJH360.sln                  # 根解决方案（前端 + 公共库 + Salvia + 依赖库）
+├── docs\                           # 设计、进度、后续规划与使用说明文档
+├── include\liangjh\                # 跨平台公共头文件（LaunchContext、Canvas、Scanner 等）
+├── src\
+│   ├── common\                     # LiangJH_Common 静态库源码
+│   ├── frontend\                   # 海报墙前端主程序（main.cpp / poster_wall.cpp）
+│   └── salvia\                     # 独立核心执行器源码（salvia.cpp / menus/quickoverlay.cpp）
+├── assets\                         # 版本库资产（db/games_index.dat、gbk_map.dat、i18n、shaders、fonts、extra）
+├── third_party\                    # libretro 核心源码、SDL/D3DX/curl/rcheevos 依赖库
+├── scripts\                        # 编码校验、GBK 码表生成、发行包导出辅助脚本
+├── tools\                          # package_distro.bat、package_release.bat、make_covers.py、sync_games_index.ps1
+└── build\bin\                      # 双端编译与部署目录（Win32\Release、Xbox360\Release）
 ```
 
 ---
 
 ## 四、构建方式
 
-### 构建 LiangJH 前端
+### 一键构建与发行打包（推荐）
 
 ```bat
-"D:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\MSBuild.exe" ^
-  liangjh\LiangJH360.sln /t:Rebuild /p:Configuration=Release /p:Platform=Win32
+REM 构建 Win32 + Xbox 360 前端与三核心，并同步资产与 Win32 运行时 DLL
+tools\package_distro.bat
 
-"D:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\MSBuild.exe" ^
-  liangjh\LiangJH360.sln /t:Rebuild /p:Configuration=Release "/p:Platform=Xbox 360" /p:DeployOnBuild=false
+REM 导出净化发行包（默认 pure 纯净程序包，不含 ROM 与受版权封面，剔除调试残留）
+tools\package_release.bat pure
 ```
 
-### 构建 Salvia 核心执行器
+### 单独构建 LiangJH 前端
 
 ```bat
-REM NES
-MSBuild.exe Salvia.vcxproj /t:Build /p:Configuration=Release_Nestopia /p:Platform=Win32 /p:DeployOnBuild=false
+"D:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\MSBuild.exe" ^
+  src\frontend\LiangJH360.vcxproj /t:Build /p:Configuration=Release /p:Platform=Win32
 
-REM GBA
-MSBuild.exe Salvia.vcxproj /t:Build /p:Configuration=Release_Gambatte /p:Platform=Win32 /p:DeployOnBuild=false
+"D:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\MSBuild.exe" ^
+  src\frontend\LiangJH360.vcxproj /t:Build /p:Configuration=Release "/p:Platform=Xbox 360" /p:DeployOnBuild=false
+```
 
-REM 世嘉
-MSBuild.exe Salvia.vcxproj /t:Build /p:Configuration=Release /p:Platform=Win32 /p:DeployOnBuild=false
+### 单独构建 Salvia 核心执行器
 
-REM 街机
-MSBuild.exe Salvia.vcxproj /t:Build /p:Configuration=Release_finalburn /p:Platform=Win32 /p:DeployOnBuild=false
+```bat
+REM FC / NES (core_nes)
+MSBuild.exe src\salvia\Salvia.vcxproj /t:Build /p:Configuration=Release_Nestopia /p:Platform=Win32 /p:DeployOnBuild=false
+
+REM 世嘉 MD (core_sega)
+MSBuild.exe src\salvia\Salvia.vcxproj /t:Build /p:Configuration=Release /p:Platform=Win32 /p:DeployOnBuild=false
+
+REM GBA (core_gba)
+MSBuild.exe src\salvia\Salvia.vcxproj /t:Build /p:Configuration=Release_mgba /p:Platform=Win32 /p:DeployOnBuild=false
 ```
 
 Xbox 360 构建将 `/p:Platform=Win32` 替换为 `/p:Platform="Xbox 360"`，并保留 `/p:DeployOnBuild=false`。
+构建完成后请将前端与核心统一部署至运行根目录 `build\bin\Win32\Release\` 与 `build\bin\Xbox360\Release\`（可由 `tools\package_distro.bat` 自动完成）。
 
 ---
 

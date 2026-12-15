@@ -1,0 +1,163 @@
+﻿<#
+.SYNOPSIS
+    生成净化后的 LiangJH360 双端发行包目录与 ZIP 归档。
+.DESCRIPTION
+    从 build\bin\Win32\Release 与 build\bin\Xbox360\Release 导出净化发行包：
+    - 剔除调试与运行残留：*.pdb / *.ilk / *.exp / *.lib / regress_*.png / core_out.txt /
+      quick_overlay.bmp / menu.tmp / log / logs / data/saves / data/states / shadercache /
+      tmp 内容 / liangjh360.cfg / salvia.cfg。
+    - pure 模式（默认，合规发布）：不含任何 ROM 与受版权保护封面，仅保留 Roms\{nes,md,gba}
+      和 assets\covers\{nes,md,gba} 空骨架目录。
+    - full 模式：保留本地已部署 ROM 与封面（仅供个人真机/本地自测）。
+    - 自动生成 README_使用与存放说明.txt 并打包为 ZIP。
+#>
+param(
+    [ValidateSet("pure", "full")]
+    [string]$Mode = "pure",
+    [string]$Version = "v1.0"
+)
+
+$ErrorActionPreference = "Stop"
+$Root = Split-Path -Parent $PSScriptRoot
+$ReleaseRoot = Join-Path $Root "build\release"
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+
+$ExcludeFilePatterns = @(
+    "*.pdb", "*.ilk", "*.exp", "*.lib", "*.xdb", "*.log",
+    "regress_*.png", "core_out.txt", "quick_overlay.bmp", "menu.tmp",
+    "liangjh360.cfg", "salvia.cfg", "CoreRunner_NES.*"
+)
+$ExcludeDirNames = @("log", "logs", "saves", "states", "shadercache", "tmp")
+
+$ReadmeText = @"
+LiangJH360 $Version 使用与目录存放说明
+========================================
+
+一、目录结构说明
+----------------
+1. 主程序与核心（请勿拆分子目录，保持同级根目录放置）
+   - Windows 端：LiangJH360.exe、core_nes.exe、core_sega.exe、core_gba.exe 及配套 SDL/图像 DLL
+   - Xbox 360 端：LiangJH360.xex、core_nes.xex、core_sega.xex、core_gba.xex
+
+2. 游戏 ROM 目录（Roms\）
+   - Roms\nes\ ：FC / 红白机游戏（.nes / .zip）
+   - Roms\md\  ：世嘉 MD 游戏（.md / .bin / .gen / .smd / .zip）
+   - Roms\gba\ ：GBA 掌机游戏（.gba / .zip）
+   * 重要规范：为兼容 Xbox 360 FATX 文件系统，物理文件名请使用短英文/拼音 ASCII 命名（长度 ≤ 42 字符，例如 super_mario.nes、contra4.md）。中文显示标题通过 assets\db\games_index.dat 自动映射。
+
+3. 封面目录（assets\covers\）
+   - assets\covers\nes\、assets\covers\md\、assets\covers\gba\
+   - 封面尺寸为 256x256 PNG（或 DXT1 DDS），文件名与 ROM 主名一致（如 super_mario.png）。
+   - 未提供封面时，前端将自动渲染内置复古像素占位插画。
+
+4. 可选 BIOS（system\）
+   - 可选放入 GBA 官方 BIOS：system\gba_bios.bin（建议校验 MD5: a860e8c0b6d573d191e4ec7db1b1e4f6）。
+   - 缺失时 mGBA 核心会自动使用内置 HLE BIOS，绝大多数游戏仍可正常运行。
+
+5. 金手指导入说明（data\cheats\）
+   - 支持 RetroArch 标准 .cht 文本格式，主要读取 cheatN_desc 与 cheatN_code 字段，例如：
+       cheats = 2
+       cheat0_desc = "无限生命"
+       cheat0_code = "0032:09"
+       cheat1_desc = "无敌状态"
+       cheat1_code = "0045:01"
+   - 存放路径（任选其一，文件名与 ROM 短名一致）：
+       data\cheats\<核心名>\<rom_short_name>.cht   （核心名：Nestopia / Genesis Plus GX / mgba）
+       data\cheats\<core_key>\<rom_short_name>.cht （core_key：core_nes / core_sega / core_gba）
+   - 进入游戏后按 Back / Esc 呼出悬浮菜单 ->【画面与辅助】->【金手指】即可逐项开关。
+
+二、真机与快捷键操作
+--------------------
+- 前端选游戏：方向键/左摇杆移动，A 启动，Y 预览 3 槽存档并直达读档，B 返回侧栏，LB/RB 切机种，LB+RB 热刷新列表。
+- 管理员设置：侧栏底部绿色 Xbox 图标按 A 进入（可切换语言、默认 4:3/全屏、怀旧扫描线）。
+- 游戏内悬浮菜单：手柄按 Back + Y / 键盘按 Esc 呼出（继续游戏 / 保存进度 / 读取进度 / 画面与辅助 / 换个游戏）。
+- 键盘映射：方向键或 WASD 移动，Z=B，X=A，C=Y，V=X，Shift=Select，Enter=Start，Q/E=L/R，F5=即时存档，F7=读档。
+"@
+
+function Export-CleanPackage([string]$SrcDir, [string]$DstDir, [string]$PlatformTag) {
+    if (-not (Test-Path $SrcDir)) {
+        throw "Source deploy directory not found: $SrcDir"
+    }
+    if (Test-Path $DstDir) {
+        Remove-Item -Path $DstDir -Recurse -Force
+    }
+    New-Item -ItemType Directory -Path $DstDir -Force | Out-Null
+
+    $srcFull = (Resolve-Path $SrcDir).Path
+    $files = Get-ChildItem -Path $srcFull -Recurse -File
+    foreach ($f in $files) {
+        $rel = $f.FullName.Substring($srcFull.Length).TrimStart('\')
+        $parts = $rel.Split('\')
+
+        # 过滤运行期调试/存档目录
+        $skipDir = $false
+        foreach ($part in $parts[0..([Math]::Max(0, $parts.Length - 2))]) {
+            if ($ExcludeDirNames -contains $part.ToLower()) {
+                $skipDir = $true
+                break
+            }
+        }
+        if ($skipDir) { continue }
+
+        # pure 模式剔除 ROM 与受版权封面内容
+        if ($Mode -eq "pure") {
+            if ($rel -like "Roms\*" -or $rel -like "assets\covers\*") {
+                continue
+            }
+            if ($parts.Length -ge 3 -and $parts[0] -eq "data" -and $parts[1] -eq "cheats" -and $f.Name -ne "README.txt") {
+                continue
+            }
+        }
+
+        # 过滤调试符号与临时输出
+        $skipFile = $false
+        foreach ($pat in $ExcludeFilePatterns) {
+            if ($f.Name -like $pat) {
+                $skipFile = $true
+                break
+            }
+        }
+        if ($skipFile) { continue }
+
+        # Xbox 包不混入 Win32 文件
+        if ($PlatformTag -eq "Xbox360" -and ($f.Extension -in @(".exe", ".dll"))) {
+            continue
+        }
+        # Win32 包不混入 xex
+        if ($PlatformTag -eq "Win32" -and $f.Extension -eq ".xex") {
+            continue
+        }
+
+        $targetPath = Join-Path $DstDir $rel
+        $targetDir = Split-Path -Parent $targetPath
+        if (-not (Test-Path $targetDir)) {
+            New-Item -ItemType Directory -Path $targetDir -Force | Out-Null
+        }
+        Copy-Item -Path $f.FullName -Destination $targetPath -Force
+    }
+
+    # 重建空运行骨架目录，方便玩家直接拷贝资源
+    foreach ($sys in @("nes", "md", "gba")) {
+        New-Item -ItemType Directory -Path (Join-Path $DstDir "Roms\$sys") -Force | Out-Null
+        New-Item -ItemType Directory -Path (Join-Path $DstDir "assets\covers\$sys") -Force | Out-Null
+    }
+    foreach ($sub in @("system", "tmp", "data\cheats", "data\saves", "data\states")) {
+        New-Item -ItemType Directory -Path (Join-Path $DstDir $sub) -Force | Out-Null
+    }
+
+    [System.IO.File]::WriteAllText((Join-Path $DstDir "README_使用与存放说明.txt"), $ReadmeText, $utf8NoBom)
+
+    # 生成 ZIP 压缩包
+    $zipPath = "$DstDir.zip"
+    if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
+    Compress-Archive -Path (Join-Path $DstDir "*") -DestinationPath $zipPath -CompressionLevel Optimal
+    $count = (Get-ChildItem -Path $DstDir -Recurse -File).Count
+    Write-Output "Release package ready ($Mode): $DstDir ($count files) -> $zipPath"
+}
+
+$winSrc = Join-Path $Root "build\bin\Win32\Release"
+$xboxSrc = Join-Path $Root "build\bin\Xbox360\Release"
+$suffix = if ($Mode -eq "pure") { "pure" } else { "full" }
+
+Export-CleanPackage $winSrc (Join-Path $ReleaseRoot "LiangJH360-$Version-Win32-$suffix") "Win32"
+Export-CleanPackage $xboxSrc (Join-Path $ReleaseRoot "LiangJH360-$Version-Xbox360-$suffix") "Xbox360"

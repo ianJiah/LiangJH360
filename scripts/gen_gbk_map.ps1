@@ -1,4 +1,14 @@
-﻿param([string]$OutDir = "DistroWin\assets\db")
+﻿# 生成 Xbox 360 端使用的 GBK -> Unicode 小端映射表（gbk_map.dat，47880 字节）
+param([string]$OutDir = "")
+
+$ErrorActionPreference = "Stop"
+$Root = Split-Path -Parent $PSScriptRoot
+if ([string]::IsNullOrWhiteSpace($OutDir)) {
+    $OutDir = Join-Path $Root "assets\db"
+}
+if (-not (Test-Path $OutDir)) {
+    New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
+}
 
 $enc = [Text.Encoding]::GetEncoding(936)
 $count = 126 * 190

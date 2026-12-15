@@ -192,39 +192,6 @@ std::string ResolveAssetDirectory(const std::string& exe_dir)
     return exe_dir;
 }
 
-bool IsMarioRom(const std::string& name)
-{
-    return name.find("超级马里奥") != std::string::npos ||
-           name.find("超级玛丽") != std::string::npos;
-}
-
-bool IsDonkeyKongRom(const std::string& name)
-{
-    return name.find("大金刚") != std::string::npos ||
-           name.find("大金剛") != std::string::npos;
-}
-
-const char* ResolveRomTitle(const std::string& name, int language)
-{
-    if (IsMarioRom(name))
-    {
-        if (name.find("兄弟3") != std::string::npos || name.find("马里奥3") != std::string::npos)
-            return (language == 0) ? "超级马里奥 3" : "Super Mario 3";
-        if (name.find("兄弟2") != std::string::npos || name.find("马里奥2") != std::string::npos)
-            return (language == 0) ? "超级马里奥 2" : "Super Mario 2";
-        if (name.find("v20240107") != std::string::npos)
-            return (language == 0) ? "超级马里奥（修正版）" : "Super Mario (Patched)";
-        if (name.find("兄弟") != std::string::npos)
-            return (language == 0) ? "超级马里奥兄弟" : "Super Mario Bros.";
-        return (language == 0) ? "超级马里奥" : "Super Mario";
-    }
-
-    if (IsDonkeyKongRom(name))
-        return (language == 0) ? "大金刚 3" : "Donkey Kong 3";
-
-    return NULL;
-}
-
 void DrawCategoryIcon(D3D9Canvas& canvas, int category, float x, float y, D3DCOLOR color,
                       float scale)
 {
@@ -694,12 +661,7 @@ void PosterWall::BuildPage()
             if (card.title.empty())
                 card.title = (language_ == 0) ? title.title_en : title.title_zh;
         }
-        if (card.title.empty())
-        {
-            const char* known_title = ResolveRomTitle(card.display_name, language_);
-            if (known_title != NULL)
-                card.title = known_title;
-        }
+        /* 游戏标题统一由 assets/db/games_index.dat 离线索引驱动，未收录条目回退至显示名。 */
         if (card.title.empty())
             card.title = card.display_name;
 
@@ -1285,8 +1247,9 @@ void PosterWall::RenderCards(D3D9Canvas& canvas)
         }
         else
         {
-            /* 资源缺失时绘制有场景层次的复古插画，游戏标题仍只出现在卡片标题栏。 */
-            DrawPixelAdventureCover(canvas, category_, IsDonkeyKongRom(card.display_name),
+            /* 资源缺失时绘制有场景层次的复古插画，部分卡片切换丛林配色丰富视觉。 */
+            const bool jungle_style = (category_ == 0 && ((i + page_) % 3 == 1));
+            DrawPixelAdventureCover(canvas, category_, jungle_style,
                                     x + pad, y + pad, cover_w, cover_h);
         }
 

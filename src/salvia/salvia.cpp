@@ -2857,7 +2857,9 @@ bool loadGameAtStart(int argc, char *argv[]){
 					if (fp != NULL) {
 						fclose(fp);
 						gameMenu->statesSram.saveContext.g_currentSlot = ljctx.auto_load_slot;
-						gameMenu->statesSram.loadState();
+						std::string loadErr = gameMenu->statesSram.loadState();
+						if (!loadErr.empty())
+							gameMenu->showSystemMessage(loadErr, 3000);
 					}
 				}
 #ifndef _XBOX
@@ -3330,9 +3332,14 @@ void initObjects(int argc, char *argv[]){
 	}
 
 	/* LiangJH: 在构造 GameMenu/加载字体之前应用 LaunchContext 的语言，确保
-	   zh_CN 能加载 assets/fonts/NotoSansSC-Regular.ttf 中文回退字体与 i18n 文案。 */
+	   zh_CN 能加载 assets/fonts/NotoSansSC-Regular.ttf 中文回退字体与 i18n 文案；
+	   同时关闭成就硬核模式与后台成就请求，确保客厅模式下随时可呼出菜单与读档。 */
 	LaunchContext early_ctx;
 	if (readLiangJHLaunchContext(argc, argv, &early_ctx)) {
+		cfgLoader->configMain[cfg::enableAchievements].valueBool = false;
+		cfgLoader->configMain[cfg::hardcoreRA].valueBool = false;
+		Achievements::instance()->setHardcoreMode(false);
+
 		std::string ctxLang;
 		if (strncmp(early_ctx.lang_code, "zh", 2) == 0)
 			ctxLang = "zh";

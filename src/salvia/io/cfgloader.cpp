@@ -228,7 +228,8 @@ void CfgLoader::initMainConfig(){
 	configMain[cfg::enableAchievements] = cfg::t_cfg_props("enableAchievements", true);
 	configMain[cfg::enableAchievements].desc = "#Enable retroachievements";
 
-	configMain[cfg::hardcoreRA] = cfg::t_cfg_props("hardcoreRA", true);
+	/* 默认关闭硬核模式，避免未登录成就账号时读档与连续暂停受冷却限制。 */
+	configMain[cfg::hardcoreRA] = cfg::t_cfg_props("hardcoreRA", false);
 	configMain[cfg::hardcoreRA].desc = "#hardcoreRA: Sets the hardcore mode for retroachievements -> Not validated yet to use from the retroachievements team :(";
 
 	configMain[cfg::raUser] = cfg::t_cfg_props("raUser", "");

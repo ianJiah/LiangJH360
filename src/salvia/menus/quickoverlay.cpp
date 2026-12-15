@@ -278,6 +278,58 @@ void DrawTopPill(SDL_Surface* surface, const char* title, SDL_Color text_color)
                           pill_x + pill_w / 2, pill_y + pill_h / 2, text_color);
 }
 
+// 纯 C++ 32 位软件最近邻缩放绘制：避免 Win32 旧版 SDL.dll 中 SDL_SoftStretch 的
+// 运行时汇编桩触发 DEP(0xC0000005) 崩溃，并确保目标区域的 Alpha 通道不透明。
+void StretchSurfaceNearest32(SDL_Surface* src, SDL_Surface* dst, const SDL_Rect& dst_rect)
+{
+    if (src == NULL || dst == NULL || src->w <= 0 || src->h <= 0 || dst_rect.w <= 0 || dst_rect.h <= 0)
+        return;
+    if (src->format == NULL || dst->format == NULL ||
+        src->format->BytesPerPixel != 4 || dst->format->BytesPerPixel != 4)
+        return;
+
+    int x0 = (int)dst_rect.x;
+    int y0 = (int)dst_rect.y;
+    int w = (int)dst_rect.w;
+    int h = (int)dst_rect.h;
+    int clip_x0 = (x0 < 0) ? 0 : x0;
+    int clip_y0 = (y0 < 0) ? 0 : y0;
+    int clip_x1 = (x0 + w > dst->w) ? dst->w : (x0 + w);
+    int clip_y1 = (y0 + h > dst->h) ? dst->h : (y0 + h);
+    if (clip_x0 >= clip_x1 || clip_y0 >= clip_y1)
+        return;
+
+    bool lock_src = SDL_MUSTLOCK(src) != 0;
+    bool lock_dst = SDL_MUSTLOCK(dst) != 0;
+    if (lock_src && SDL_LockSurface(src) != 0)
+        return;
+    if (lock_dst && SDL_LockSurface(dst) != 0)
+    {
+        if (lock_src) SDL_UnlockSurface(src);
+        return;
+    }
+
+    const Uint32 alpha_mask = dst->format->Amask;
+    for (int y = clip_y0; y < clip_y1; ++y)
+    {
+        int sy = ((y - y0) * src->h) / h;
+        if (sy < 0) sy = 0;
+        if (sy >= src->h) sy = src->h - 1;
+        const Uint32* srow = (const Uint32*)((const Uint8*)src->pixels + sy * src->pitch);
+        Uint32* drow = (Uint32*)((Uint8*)dst->pixels + y * dst->pitch);
+        for (int x = clip_x0; x < clip_x1; ++x)
+        {
+            int sx = ((x - x0) * src->w) / w;
+            if (sx < 0) sx = 0;
+            if (sx >= src->w) sx = src->w - 1;
+            drow[x] = srow[sx] | alpha_mask;
+        }
+    }
+
+    if (lock_dst) SDL_UnlockSurface(dst);
+    if (lock_src) SDL_UnlockSurface(src);
+}
+
 void DrawSlotSelector(SDL_Surface* surface, int selected, bool confirm_overwrite,
                       SDL_Color text_color, SDL_Color muted_color, SDL_Color green_color)
 {
@@ -309,13 +361,19 @@ void DrawSlotSelector(SDL_Surface* surface, int selected, bool confirm_overwrite
         thumb_rect.w = (Uint16)(card_w - 24);
         thumb_rect.h = 132;
 
-        std::string image_path = SlotStatePath(slot) + STATE_IMG_EXT;
-        SDL_Surface* thumb = IMG_Load(image_path.c_str());
+        std::string image_path = Constant::checkPath(SlotStatePath(slot) + STATE_IMG_EXT);
+        SDL_Surface* raw_thumb = IMG_Load(image_path.c_str());
         bool has_state = SlotStateExists(slot);
-        if (thumb != NULL)
+        if (raw_thumb != NULL)
         {
-            SDL_SoftStretch(thumb, NULL, surface, &thumb_rect);
-            SDL_FreeSurface(thumb);
+            // IMG_Load 读取的 PNG 通常为 24 位 RGB，先转换为与叠加层一致的 32 位格式再绘制
+            SDL_Surface* thumb = SDL_ConvertSurface(raw_thumb, surface->format, SDL_SWSURFACE);
+            SDL_FreeSurface(raw_thumb);
+            if (thumb != NULL)
+            {
+                StretchSurfaceNearest32(thumb, surface, thumb_rect);
+                SDL_FreeSurface(thumb);
+            }
         }
         else
         {
@@ -591,8 +649,10 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
                 else if (SlotStateExists(slot_selected))
                 {
                     gameMenu->statesSram.saveContext.g_currentSlot = slot_selected;
-                    gameMenu->statesSram.loadState();
+                    std::string loadErr = gameMenu->statesSram.loadState();
                     CloseOverlayToGame(gameMenu, mode, selected, confirm_overwrite);
+                    if (!loadErr.empty())
+                        gameMenu->showSystemMessage(loadErr, 3000);
                     return true;
                 }
             }

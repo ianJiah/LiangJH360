@@ -2,6 +2,7 @@
 
 #define PICOJSON_USE_RVALUE_REFERENCE 0   // VS2010 no soporta noexcept (ver scrapper.cpp)
 #include <http/picojson.h>
+#include "core_identity.h"
 
 // Logica de red y resolucion de ficheros .cht (localizar / descargar el .cht correcto),
 // extraida de salvia.cpp para separar responsabilidades.
@@ -147,6 +148,27 @@ static bool fetchToFileSafe(CurlClient& dl, const std::string& url, const std::s
 	return true;
 }
 
+/* LiangJH 兼容兜底：优先使用默认核心目录 .cht，未命中时再探测 data\cheats\<core_key>\<rom>.cht */
+static std::string resolveCoreKeyCheatFallback(const std::string& fallbackByName){
+	FILE* fFallback = fopen(fallbackByName.c_str(), "rb");
+	if (fFallback != NULL) {
+		fclose(fFallback);
+		return fallbackByName;
+	}
+	const std::string coreKey = CoreIdentity::ResolveCoreKey(Constant::getAppExecutable());
+	if (!coreKey.empty()) {
+		dirutil dir;
+		std::string byCoreKey = cheatsDataDir(coreKey.c_str()) + Constant::getFileSep() +
+		                        dir.getFileName(fallbackByName);
+		FILE* fCoreKey = fopen(byCoreKey.c_str(), "rb");
+		if (fCoreKey != NULL) {
+			fclose(fCoreKey);
+			return byCoreKey;
+		}
+	}
+	return fallbackByName;
+}
+
 // Resuelve la ruta del .cht al cargar el juego: primero el descargado con nombre de hash
 // (cheatHashedPath); si no, por CRC via .rdb (nombre canonico No-Intro); si no, el .cht
 // por nombre de ROM (fallbackByName), que es donde el usuario deja los suyos a mano.
@@ -156,9 +178,9 @@ static std::string resolveCheatPath(const std::string& fallbackByName){
 		if (!porHash.empty() && dirutil::fileExists(porHash.c_str()))
 			return porHash;
 	}
-	if (g_currentRomCrc == 0) return fallbackByName;
+	if (g_currentRomCrc == 0) return resolveCoreKeyCheatFallback(fallbackByName);
 	std::string sys = getRdbSystemName();
-	if (sys.empty()) return fallbackByName;
+	if (sys.empty()) return resolveCoreKeyCheatFallback(fallbackByName);
 
 	std::string rdbPath = rdbLocalPath(sys);
 
@@ -169,7 +191,8 @@ static std::string resolveCheatPath(const std::string& fallbackByName){
 		if (dir.fileExists(byCrc.c_str()))
 			return byCrc;
 	}
-	return fallbackByName;
+
+	return resolveCoreKeyCheatFallback(fallbackByName);
 }
 
 // Puntua la coincidencia de region entre dos nombres (tokens de region en comun); mayor =

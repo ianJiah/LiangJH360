@@ -356,15 +356,15 @@ int main(int argc, char* argv[])
     for (int i = 1; i < argc; ++i)
     {
         if (strcmp(argv[i], "--frames") == 0 && i + 1 < argc)
-            max_frames = atoi(argv[i + 1]);
+            max_frames = atoi(argv[++i]);
         else if (strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc)
-            screenshot_path = argv[i + 1];
+            screenshot_path = argv[++i];
         else if (strcmp(argv[i], "--lang") == 0 && i + 1 < argc)
-            initial_language = (strcmp(argv[i + 1], "en") == 0) ? 1 : 0;
+            initial_language = (strcmp(argv[++i], "en") == 0) ? 1 : 0;
         else if (strcmp(argv[i], "--category") == 0 && i + 1 < argc)
-            initial_category = atoi(argv[i + 1]);
+            initial_category = atoi(argv[++i]);
         else if (strcmp(argv[i], "--page") == 0 && i + 1 < argc)
-            initial_page = atoi(argv[i + 1]);
+            initial_page = atoi(argv[++i]);
         else if (strcmp(argv[i], "--auto-launch") == 0)
             auto_launch = true;
         else if (strcmp(argv[i], "--dump-roms") == 0)

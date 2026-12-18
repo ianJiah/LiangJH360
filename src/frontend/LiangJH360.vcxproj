@@ -73,8 +73,13 @@
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Platform)'=='Xbox 360'">
     <Deploy>
+      <DeploymentType>CopyToHardDrive</DeploymentType>
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </Deploy>
+    <ImageXex>
+      <ConfigurationFile>$(MSBuildProjectDirectory)\xex\xex.xml</ConfigurationFile>
+      <AdditionalSections>FF4C0360=$(IntDir)LiangJH360.spa</AdditionalSections>
+    </ImageXex>
     <Link>
       <AdditionalDependencies>d3d9.lib;d3dx9.lib;xnet.lib;xgraphics.lib;xaudio2.lib;xmcore.lib;libSDLx360.lib;SDL_ttf360.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(LJHRootDir)third_party\libs\libSDLx360\Release;$(LJHRootDir)third_party\libs\SDL_ttf360\Release;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
@@ -91,12 +96,12 @@
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Xbox 360'">
     <OutDir>$(LJHRootDir)build\bin\$(Platform)\$(Configuration)\</OutDir>
     <IntDir>$(LJHRootDir)build\obj\LiangJH360\$(Configuration)\$(Platform)\</IntDir>
-    <ImageXexOutput>$(OutDir)$(TargetName)$(ImageExt)</ImageXexOutput>
+    <ImageXexOutput>$(OutDir)default$(ImageExt)</ImageXexOutput>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Xbox 360'">
     <OutDir>$(LJHRootDir)build\bin\$(Platform)\$(Configuration)\</OutDir>
     <IntDir>$(LJHRootDir)build\obj\LiangJH360\$(Configuration)\$(Platform)\</IntDir>
-    <ImageXexOutput>$(OutDir)$(TargetName)$(ImageExt)</ImageXexOutput>
+    <ImageXexOutput>$(OutDir)default$(ImageExt)</ImageXexOutput>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <ClCompile>
@@ -157,4 +162,13 @@
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets" />
+  <Target Name="BuildLiangJHSpa"
+          BeforeTargets="ImageXex"
+          Condition="'$(Platform)'=='Xbox 360'"
+          Inputs="$(MSBuildProjectDirectory)\xex\LiangJH360.xlast;$(MSBuildProjectDirectory)\xex\icon_64.png;$(MSBuildProjectDirectory)\xex\xex.xml"
+          Outputs="$(IntDir)LiangJH360.spa">
+    <MakeDir Directories="$(IntDir)" />
+    <Exec Command="&quot;$(RxdkBinDir)\spac.exe&quot; -nologo -forceoverwrite -noh -o &quot;$(IntDir)LiangJH360.spa&quot; &quot;$(MSBuildProjectDirectory)\xex\LiangJH360.xlast&quot;" />
+    <Delete Files="$(ImagePath)" Condition="Exists('$(ImagePath)')" />
+  </Target>
 </Project>

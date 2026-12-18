@@ -4,6 +4,10 @@
 
 #include <xtl.h>
 
+#ifndef INVALID_FILE_ATTRIBUTES
+#define INVALID_FILE_ATTRIBUTES ((DWORD)-1)
+#endif
+
 bool PlatformLauncher::LaunchGame(const char* core_image_path, const LaunchContext& ctx,
                                   bool wait_exit)
 {
@@ -29,7 +33,11 @@ bool PlatformLauncher::ReturnToMenu(const LaunchContext& ctx)
     if (result != 0)
         return false;
 
-    XLaunchNewImage("game:\\LiangJH360.xex", 0);
+    /* 优先跳回 Aurora 标准主入口 default.xex，兼容旧版 LiangJH360.xex 命名。 */
+    if (GetFileAttributesA("game:\\default.xex") != INVALID_FILE_ATTRIBUTES)
+        XLaunchNewImage("game:\\default.xex", 0);
+    else
+        XLaunchNewImage("game:\\LiangJH360.xex", 0);
     return true;
 }
 

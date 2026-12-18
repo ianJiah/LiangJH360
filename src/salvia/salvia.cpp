@@ -149,6 +149,9 @@ t_rom_paths romPaths;
 /* LiangJH CoreRunner 模式下保存的启动上下文（用于“换个游戏”回跳）。 */
 LaunchContext g_liangjhLaunchContext;
 bool g_liangjhHasLaunchContext = false;
+/* XGetLaunchData 只允许在进程启动阶段可靠读取一次。缓存读取结果，避免
+ * GameMenu 初始化和 loadGameAtStart 重复消费启动数据。 */
+static bool g_liangjhLaunchContextRead = false;
 extern bool g_liangjhCaptureOverlay;
 extern bool g_liangjhSlotTest;
 /* 街机核心一键投币脉冲计数（帧数）：倒计时期间对 port 0 注入 JOYPAD_SELECT。 */
@@ -2804,15 +2807,33 @@ int launchGame(std::string rompath, bool tmpDelete){
 /* LiangJH CoreRunner：读取前端传入的 512 字节 LaunchContext。 */
 static bool readLiangJHLaunchContext(int argc, char* argv[], LaunchContext* ctx)
 {
+	if (ctx == NULL)
+		return false;
+	if (g_liangjhLaunchContextRead) {
+		if (g_liangjhHasLaunchContext)
+			*ctx = g_liangjhLaunchContext;
+		return g_liangjhHasLaunchContext;
+	}
+	g_liangjhLaunchContextRead = true;
 #ifdef _XBOX
 	DWORD size = 0;
-	if (XGetLaunchDataSize(&size) != ERROR_SUCCESS)
+	if (XGetLaunchDataSize(&size) != ERROR_SUCCESS) {
+		LOG_WARN("LaunchContext: XGetLaunchDataSize failed\n");
 		return false;
+	}
+	LOG_INFO("LaunchContext: Xbox launch data size=%lu expected=%u\n",
+			(unsigned long)size, (unsigned)sizeof(LaunchContext));
 	if (size != sizeof(LaunchContext))
 		return false;
 	if (XGetLaunchData(ctx, sizeof(LaunchContext)) != ERROR_SUCCESS)
 		return false;
-	return ctx->magic == LJ_LAUNCH_MAGIC;
+	if (ctx->magic != LJ_LAUNCH_MAGIC)
+		return false;
+	g_liangjhLaunchContext = *ctx;
+	g_liangjhHasLaunchContext = true;
+	LOG_INFO("LaunchContext: mode=%lu rom=%s\n",
+			(unsigned long)ctx->mode, ctx->rom_path);
+	return true;
 #else
 	std::string context_path;
 	for (int i = 1; i < argc; ++i)
@@ -2833,7 +2854,11 @@ static bool readLiangJHLaunchContext(int argc, char* argv[], LaunchContext* ctx)
 	fclose(file);
 	if (read_bytes != sizeof(LaunchContext))
 		return false;
-	return ctx->magic == LJ_LAUNCH_MAGIC;
+	if (ctx->magic != LJ_LAUNCH_MAGIC)
+		return false;
+	g_liangjhLaunchContext = *ctx;
+	g_liangjhHasLaunchContext = true;
+	return true;
 #endif
 }
 
@@ -2842,8 +2867,7 @@ bool loadGameAtStart(int argc, char *argv[]){
 
 	LaunchContext ljctx;
 	if (readLiangJHLaunchContext(argc, argv, &ljctx)) {
-		g_liangjhLaunchContext = ljctx;
-		g_liangjhHasLaunchContext = true;
+		ljctx = g_liangjhLaunchContext;
 		LOG_DEBUG("LiangJH LaunchContext: mode=%u rom=%s lang=%s slot=%u\n",
 				  (unsigned)ljctx.mode, ljctx.rom_path, ljctx.lang_code, (unsigned)ljctx.auto_load_slot);
 		if (ljctx.mode == MODE_LAUNCH_GAME && ljctx.rom_path[0] != '\0') {
@@ -2858,7 +2882,7 @@ bool loadGameAtStart(int argc, char *argv[]){
 					cfgEmu->aspectRatio = 0;
 					cfgEmu->shaderMode = 0;
 				}
-				int targetRatio = (ljctx.aspect_ratio == 1) ? RATIO_16_9 : RATIO_4_3;
+				int targetRatio = liangjhAspectModeToSalviaRatio((int)ljctx.aspect_ratio);
 				if (gameMenu->current_ratio != NULL)
 					*gameMenu->current_ratio = targetRatio;
 				#ifdef SALVIA_GPU_VIDEO
@@ -2955,24 +2979,9 @@ bool loadGameAtStart(int argc, char *argv[]){
 	std::string romToLaunch;
 
 	#ifdef _XBOX
-		DWORD dwLaunchDataSize = 0;    
-		DWORD dwStatus = XGetLaunchDataSize( &dwLaunchDataSize );
-		if( dwStatus == ERROR_SUCCESS ){
-			BYTE* pLaunchData = new BYTE [ dwLaunchDataSize ];
-			dwStatus = XGetLaunchData( pLaunchData, dwLaunchDataSize );
-			romToLaunch = (char*)pLaunchData;
-			LOG_DEBUG("Parametros recibidos: %s\n", romToLaunch.c_str());
-			//If we come from an exception, don't launch anything
-			if (START_FROM_EXCEPTION.compare(romToLaunch) == 0){
-				LOG_DEBUG("Starting emulator from a previous exception");
-				g_start_from_exception = true;
-			} else {
-				ret = launchGame(romToLaunch) == 1;	
-			}
-		} else if (dwStatus == ERROR_NOT_FOUND) {
-			// El programa se lanzo normalmente (sin XSetLaunchData)
-			LOG_DEBUG("No se encontraron datos de lanzamiento.\n");
-		}
+		/* Xbox 端启动数据已在 readLiangJHLaunchContext 中读取并缓存。
+		 * 不再回退到旧的字符串 XGetLaunchData 读取路径。 */
+		LOG_INFO("No structured LaunchContext; starting without ROM\n");
 	#else 
 		if (argc > 1){
 			romToLaunch = argv[1];
@@ -3098,16 +3107,10 @@ void liangjhTriggerCoinPulse(GameMenu* menu, int frames)
 void liangjhReturnToFrontend()
 {
 	if (gameMenu != NULL) {
-		if (gameMenu->statesSram.saveSram(romPaths.sram.c_str(), true)) {
-			Uint32 start = SDL_GetTicks();
-			while (SDL_GetTicks() - start < 2000) {
-				SDL_mutexP(gameMenu->statesSram.saveContext.g_saveQueue.saveMutex);
-				bool busy = (gameMenu->statesSram.saveContext.g_saveQueue.buffer != NULL);
-				SDL_mutexV(gameMenu->statesSram.saveContext.g_saveQueue.saveMutex);
-				if (!busy) break;
-				SDL_Delay(20);
-			}
-		}
+		/* saveSram() 已经复制数据并交给后台线程压缩写盘。Xbox 端随后
+		 * 立即执行 XLaunchNewImage，等待队列清空会把“换游戏”阻塞最多 2 秒，
+		 * 而且不会提高数据安全性。后台线程继续完成本次 SRAM 写入。 */
+		gameMenu->statesSram.saveSram(romPaths.sram.c_str(), true);
 	}
 
 	LaunchContext ctx = g_liangjhLaunchContext;
@@ -3117,7 +3120,7 @@ void liangjhReturnToFrontend()
 
 	if (gameMenu != NULL) {
 		if (gameMenu->current_ratio != NULL)
-			ctx.aspect_ratio = (*gameMenu->current_ratio == RATIO_16_9) ? 1 : 0;
+			ctx.aspect_ratio = (uint8_t)liangjhSalviaRatioToAspectMode(*gameMenu->current_ratio);
 		#ifdef SALVIA_GPU_VIDEO
 		if (gameMenu->current_shader != NULL) {
 			ctx.scanlines_enabled =

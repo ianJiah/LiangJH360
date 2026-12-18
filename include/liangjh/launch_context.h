@@ -17,6 +17,19 @@ enum LaunchMode
     MODE_RETURN_MENU = 2  /* 从子核心退出并返回主海报墙 */
 };
 
+/*
+ * 画面比例预设（存储在 LaunchContext::aspect_ratio 与 liangjh360.cfg）。
+ * 保留 0=4:3、1=铺满全屏 以兼容旧版配置文件。
+ */
+enum AspectRatioMode
+{
+    ASPECT_MODE_4_3   = 0, /* 经典 4:3 */
+    ASPECT_MODE_FILL  = 1, /* 铺满全屏（无黑边拉伸填满） */
+    ASPECT_MODE_16_9  = 2, /* 经典 16:9 */
+    ASPECT_MODE_3_2   = 3, /* 经典 3:2 */
+    ASPECT_MODE_COUNT = 4
+};
+
 #pragma pack(push, 1)
 struct LaunchContext
 {
@@ -24,7 +37,7 @@ struct LaunchContext
     uint32_t mode;              /* LaunchMode */
     char     rom_path[260];     /* 目标 ROM 路径，如 "usb:\\Roms\\nes\\contra.zip" */
     char     lang_code[8];      /* "zh_CN" / "en_US" */
-    uint8_t  aspect_ratio;      /* 0 = 4:3, 1 = 全屏 */
+    uint8_t  aspect_ratio;      /* AspectRatioMode: 0=4:3, 1=铺满, 2=16:9, 3=3:2 */
     uint8_t  scanlines_enabled; /* 0 = 关, 1 = 开 */
     uint8_t  auto_load_slot;    /* 0xFF = 正常启动, 0~2 = 直接读取存档槽 */
     uint8_t  reserved;
@@ -37,6 +50,38 @@ struct LaunchContext
 
 /* C++03 兼容的编译期尺寸断言：若结构体不是 512 字节则编译失败。 */
 typedef char LaunchContextSizeCheck[(sizeof(LaunchContext) == 512) ? 1 : -1];
+
+inline int NormalizeAspectRatioMode(int mode)
+{
+    if (mode < 0 || mode >= ASPECT_MODE_COUNT)
+        return ASPECT_MODE_4_3;
+    return mode;
+}
+
+/* UI 切换顺序：经典 4:3 -> 经典 3:2 -> 经典 16:9 -> 铺满全屏。 */
+inline int StepAspectRatioMode(int current, int delta)
+{
+    static const int kOrder[ASPECT_MODE_COUNT] = {
+        ASPECT_MODE_4_3,
+        ASPECT_MODE_3_2,
+        ASPECT_MODE_16_9,
+        ASPECT_MODE_FILL
+    };
+    const int normalized = NormalizeAspectRatioMode(current);
+    int idx = 0;
+    for (int i = 0; i < ASPECT_MODE_COUNT; ++i)
+    {
+        if (kOrder[i] == normalized)
+        {
+            idx = i;
+            break;
+        }
+    }
+    int next = (idx + delta) % ASPECT_MODE_COUNT;
+    if (next < 0)
+        next += ASPECT_MODE_COUNT;
+    return kOrder[next];
+}
 
 inline void LaunchContext_Init(LaunchContext* ctx)
 {

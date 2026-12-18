@@ -29,7 +29,7 @@ Logger::Logger(const char* filename) {
 }
 
 void Logger::write(int level, const char* fmt, ...) {
-	#ifndef DEBUG_LOG
+	#if !defined(DEBUG_LOG) && !defined(_XBOX)
 		return;
 	#else
 		if (!fmt || level < errorLevel || level >= L_MAX) return;
@@ -101,6 +101,19 @@ void Logger::write(int level, const char* fmt, ...) {
 		if (ptr == nullptr) {
 			OutputDebugStringA("\n");
 		}
+
+#ifdef _XBOX
+		/* Release 版没有调试器时也保留一份可从 HDD1 取出的核心日志。 */
+		FILE* logFile = fopen("game:\\liangjh_core.log", "a");
+		if (logFile == NULL)
+			logFile = fopen("liangjh_core.log", "a");
+		if (logFile != NULL) {
+			fprintf(logFile, "%s%s%s%s", timestamp, levelStr, finalBuffer,
+					(ptr == nullptr) ? "\n" : "");
+			fflush(logFile);
+			fclose(logFile);
+		}
+#endif
 
 		/*Fileio fileio;
 		fileio.writeToFile(logFilepath, finalBuffer, strlen(finalBuffer), 1);*/

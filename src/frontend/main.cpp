@@ -360,6 +360,26 @@ static int RunP2Test()
         audio.Shutdown();
     }
 
+    /* 4. 画面比例 4 档归一化与渐进宽屏切换顺序（4:3 <-> 3:2 <-> 16:9 <-> 铺满）。 */
+    if (NormalizeAspectRatioMode(-1) != ASPECT_MODE_4_3 ||
+        NormalizeAspectRatioMode(99) != ASPECT_MODE_4_3 ||
+        NormalizeAspectRatioMode(ASPECT_MODE_FILL) != ASPECT_MODE_FILL ||
+        NormalizeAspectRatioMode(ASPECT_MODE_16_9) != ASPECT_MODE_16_9 ||
+        NormalizeAspectRatioMode(ASPECT_MODE_3_2) != ASPECT_MODE_3_2)
+    {
+        printf("FAIL p2 aspect normalize\n");
+        ++failures;
+    }
+    if (StepAspectRatioMode(ASPECT_MODE_4_3, 1) != ASPECT_MODE_3_2 ||
+        StepAspectRatioMode(ASPECT_MODE_3_2, 1) != ASPECT_MODE_16_9 ||
+        StepAspectRatioMode(ASPECT_MODE_16_9, 1) != ASPECT_MODE_FILL ||
+        StepAspectRatioMode(ASPECT_MODE_FILL, 1) != ASPECT_MODE_4_3 ||
+        StepAspectRatioMode(ASPECT_MODE_4_3, -1) != ASPECT_MODE_FILL)
+    {
+        printf("FAIL p2 aspect step\n");
+        ++failures;
+    }
+
     printf(failures == 0 ? "P2_TEST_OK\n" : "P2_TEST_FAIL\n");
     return failures;
 }

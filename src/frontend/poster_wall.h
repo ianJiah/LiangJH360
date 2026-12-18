@@ -126,7 +126,7 @@ private:
     int         focus_;
     int         page_count_;
     int         language_;   /* 0 = zh_CN, 1 = en_US */
-    int         aspect_ratio_;      /* 0 = 经典 4:3, 1 = 铺满全屏 */
+    int         aspect_ratio_;      /* AspectRatioMode: 0=4:3, 1=铺满全屏, 2=16:9, 3=3:2 */
     int         scanlines_enabled_; /* 0 = 关, 1 = 开 */
     int         ui_sound_enabled_;  /* 0 = 关, 1 = 开 */
     int         sidebar_sel_;       /* 侧栏光标：0~5 机种，6 = 最近，7 = Xbox 设置入口 */

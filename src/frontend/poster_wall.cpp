@@ -199,6 +199,19 @@ bool FileExists(const std::string& path)
     return GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES;
 }
 
+const char* AspectModeLabel(int mode, int language)
+{
+    const bool en = (language != 0);
+    switch (NormalizeAspectRatioMode(mode))
+    {
+    case ASPECT_MODE_3_2:  return en ? "Classic 3:2"  : "经典 3:2";
+    case ASPECT_MODE_16_9: return en ? "Classic 16:9" : "经典 16:9";
+    case ASPECT_MODE_FILL: return en ? "Fill Screen"  : "铺满全屏";
+    case ASPECT_MODE_4_3:
+    default:               return en ? "Classic 4:3"  : "经典 4:3";
+    }
+}
+
 std::string ExeDirectory()
 {
 #ifdef _XBOX
@@ -608,7 +621,7 @@ void PosterWall::ApplyReturnContext(const LaunchContext& ctx)
         return;
 
     bool cfg_changed = false;
-    int ret_aspect = (ctx.aspect_ratio == 1) ? 1 : 0;
+    int ret_aspect = NormalizeAspectRatioMode((int)ctx.aspect_ratio);
     int ret_scan = (ctx.scanlines_enabled == 1) ? 1 : 0;
     if (ret_aspect != aspect_ratio_) { aspect_ratio_ = ret_aspect; cfg_changed = true; }
     if (ret_scan != scanlines_enabled_) { scanlines_enabled_ = ret_scan; cfg_changed = true; }
@@ -892,7 +905,7 @@ void PosterWall::LoadConfig()
         if (key == "ui_language")
             language_ = (val.compare(0, 2, "en") == 0) ? 1 : 0;
         else if (key == "aspect_ratio")
-            aspect_ratio_ = (atoi(val.c_str()) == 1) ? 1 : 0;
+            aspect_ratio_ = NormalizeAspectRatioMode(atoi(val.c_str()));
         else if (key == "scanlines_enabled")
             scanlines_enabled_ = (atoi(val.c_str()) == 1) ? 1 : 0;
         else if (key == "ui_sound_enabled")
@@ -1225,11 +1238,11 @@ void PosterWall::PollInput()
             else if (settings_sel_ == 1)
             {
                 ui_audio_.PlaySfx(UI_SFX_CONFIRM);
-                aspect_ratio_ = (aspect_ratio_ == 0) ? 1 : 0;
+                int step = left_edge ? -1 : 1;
+                aspect_ratio_ = StepAspectRatioMode(aspect_ratio_, step);
                 SaveConfig();
-                toast_ = (aspect_ratio_ == 0)
-                    ? T("画面比例：经典 4:3", "Aspect: Classic 4:3")
-                    : T("画面比例：铺满全屏", "Aspect: Fullscreen");
+                toast_ = std::string(T("画面比例：", "Aspect: ")) +
+                         AspectModeLabel(aspect_ratio_, language_);
                 toast_timer_ = 1.6f;
             }
             else if (settings_sel_ == 2)
@@ -1452,7 +1465,7 @@ void PosterWall::TriggerLaunch(uint8_t auto_load_slot)
     ctx.rom_path[sizeof(ctx.rom_path) - 1] = '\0';
     strncpy(ctx.lang_code, (language_ == 0) ? "zh_CN" : "en_US", sizeof(ctx.lang_code) - 1);
     ctx.lang_code[sizeof(ctx.lang_code) - 1] = '\0';
-    ctx.aspect_ratio = (aspect_ratio_ == 1) ? 1 : 0;
+    ctx.aspect_ratio = (uint8_t)NormalizeAspectRatioMode(aspect_ratio_);
     ctx.scanlines_enabled = (scanlines_enabled_ == 1) ? 1 : 0;
     ctx.auto_load_slot = auto_load_slot;
     ctx.last_category_idx = category_;
@@ -2010,7 +2023,7 @@ void PosterWall::RenderSettings(D3D9Canvas& canvas)
 
     const char* item_values[6];
     item_values[0] = (language_ == 0) ? T("简体中文", "English") : T("English", "简体中文");
-    item_values[1] = (aspect_ratio_ == 0) ? T("经典 4:3", "Classic 4:3") : T("铺满全屏", "Fullscreen");
+    item_values[1] = AspectModeLabel(aspect_ratio_, language_);
     item_values[2] = (scanlines_enabled_ == 1) ? T("开启", "ON") : T("关闭", "OFF");
     item_values[3] = (ui_sound_enabled_ == 1) ? T("开启", "ON") : T("关闭", "OFF");
     item_values[4] = T("A 确认", "A OK");

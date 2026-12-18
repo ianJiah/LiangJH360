@@ -7,11 +7,11 @@
  *
  * Xbox 360:
  *   前端通过 XSetLaunchData 写入 LaunchContext，然后调用 XLaunchNewImage
- *   冷启动 cores\core_*.xex；子核心退出时同样回写并跳回 LiangJH360.xex。
+ *   冷启动 game:\core_*.xex；子核心退出时同样回写并跳回 default.xex（兼容回退 LiangJH360.xex）。
  *
  * Windows:
  *   前端把 LaunchContext 写入临时文件，通过 "--launch-context <file>"
- *   命令行参数启动 cores\core_*.exe。
+ *   命令行参数启动同目录 core_*.exe。
  */
 class PlatformLauncher
 {

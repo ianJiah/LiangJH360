@@ -917,18 +917,24 @@ static void XBOX_UpdateVertexBuffer(int tex_w, int tex_h, float aspect_ratio)
 	}
 
 	if (g_display_fullscreen) {
-		/* Scale to fill screen maintaining aspect ratio */
-		float bb_ratio = bbw / bbh;
-
-		if (aspect_ratio <= 0.0f)
-			aspect_ratio = (float)tex_w / (float)tex_h;
-
-		if (aspect_ratio > bb_ratio) {
+		if (aspect_ratio < 0.0f) {
+			/* RATIO_FILL (-1): stretch to fill the entire backbuffer without bars. */
 			display_w = bbw;
-			display_h = bbw / aspect_ratio;
-		} else {
 			display_h = bbh;
-			display_w = bbh * aspect_ratio;
+		} else {
+			/* Scale to fill screen maintaining aspect ratio */
+			float bb_ratio = bbw / bbh;
+
+			if (aspect_ratio == 0.0f)
+				aspect_ratio = (tex_h > 0) ? ((float)tex_w / (float)tex_h) : bb_ratio;
+
+			if (aspect_ratio > bb_ratio) {
+				display_w = bbw;
+				display_h = bbw / aspect_ratio;
+			} else {
+				display_h = bbh;
+				display_w = bbh * aspect_ratio;
+			}
 		}
 	} else {
 		/* Pixel perfect: exact size based on effect scale factor */
@@ -938,6 +944,8 @@ static void XBOX_UpdateVertexBuffer(int tex_w, int tex_h, float aspect_ratio)
 		   se salta el auto-calculo y puede salirse de pantalla (g_display_overflow ya es true). */
 		int fixed = (g_display_scale_type >= 2) ? (g_display_scale_type - 1) : 0;
 		if (fixed > 0) scale = fixed;
+		if (aspect_ratio < 0.0f && bbh > 0.0f)
+			aspect_ratio = bbw / bbh;
 
 		if (aspect_ratio > 0.0f && tex_w > 0 && tex_h > 0) {
 			/* Aspect ratio definido (4:3, 16:9, etc.): Y entero (crisp scanlines),

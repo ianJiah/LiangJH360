@@ -528,17 +528,25 @@ static void UpdateVertexBuffer(int tex_w, int tex_h, float aspect_ratio)
     if (g_rotation & 1) { int t = tex_w; tex_w = tex_h; tex_h = t; }
 
     if (g_fullscreen) {
-        bb_ratio = bbw / bbh;
-        if (aspect_ratio <= 0.0f)
-            aspect_ratio = (float)tex_w / (float)tex_h;
-        if (aspect_ratio > bb_ratio) { display_w = bbw; display_h = bbw / aspect_ratio; }
-        else                         { display_h = bbh; display_w = bbh * aspect_ratio; }
+        if (aspect_ratio < 0.0f) {
+            /* RATIO_FILL (-1): 铺满整个后备缓冲，不留黑边。 */
+            display_w = bbw;
+            display_h = bbh;
+        } else {
+            bb_ratio = bbw / bbh;
+            if (aspect_ratio == 0.0f)
+                aspect_ratio = (tex_h > 0) ? ((float)tex_w / (float)tex_h) : bb_ratio;
+            if (aspect_ratio > bb_ratio) { display_w = bbw; display_h = bbw / aspect_ratio; }
+            else                         { display_h = bbh; display_w = bbh * aspect_ratio; }
+        }
     } else {
         int scale = EffectScale();
         /* Modos de escala entera FIJA 1x..5x (g_scale_type 2..6): factor fijo, se salta
            el auto-calculo y puede salirse de pantalla (g_overflow ya es true). */
         int fixed = (g_scale_type >= 2) ? (g_scale_type - 1) : 0;
         if (fixed > 0) scale = fixed;
+        if (aspect_ratio < 0.0f && bbh > 0.0f)
+            aspect_ratio = bbw / bbh;
         if (aspect_ratio > 0.0f && tex_w > 0 && tex_h > 0) {
             if (fixed == 0 && (scale == 1 || g_overflow)) {
                 int mh = (int)floor(bbh / (float)tex_h);

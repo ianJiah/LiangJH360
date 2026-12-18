@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<XboxLiveSubmissionProject Version="2.0.5303.0" xmlns="http://www.xboxlive.com/xlast">
+  <GameConfigProject clsid="{77E1A64F-5837-489B-AF8E-E4BA0FDACE7D}" name="LiangJH360" titleName="LiangJH360" multiplayer="false" projectVersion="1.05.0000.0" titleId="0xFF4C0360" titleType="1" schemaVersion="1.03.0000.0">
+    <ProductInformation offlinePlayersMax="4" systemLinkPlayersMax="0" livePlayersMax="0" publisherStringId="2" developerStringId="3" sellTextStringId="4" genreTextStringId="5">
+      <Platform name="Xbox 360" id="2"/>
+    </ProductInformation>
+    <LocalizedStrings clsid="{BB833025-27FE-4BBD-87B6-DECD32039CED}" nextId="10" defaultLocale="en-US">
+      <SupportedLocale locale="en-US"/>
+      <SupportedLocale locale="zh-CHT"/>
+      <LocalizedString clsid="{F88D7D87-B2C0-452D-977D-297D70400AFF}" id="32768" friendlyName="X_STRINGID_TITLENAME">
+        <Translation locale="en-US">LiangJH360</Translation>
+        <Translation locale="zh-CHT">LiangJH360</Translation>
+      </LocalizedString>
+      <LocalizedString clsid="{F88D7D87-B2C0-452D-977D-297D70400AFF}" id="32512" friendlyName="X_STRINGID_GAMETYPE">
+        <Translation locale="en-US">Game Type</Translation>
+        <Translation locale="zh-CHT">遊戲類型</Translation>
+      </LocalizedString>
+      <LocalizedString clsid="{F88D7D87-B2C0-452D-977D-297D70400AFF}" id="32513" friendlyName="X_STRINGID_RANKED">
+        <Translation locale="en-US">Ranked Match</Translation>
+        <Translation locale="zh-CHT">等級配對</Translation>
+      </LocalizedString>
+      <LocalizedString clsid="{F88D7D87-B2C0-452D-977D-297D70400AFF}" id="32514" friendlyName="X_STRINGID_STANDARD">
+        <Translation locale="en-US">Player Match</Translation>
+        <Translation locale="zh-CHT">玩家配對</Translation>
+      </LocalizedString>
+      <LocalizedString clsid="{F88D7D87-B2C0-452D-977D-297D70400AFF}" id="2" friendlyName="X_STRINGID_PUBLISHER">
+        <Translation locale="en-US">LiangJH360</Translation>
+        <Translation locale="zh-CHT">LiangJH360</Translation>
+      </LocalizedString>
+      <LocalizedString clsid="{F88D7D87-B2C0-452D-977D-297D70400AFF}" id="3" friendlyName="X_STRINGID_DEVELOPER">
+        <Translation locale="en-US">LiangJH360</Translation>
+        <Translation locale="zh-CHT">LiangJH360</Translation>
+      </LocalizedString>
+      <LocalizedString clsid="{F88D7D87-B2C0-452D-977D-297D70400AFF}" id="4" friendlyName="X_STRINGID_SELL">
+        <Translation locale="en-US">Multi-System Retro Emulator Frontend (FC / MD / GBA / SFC / Arcade / PS1)</Translation>
+        <Translation locale="zh-CHT">多機種懷舊模擬器前端（FC / MD / GBA / SFC / 街機 / PS1）</Translation>
+      </LocalizedString>
+      <LocalizedString clsid="{F88D7D87-B2C0-452D-977D-297D70400AFF}" id="5" friendlyName="X_STRINGID_GENRE">
+        <Translation locale="en-US">Emulator</Translation>
+        <Translation locale="zh-CHT">模擬器</Translation>
+      </LocalizedString>
+      <LocalizedString clsid="{F88D7D87-B2C0-452D-977D-297D70400AFF}" id="6" friendlyName="PRESENCE_MAIN">
+        <Translation locale="en-US">Browsing Retro Library</Translation>
+        <Translation locale="zh-CHT">瀏覽懷舊遊戲庫</Translation>
+        <Presence/>
+      </LocalizedString>
+    </LocalizedStrings>
+    <Presence clsid="{4EDB88EF-4341-49E4-B0AC-80CEA33F8EB8}" nextContextValue="1">
+      <PresenceMode clsid="{B94DA191-595F-40BB-99F1-3A78DAD90D9F}" stringId="6" contextValue="0" friendlyName="PRESENCE_MAIN"/>
+    </Presence>
+    <Contexts clsid="{7F6BA3D8-BB76-46CC-AD28-A4E0C8D6E1EF}" nextId="0x00000000">
+      <Context clsid="{7F343825-DBB8-4BC0-ACF2-533263622341}" stringId="32512" friendlyName="GAME_TYPE" id="0x0000800A" defaultValue="0">
+        <ContextValue friendlyName="RANKED" value="0" stringId="32513"/>
+        <ContextValue friendlyName="STANDARD" value="1" stringId="32514"/>
+      </Context>
+    </Contexts>
+    <GameModes clsid="{A4C90625-725A-4DD2-B26B-E7F33F9DA808}" defaultValue="0">
+      <GameMode friendlyName="Default" value="0" stringId="32768" drawProbability="10"/>
+    </GameModes>
+    <Images clsid="{5B5F14C2-99F6-409A-BE85-15137524035C}">
+      <Image id="32768" friendlyName="X_IMAGEID_GAME">
+        <Path>icon_64.png</Path>
+      </Image>
+    </Images>
+    <GamerPictures clsid="{3A23EFFB-83E1-415E-A7F2-1BD3004F83F5}"/>
+  </GameConfigProject>
+</XboxLiveSubmissionProject>

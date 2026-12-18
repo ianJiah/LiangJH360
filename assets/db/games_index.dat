@@ -1,5 +1,5 @@
 # crc32,short_name,title_zh,title_en
-0,contra,魂斗罗,Contra
+4065576331,contra,魂斗罗,Contra
 1856783970,super_mario,超级玛丽,Super Mario
 3451549216,battle_city,坦克大战,Battle City
 248132440,jackal,赤色要塞,Jackal
@@ -7,17 +7,17 @@
 4231698798,adventure_island,冒险岛,Adventure Island
 658467483,chip_dale,松鼠大战,Chip 'n Dale
 4226304919,salamander,沙罗曼蛇,Salamander
-0,rockman,洛克人,Mega Man
-0,gradius,宇宙巡航机,Gradius
+3311425663,rockman,洛克人,Mega Man
+3047515214,gradius,宇宙巡航机,Gradius
 0,sonic,索尼克,Sonic
 0,streets_of_rage,怒之铁拳,Streets of Rage
 0,golden_axe,战斧,Golden Axe
-0,shinobi,超级忍,Shinobi
-0,golden_sun,黄金太阳,Golden Sun
+3992119714,shinobi,超级忍,Shinobi
+3297650975,golden_sun,黄金太阳 开启的封印,Golden Sun
 387410831,fire_emblem,火焰纹章,Fire Emblem
-0,castlevania,恶魔城,Castlevania
-0,kof97,拳皇97,KOF '97
-0,sf2,街霸2,Street Fighter II
+2909202426,castlevania,恶魔城,Castlevania
+4084464437,kof97,拳皇97,The King of Fighters '97
+3056405447,sf2,街头霸王2,Street Fighter II
 0,cadillacs,恐龙快打,Cadillacs
 3407285408,castlevania2,恶魔城II,Castlevania II
 4161420061,smb1,超级马里奥兄弟,Super Mario Bros
@@ -31,11 +31,11 @@
 2397984917,contra4,魂斗罗4,Contra: Hard Corps
 3074152191,silent_hill,寂静岭,Silent Hill
 483356736,fe6,火焰纹章 封印之剑,Fire Emblem: Sword of Seals
-0,donkey_kong3,大金刚3,Donkey Kong 3
-0,dragon_ball,七龙珠 超武斗会,Dragon Ball Z: Super Butouden
-0,sanguo5,三国志5,Romance of the Three Kingdoms V
+2225940126,donkey_kong3,大金刚3,Donkey Kong 3
+2863813653,dragon_ball,七龙珠 超武斗会,Dragon Ball Z: Super Butouden
+3447608272,sanguo5,三国志5,Romance of the Three Kingdoms V
 950108112,thunder_force4,澎湃的电风,Thunder Force IV
-0,ct_forces3,CT特种部队3,CT Special Forces 3
+3225974518,ct_forces3,CT特种部队3,CT Special Forces 3
 365853054,lego_star_wars,乐高星球大战,LEGO Star Wars
 3754998866,naruto,火影忍者 忍者大集结,Naruto: Ninja Council
 4261668271,dk3_gba,超级大金刚3,Donkey Kong Country 3
@@ -143,3 +143,309 @@
 3280537104,tmnt2,忍者龟2,TMNT II
 2859873598,twinbee,兵蜂,TwinBee
 608758409,zelda1,塞尔达传说,The Legend of Zelda
+747007088,zelda_triforce,塞尔达传说 众神的三角力量,The Legend of Zelda: A Link to the Past
+1727472389,mario_all_stars,超级马里奥全明星,Super Mario All-Stars
+2952194302,super_metroid,超级银河战士,Super Metroid
+4017590082,seiken3,圣剑传说3,Trials of Mana
+2014864381,terranigma,天地创造,Terranigma
+3345383125,live_a_live,时空勇者,Live A Live
+3693305815,romancing_saga3,浪漫沙加3,Romancing SaGa 3
+262574622,front_mission,前线任务,Front Mission
+837952587,metal_max2,重装机兵2,Metal Max 2
+2779104698,metal_max_ret,重装机兵 回归,Metal Max Returns
+3374923540,assault_valken,重装机兵瓦尔肯,Assault Suits Valken
+1499640343,fe_mystery,火炎纹章 纹章之谜,Fire Emblem: Mystery of the Emblem
+1487513239,fe_genealogy,火炎纹章 圣战系谱,Fire Emblem: Genealogy of the Holy War
+2915020978,fe_thracia776,火炎纹章 多拉基亚776,Fire Emblem: Thracia 776
+1676331540,der_langrisser,梦幻模拟战DER,Der Langrisser
+4065085374,ys3_sfc,伊苏3,Ys III: Wanderers from Ys
+701496150,illusion_gaia,盖亚幻想记,Illusion of Gaia
+3258226560,alcahest,地底魔神,Alcahest
+3100795188,fuurai_shiren,风来的西林,Mystery Dungeon 2: Shiren the Wanderer
+608748623,mujintou,无人岛物语,Mujintou Monogatari
+1487123737,majin_tensei2,魔神转生2,Majin Tensei II
+138553025,kishin_douji,鬼神童子 烈斗雷传,Kishin Douji Zenki
+4069440388,go_go_ackman,冲! 冲! 恶魔君,Go Go Ackman
+2962923962,final_fight_sfc,快打旋风,Final Fight
+2419643791,final_fight2,快打旋风2,Final Fight 2
+2820107678,final_fight3,快打旋风3,Final Fight 3
+3423882673,rushing_beat,快打刑事,Rival Turf!
+959634193,rushing_beat_ran,快打刑事 乱,Brawl Brothers
+3108176886,rushing_beat_shu,快打刑事 修罗,The Peace Keepers
+3054428280,tmnt4_turtles,忍者神龟4 时空武士,TMNT IV: Turtles in Time
+1378112142,ninja_warriors,忍者战士,The Ninja Warriors
+29916923,dracula_xx,恶魔城XX,Castlevania: Dracula X
+183018076,akumajou_sfc,恶魔城,Super Castlevania IV
+43576115,rockman_x3,洛克人X3,Mega Man X3
+935374454,adv_island_sfc,高桥名人的大冒险岛,Super Adventure Island
+99754542,adv_island2_sfc,高桥名人的大冒险岛2,Super Adventure Island II
+2299472923,daiku_gen_sfc,大力工头阿源君,Ganbare! Daiku no Gen-san
+3091500696,area88_sfc,战区88,U.N. Squadron
+1007434357,aero_fighters,四国战机,Aero Fighters
+2990609451,sengoku_sfc,战国传承,Sengoku
+1558179523,cybernator,机动装甲,Cybernator
+845382041,umihara_kawase,海腹川背,Umihara Kawase
+3675788607,sparkster_sfc,火箭骑士,Sparkster
+3530444118,lion_king_sfc,狮子王,The Lion King
+2675015030,gourmet_sentai,美食战队 蔷薇野郎,Gourmet Sentai Bara Yarou
+3928270327,ghost_chaser,电精,Ghost Chaser Densei
+2518460303,super_valis4,超级梦幻战士4,Super Valis IV
+4185112893,bomberman2_sfc,超级炸弹人2,Super Bomberman 2
+600536179,demons_crest,魔界村 纹章篇,Demon's Crest
+3382138428,astro_boy_sfc,铁臂阿童木,Tetsuwan Atom
+2946405331,castlevania_sotn,恶魔城X 月下夜想曲,Castlevania: Symphony of the Night
+81223850,silent_hill_psx,寂静岭,Silent Hill
+3770259528,resident_evil2,生化危机2 震动版,Resident Evil 2
+1704828536,resident_evil3,生化危机3,Resident Evil 3: Nemesis
+23957813,metal_gear_solid,合金装备 索利德,Metal Gear Solid
+1811401824,ff7_psx,最终幻想7,Final Fantasy VII
+3276200832,ff8_psx,最终幻想8,Final Fantasy VIII
+1305905102,ff9_psx,最终幻想9,Final Fantasy IX
+3958660904,ff_tactics,最终幻想战略版,Final Fantasy Tactics
+1435590673,ff2_origins,最终幻想2,Final Fantasy II
+3932718904,xenogears,异度装甲,Xenogears
+2060774993,vagrant_story,放浪冒险谭,Vagrant Story
+736376113,valkyrie_profile,北欧女神,Valkyrie Profile
+1044453428,parasite_eve,寄生前夜,Parasite Eve
+2073048641,parasite_eve2,寄生前夜2,Parasite Eve II
+3828056329,grandia,格兰蒂亚,Grandia
+3466785697,legend_dragoon,龙骑士传说,The Legend of Dragoon
+2015929824,chrono_cross,穿越时空2,Chrono Cross
+2105017717,legend_of_mana,玛娜传奇,Legend of Mana
+1779843090,saga_frontier,沙加开拓者,SaGa Frontier
+1622404621,saga_frontier2,沙迦开拓者2,SaGa Frontier 2
+1588227579,tales_eternia,永恒传说,Tales of Eternia
+500793725,brave_musashi,武藏传,Brave Fencer Musashi
+3350096748,alundra,阿兰多拉,Alundra
+2397804174,megaman8,洛克人8,Mega Man 8
+1920153431,ace_combat2,皇牌空战2,Ace Combat 2
+1292211138,tenchu,天诛 立体忍者活剧,Tenchu: Stealth Assassins
+3863424778,tenchu2,天诛2,Tenchu 2
+3002697586,harvest_moon,牧场物语 中秋满月,Harvest Moon: Back to Nature
+2463286643,tomba2,我是东巴2,Tomba! 2
+2721677759,dynasty_warriors,三国无双,Dynasty Warriors
+547249879,kings_field,国王密令,King's Field
+125214180,inuyasha,犬夜叉 祭典之诗,Inuyasha: A Feudal Fairy Tale
+508173911,samurai_rpg,真说侍魂 武士道列传,Samurai Shodown RPG
+1372692992,tenchu_shinobi,天诛 忍凯旋,Tenchu: Shinobi Hyakusen
+1633120793,rebus,雷布斯,Rebus
+1518650330,silent_bomber,沉默爆破手,Silent Bomber
+2501111065,devil_dice,最后的骰子,Devil Dice
+2539678625,we_2000_cn,实况足球2000,ISS Pro Evolution
+2952565563,jleague_we98,J联盟实况 胜利十一人98,ISS Pro 98
+3161469072,we_2000_tc,胜利十一人2000,ISS Pro
+343825846,srw_f,超级机器人大战F,Super Robot Wars F
+323962635,sd_gundam_g,SD高达G世纪,SD Gundam G Generation
+337310337,kof_kyo,拳皇京,The King of Fighters: Kyo
+3511206196,soul_hackers,恶魔召唤师 灵魂黑客,Devil Summoner: Soul Hackers
+471427423,srw_f_final,超级机器人大战F完结篇,Super Robot Wars F Final
+760880755,pepsiman,百事超人,Pepsiman
+1975195146,clock_tower_gh,钟楼 幽灵之首,Clock Tower: Ghost Head
+1100438578,brigandine,幻想大陆战记,Brigandine
+2486551019,tearring_saga,尤特娜英雄战记,TearRing Saga
+2646935241,contra_force,魂斗罗 力量,Contra Force
+476312845,tmnt3,忍者神龟3 曼哈顿计划,TMNT III
+3680011131,ninja_gaiden1,忍者龙剑传,Ninja Gaiden
+4157986363,ninja_gaiden2,忍者龙剑传2,Ninja Gaiden II
+2655027693,megaman2,洛克人2,Mega Man 2
+1090457427,megaman3,洛克人3,Mega Man 3
+1838031468,megaman5,洛克人5,Mega Man 5
+2079345082,megaman6,洛克人6,Mega Man 6
+3088103324,castlevania3,恶魔城3 德古拉传说,Castlevania III
+1292816788,kid_dracula,恶魔城外传 少年德古拉,Kid Dracula
+2466255587,tenchi2_nes,吞食天地2 诸葛孔明传,Tenchi wo Kurau II
+613112649,adv_island2,冒险岛2,Adventure Island II
+1879473151,adv_island3,冒险岛3,Adventure Island III
+993292004,adv_island4,冒险岛4,Adventure Island IV
+2208651964,nekketsu_march,热血进行曲,Downtown Nekketsu March
+1064462836,kunio_jidaigeki,热血时代剧,Kunio-kun Jidaigeki
+1135592902,shadow_ninja,赤影战士,Shadow of the Ninja
+2349694516,rushn_attack,绿色兵团,Rush'n Attack
+131837581,saint_seiya_fin,圣斗士星矢 黄金传说完结,Saint Seiya Final
+4275482919,zelda2,塞尔达传说2 林克的冒险,Zelda II
+276285950,tiny_toon1,兔宝宝大冒险,Tiny Toon Adventures
+3466254241,tiny_toon2,兔宝宝历险记2,Tiny Toon Adventures 2
+1205222016,bubble_bobble,泡泡龙,Bubble Bobble
+753189165,bubble_bobble2,泡泡龙2,Bubble Bobble 2
+1146191170,jackie_chan,成龙之龙,Jackie Chan
+3098458146,shatterhand,特救指令,Shatterhand
+3822384969,crisis_force,帝国战机,Crisis Force
+1419749792,scat_nes,最终任务,S.C.A.T.
+2741566702,power_blade,力量刀锋,Power Blade
+1289184874,power_blade2,力量刀锋2,Power Blade 2
+4032052293,gen_san,大力工头阿源君,Hammerin' Harry
+4262495170,gen_san2,大力工头阿源君2,Daiku no Gen-San 2
+1947062307,feng_shen_bang,封神榜 伏魔三太子,Feng Shen Bang
+2285939697,fc_genjin,FC原人,Bonk's Adventure
+3769119140,dead_fox,人间兵器,Code Name: Viper
+2011139459,guardian_legend,嘉蒂外传,The Guardian Legend
+682101659,twinbee3,兵蜂3 波可波可大魔王,TwinBee 3
+401078925,pow_nes,脱狱,P.O.W.
+810816577,blaster_master,超惑星战记,Blaster Master
+2923491709,little_samson,圣铃传说,Little Samson
+1806939150,lagrange_point,拉格朗日点,Lagrange Point
+578648533,chuuka_taisen,中华大仙,Chuuka Taisen
+1563245770,goonies1,七宝奇谋,The Goonies
+3770272637,doraemon_nes,哆啦A梦,Doraemon
+353035930,darkwing_duck,怪鸭飞天德,Darkwing Duck
+2801189469,batman_returns,蝙蝠侠归来,Batman Returns
+1573948138,shining_force2,光明力量2 古代封印,Shining Force II
+2744281250,warsong,梦幻模拟战,Warsong
+3536102766,shining_in_dark,光明与黑暗,Shining in the Darkness
+2730534716,ragnacenty,新创世纪,Crusader of Centy
+2840164077,sword_vermilion,新石中剑,Sword of Vermilion
+3849411285,mystic_defender,孔雀王2 幻影城,Mystic Defender
+3881190279,exile_md,时空异变,Exile
+1099355877,fe7_blazing,火焰纹章 烈火之剑,Fire Emblem: Blazing Blade
+2036374804,fe8_sacred,火焰纹章 圣魔之光石,Fire Emblem: Sacred Stones
+163859913,ace_attorney1,逆转裁判,Phoenix Wright: Ace Attorney
+3273897217,ace_attorney2,逆转裁判2,Ace Attorney: Justice for All
+856155658,ace_attorney3,逆转裁判3,Ace Attorney: Trials & Tribulations
+3122800759,zelda_minish,塞尔达传说 缩小帽,Zelda: The Minish Cap
+3266378252,zelda_alttp_fs,塞尔达传说 众神的三角力量,Zelda: A Link to the Past
+3675762304,pokemon_mystery,口袋妖怪 赤之救助队,Pokemon Mystery Dungeon Red
+2878286052,poke_pinball_rs,口袋妖怪弹珠台 红蓝宝石,Pokemon Pinball: Ruby & Sapphire
+2060613995,harvest_moon_boy,牧场物语 矿石镇的伙伴们,Harvest Moon: FoMT
+3168499829,sma1,超级马里奥A1,Super Mario Advance
+3648864598,sma2,超级马里奥A2 马里奥世界,Super Mario Advance 2
+3894164709,sma3_yoshi,超级马里奥A3 耀西岛,Yoshi's Island: SMA3
+718759296,mario_luigi_rpg,马里奥与路易吉RPG,Mario & Luigi: Superstar Saga
+4152248077,mario_vs_dk,马里奥VS大金刚,Mario vs. Donkey Kong
+2024067796,warioware,瓦力欧制造,WarioWare Inc.
+3480585713,wario_land4,瓦力欧寻宝记4,Wario Land 4
+1846520615,metroid_fusion,银河战士 融合,Metroid Fusion
+158349436,metroid_zero,银河战士 零点任务,Metroid: Zero Mission
+747908485,megaman_zero1,洛克人Zero,Mega Man Zero
+3888771690,megaman_zero2,洛克人Zero 2,Mega Man Zero 2
+3332257319,megaman_zero3,洛克人Zero 3,Mega Man Zero 3
+1069036652,megaman_zero4,洛克人Zero 4,Mega Man Zero 4
+2237471471,mmbn2,洛克人EXE 2,Mega Man Battle Network 2
+3531365872,mmbn6_falzar,洛克人EXE 6 法尔扎,Mega Man BN6 Falzar
+2361869666,mmbn6_gregar,洛克人EXE 6 格莱伽,Mega Man BN6 Gregar
+4062787759,ff_tactics_a,最终幻想战略版A,Final Fantasy Tactics Advance
+2148308767,ff5a,最终幻想5A,Final Fantasy V Advance
+79176204,sword_of_mana,新约圣剑传说,Sword of Mana
+2684647801,tales_phantasia,幻想传说,Tales of Phantasia
+3131834150,kh_com,王国之心 记忆之链,Kingdom Hearts: CoM
+3097092870,summon_night1,召唤之夜 铸剑物语,Summon Night: Swordcraft
+2746882907,summon_night2,召唤之夜 铸剑物语2,Summon Night: Swordcraft 2
+2308650902,shining_force_gba,光明力量 暗黑龙的复活,Shining Force: RoDD
+621467000,shining_soul1,光明之魂,Shining Soul
+2949630317,shining_soul2,光明之魂2,Shining Soul II
+3682134182,advance_wars1,高级战争,Advance Wars
+3438026897,kof_ex2,拳皇EX2 咆哮之血,KOF EX2: Howling Blood
+3984278256,onimusha_tactics,鬼武者战略版,Onimusha Tactics
+2716403469,mother3,地球冒险3,Mother 3
+3746486282,rhythm_heaven,节奏天国,Rhythm Tengoku
+2566985503,sonic_adv2,索尼克Advance 2,Sonic Advance 2
+1349073823,sonic_adv3,索尼克Advance 3,Sonic Advance 3
+4058110665,kirby_nightmare,星之卡比 梦之泉DX,Kirby: Nightmare in Dream Land
+1122073504,tactics_ogre_gba,皇家骑士团外传,Tactics Ogre: KoL
+2531745505,riviera_gba,约束之地 利维艾拉,Riviera: The Promised Land
+1140827255,yggdra_union,公主同盟,Yggdra Union
+1071369963,dbz_supersonic,龙珠Z 舞空斗剧,DBZ: Supersonic Warriors
+930097922,dynasty_warriors_a,真三国无双A,Dynasty Warriors Advance
+1377092884,dino,恐龙快打,Cadillacs and Dinosaurs
+779714992,punisher,惩罚者,The Punisher
+3691079805,wof,三国志2 吞食天地,Warriors of Fate
+2419529134,captcomm,名将,Captain Commando
+700201295,knights,圆桌骑士,Knights of the Round
+1330734460,kod,龙王战士,The King of Dragons
+3847373667,ffight,快打旋风,Final Fight
+3335036435,daimakai,大魔界村,Daimakaimura
+1692765635,1941,1941反击战,1941: Counter Attack
+28164484,unsquad,战区88,U.N. Squadron
+3248737292,3wonders,奇迹三合一,Three Wonders
+3540378221,avsp,异形大战铁血战士,Alien vs. Predator
+2235962171,ddsom,龙与地下城 暗黑秘影,D&D: Shadow over Mystara
+880853224,ddtod,龙与地下城 毁灭之塔,D&D: Tower of Doom
+3020094033,batcir,战斗回路,Battle Circuit
+3838459481,armwar,装甲勇士,Armored Warriors
+1885336243,progear,能源之岚,Progear
+2741941866,1944,1944征服世界,1944: The Loop Master
+1427622270,19xx,19XX命运之战,19XX: The War Against Destiny
+2466419758,mvsc,漫画英雄VS卡普空,Marvel vs. Capcom
+1731413757,hsf2,终极街头霸王2 周年版,Hyper Street Fighter II
+3121977616,kof98,拳皇98,The King of Fighters '98
+2567637760,kof2002,拳皇2002,The King of Fighters 2002
+2892927978,mslug,合金弹头,Metal Slug
+4030631521,mslug2,合金弹头2,Metal Slug 2
+4238873680,mslugx,合金弹头X,Metal Slug X
+2800014753,mslug3,合金弹头3,Metal Slug 3
+3184809280,samsho2,真侍魂,Samurai Shodown II
+236465818,samsho4,侍魂4 天草降临,Samurai Shodown IV
+3320003659,lastblad,月华剑士,The Last Blade
+3416361151,lastbld2,月华剑士2,The Last Blade 2
+980491515,sengoku3,战国传承3,Sengoku 3
+3156139428,garou,饿狼传说 狼之印记,Garou: Mark of the Wolves
+3413203157,kov,三国战纪,Knights of Valour
+3324264426,kov2,三国战纪2,Knights of Valour 2
+3712993247,orlegendc,西游释厄传,Oriental Legend
+1249920550,tmnt,忍者神龟,Teenage Mutant Ninja Turtles
+827188505,ssriders,落日骑士,Sunset Riders
+1840447810,simpsons,辛普森一家,The Simpsons
+3841761937,viostorm,暴风小子,Violent Storm
+2445459429,xmen,X战警,X-Men
+1359625441,ddonpach,怒首领蜂,DoDonPachi
+1958975109,esprade,能源战机,ESP Ra.De.
+1386092676,ket,绊地狱,Ketsui
+4145709042,s1945ii,打击者1945 II,Strikers 1945 II
+2579074933,tengai,战国之刃,Tengai
+3108095785,gunbird2,武装飞鸟2,Gunbird 2
+1257732713,goldnaxe,战斧,Golden Axe
+906324830,sfiii3,街头霸王3.3 未来之战,Street Fighter III: 3rd Strike
+2071248493,jojo,JOJO的奇妙冒险 未来遗产,JoJo's Bizarre Adventure
+4082629314,redearth,赤色大地,Red Earth
+210187250,sfa2,少年街霸2,Street Fighter Alpha 2
+2873553134,vsav,恶魔救世主,Vampire Savior
+1586068612,mshvsf,漫威超级英雄VS街霸,Marvel Super Heroes vs. SF
+4054275382,xmvsf,X战警VS街头霸王,X-Men vs. Street Fighter
+3408391072,spf2t,超级方块战士2加速版,Super Puzzle Fighter II Turbo
+2869045415,gigawing,雷鸟之翼,Giga Wing
+1927340666,dimahoo,疾风魔法大作战,Dimahoo
+1986348652,cybots,装甲战士 全金属狂潮,Cyberbots
+849327074,strider,出击飞龙,Strider
+3073555277,varth,雌虎战机,Varth: Operation Thunderstorm
+320028531,dynwar,吞食天地,Dynasty Wars
+3716609059,mercs,战场之狼2,Mercs
+3475268112,msword,魔剑,Magic Sword
+2299411574,willow,威洛之旅,Willow
+833648924,cawing,雌鹰战机,Carrier Air Wing
+2006719719,megaman,洛克人 力量战斗,Mega Man: The Power Battle
+652968354,slammast,摔角霸王,Saturday Night Slam Masters
+2132115888,kof96,拳皇96,The King of Fighters '96
+3206682924,kof99,拳皇99,The King of Fighters '99
+1293737062,kof2000,拳皇2000,The King of Fighters 2000
+2497509158,mslug4,合金弹头4,Metal Slug 4
+4078181282,mslug5,合金弹头5,Metal Slug 5
+2244933233,samsho,侍魂,Samurai Shodown
+3485932875,samsho3,侍魂3 斩红郎无双剑,Samurai Shodown III
+2417118447,fatfursp,饿狼传说 特别版,Fatal Fury Special
+1541939384,aof2,龙虎之拳2,Art of Fighting 2
+1579966364,svc,SNK VS CAPCOM,SVC Chaos
+1975071739,shocktr2,突击骑兵2,Shock Troopers: 2nd Squad
+2625358850,pulstar,脉冲星,Pulstar
+1146747860,blazstar,闪亮之星,Blazing Star
+1195256392,sonicwi2,音速战机2,Aero Fighters 2
+773117454,sengoku2,战国传承2,Sengoku 2
+863211912,pbobble,泡泡龙 街机版,Puzzle Bobble
+4280183998,kovplus,三国战纪 风云再起,Knights of Valour Plus
+3465200134,kov2p,三国战纪2 群雄争霸,Knights of Valour 2: Nine Dragons
+2355091224,theglad,神剑伏魔录,The Gladiator
+2855909295,espgal2,圣战天使2,Espgaluda II
+1401350217,guwange,狱门山,Guwange
+3718030845,gunbird,武装飞鸟,Gunbird
+562791233,s1945iii,打击者1945 III,Strikers 1945 III
+3141309828,dragnblz,飞龙骑士,Dragon Blaze
+3089688171,batsugun,疯狂枪支,Batsugun
+3224332427,batrider,蝙蝠骑兵,Armed Police Batrider
+2317974520,outzone,异域战将,Out Zone
+115458261,gradius3,宇宙巡航机3,Gradius III
+482333685,1943,1943 中途岛海战,1943: The Battle of Midway
+3465458676,aliens,异形,Aliens
+1491764849,bucky,宇宙兔,Bucky O'Hare
+679125537,vendetta,罪恶战士2,Vendetta
+121020186,scontra,超级魂斗罗,Super Contra
+621046002,ddragon2,双截龙2,Double Dragon II
+19198863,outrun,环游世界,Out Run
+2945073449,snowbros,雪人兄弟,Snow Bros.

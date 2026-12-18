@@ -37,7 +37,8 @@ LiangJH360 $Version 使用与目录存放说明
 ----------------
 1. 主程序与核心（请勿拆分子目录，保持同级根目录放置）
    - Windows 端：LiangJH360.exe、core_nes.exe、core_sega.exe、core_gba.exe、core_snes.exe、core_arcade.exe、core_psx.exe 及配套 SDL/图像 DLL
-   - Xbox 360 端：LiangJH360.xex、core_nes.xex、core_sega.xex、core_gba.xex、core_snes.xex、core_arcade.xex、core_psx.xex
+   - Xbox 360 端：default.xex（前端主程序，TitleID: FF4C0360，内嵌图标与标题供 Aurora 识别）、core_nes.xex、core_sega.xex、core_gba.xex、core_snes.xex、core_arcade.xex、core_psx.xex
+   - Aurora 部署建议：将本目录改名为 LiangJH360 放入 Hdd1:\LiangJH360\（根目录扫描仅显示 default.xex 一项）；如需为 Aurora CoverFlow 展示完整 3D 盒装封面，请使用发行根目录旁附带的 aurora_cover\ 资产通过 Aurora Asset Editor 导入。
 
 2. 游戏 ROM 目录（Roms\）
    - Roms\nes\    ：FC / 红白机游戏（.nes / .zip）
@@ -168,3 +169,25 @@ $suffix = if ($Mode -eq "pure") { "pure" } else { "full" }
 
 Export-CleanPackage $winSrc (Join-Path $ReleaseRoot "LiangJH360-$Version-Win32-$suffix") "Win32"
 Export-CleanPackage $xboxSrc (Join-Path $ReleaseRoot "LiangJH360-$Version-Xbox360-$suffix") "Xbox360"
+
+# 同步输出 Aurora 定制封面包到 build\release\aurora_cover\（独立存放，不混入 Xbox360 主机运行目录）
+$auroraSrc = Join-Path $Root "assets\aurora"
+$auroraDst = Join-Path $ReleaseRoot "aurora_cover"
+if (Test-Path $auroraSrc) {
+    if (Test-Path $auroraDst) { Remove-Item -Path $auroraDst -Recurse -Force }
+    New-Item -ItemType Directory -Path $auroraDst -Force | Out-Null
+    Copy-Item -Path (Join-Path $auroraSrc "*.png") -Destination $auroraDst -Force
+    $auroraReadme = @"
+Aurora CoverFlow 封面导入说明
+=============================
+1. default.xex 已内嵌 TitleID (FF4C0360)、应用名称 (LiangJH360) 与 64x64 图标。
+   将 Xbox360 运行目录改名为 LiangJH360 放入 Hdd1:\LiangJH360\ 后，Aurora 根目录扫描只会收录 default.xex 一项。
+2. 如需在 Aurora 主页 3D 封面流显示完整盒装封面（Aurora 本身不读取游戏目录内的散装图片），请使用 PC 工具 Aurora Asset Editor 通过 FTP 连接主机，针对 TitleID FF4C0360 导入本目录图片：
+   - Boxart (3D 盒装全封面 900x600): aurora_boxart_900x600.png
+   - Front Cover (仅正面封面 600x840): aurora_front_600x840.png
+   - Background (详情背景 1280x720): aurora_bg_1280x720.png
+   - Banner (横幅 420x95): aurora_banner_420x95.png
+   - Icon (图标 64x64): aurora_icon_64.png
+"@
+    [System.IO.File]::WriteAllText((Join-Path $auroraDst "README_Aurora封面导入.txt"), $auroraReadme, $utf8NoBom)
+}

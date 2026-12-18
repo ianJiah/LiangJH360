@@ -65,8 +65,8 @@ echo [2/6] 同步双端产物与 Win32 运行时 DLL 到部署目录...
 if not exist "%DEPLOY_XBOX%" mkdir "%DEPLOY_XBOX%"
 if not exist "%DEPLOY_WIN%" mkdir "%DEPLOY_WIN%"
 
-rem --- Xbox 360 前端与核心（必须与 assets/Roms 同在根目录，保证 game:\ 挂载一致） ---
-copy /Y "%XBOX_OUT%\Release\LiangJH360.xex" "%DEPLOY_XBOX%\LiangJH360.xex" >nul
+rem --- Xbox 360 前端与核心（必须与 assets/Roms 同在根目录，保证 game:\ 挂载一致；前端输出 default.xex 供 Aurora 扫描） ---
+copy /Y "%XBOX_OUT%\Release\default.xex" "%DEPLOY_XBOX%\default.xex" >nul
 copy /Y "%XBOX_OUT%\Release\core_sega.xex" "%DEPLOY_XBOX%\core_sega.xex" >nul
 copy /Y "%XBOX_OUT%\Release_Nestopia\core_nes.xex" "%DEPLOY_XBOX%\core_nes.xex" >nul
 copy /Y "%XBOX_OUT%\Release_mgba\core_gba.xex" "%DEPLOY_XBOX%\core_gba.xex" >nul
@@ -129,6 +129,7 @@ if exist "%DEPLOY_XBOX%\cores" (
     del /Q "%DEPLOY_XBOX%\cores\core_gba.xex" >nul 2>&1
     rmdir "%DEPLOY_XBOX%\cores" >nul 2>&1
 )
+del /Q "%DEPLOY_XBOX%\LiangJH360.xex" >nul 2>&1
 del /Q "%DEPLOY_XBOX%\Snes9x.xex" >nul 2>&1
 del /Q "%DEPLOY_XBOX%\fbneo.xex" >nul 2>&1
 del /Q "%DEPLOY_XBOX%\FBNeo.xex" >nul 2>&1

@@ -22,7 +22,7 @@ Xbox 360 / Windows 双平台复古游戏前端，基于开源项目 [Salvia](htt
 ## 部署目录结构（build/bin/*/Release）
 
 ```
-LiangJH360.xex / LiangJH360.exe         前端
+default.xex / LiangJH360.exe            前端（Xbox 360 为 default.xex，TitleID: FF4C0360）
 core_nes.xex / core_nes.exe             FC 核心
 core_sega.xex / core_sega.exe           MD 核心
 core_gba.xex / core_gba.exe             GBA 核心
@@ -35,6 +35,8 @@ assets\covers\nes / md / gba / snes / arcade / psx 256x256 PNG 封面（<short_n
 assets\db\games_index.dat               中文标题索引（crc32,short_name,title_zh,title_en）
 assets\i18n\*.ini                       多语言文案
 ```
+
+> Aurora 主页部署：将 `build/bin/Xbox360/Release/` 改名为 `LiangJH360` 放到 `Hdd1:\LiangJH360\`，Aurora 扫描根目录时仅显示 `default.xex` 一项（同级 `core_*.xex` 自动忽略）。`assets/aurora/` 附带完整 Aurora CoverFlow 封面、横幅与背景图。
 
 封面批量生成：`python tools/make_covers.py <源图目录> <输出目录>`（需 Pillow，输出 256x256 PNG，文件名 = short_name）。
 

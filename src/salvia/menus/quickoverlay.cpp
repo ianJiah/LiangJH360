@@ -10,6 +10,7 @@
 #include <cheats/cheatmanager.h>
 #include <video/shaderpreset.h>
 #include "locale_manager.h" /* 公共库单例：$(LJHRootDir)include\liangjh 已在包含路径 */
+#include "launch_context.h"
 
 #include <SDL.h>
 #include <SDL_image.h>
@@ -68,6 +69,8 @@ enum OverlayKeyId
     OK_OPT_TITLE,
     OK_OPT_ASPECT,
     OK_OPT_ASPECT_43,
+    OK_OPT_ASPECT_32,
+    OK_OPT_ASPECT_169,
     OK_OPT_ASPECT_FULL,
     OK_OPT_SCANLINE,
     OK_OPT_ON,
@@ -101,6 +104,8 @@ const char* kOverlayKeys[OK_COUNT] = {
     "overlay.opt.title",
     "overlay.opt.aspect",
     "overlay.opt.aspect.43",
+    "overlay.opt.aspect.32",
+    "overlay.opt.aspect.169",
     "overlay.opt.aspect.full",
     "overlay.opt.scanline",
     "overlay.opt.on",
@@ -133,7 +138,9 @@ const char* kFallbackEn[OK_COUNT] = {
     "VIDEO & OPTIONS",
     "Aspect Ratio",
     "Classic 4:3",
-    "Fullscreen",
+    "Classic 3:2",
+    "Classic 16:9",
+    "Fill Screen",
     "Scanlines",
     "ON",
     "OFF",
@@ -440,6 +447,28 @@ void DrawSlotSelector(SDL_Surface* surface, int selected, bool confirm_overwrite
     }
 }
 
+const struct AspectRatioEntry
+{
+    int mode;
+    int salvia_ratio;
+    int text_id;
+} kAspectRatioMap[ASPECT_MODE_COUNT] = {
+    { ASPECT_MODE_4_3,  RATIO_4_3,  OK_OPT_ASPECT_43   },
+    { ASPECT_MODE_3_2,  RATIO_3_2,  OK_OPT_ASPECT_32   },
+    { ASPECT_MODE_16_9, RATIO_16_9, OK_OPT_ASPECT_169  },
+    { ASPECT_MODE_FILL, RATIO_FILL, OK_OPT_ASPECT_FULL }
+};
+
+int AspectTextIdForSalviaRatio(int salvia_ratio)
+{
+    for (int i = 0; i < ASPECT_MODE_COUNT; ++i)
+    {
+        if (kAspectRatioMap[i].salvia_ratio == salvia_ratio)
+            return kAspectRatioMap[i].text_id;
+    }
+    return OK_OPT_ASPECT_43;
+}
+
 void DrawOptionsPanel(SDL_Surface* surface, GameMenu* gameMenu, int opt_sel,
                       SDL_Color text_color, SDL_Color muted_color, SDL_Color green_color)
 {
@@ -451,7 +480,8 @@ void DrawOptionsPanel(SDL_Surface* surface, GameMenu* gameMenu, int opt_sel,
     const int panel_y = 148;
     DrawRoundedCard(surface, panel_x, panel_y, panel_w, panel_h, 20, 0xF7, 0xF6, 0xF2, true);
 
-    bool is_full = (gameMenu->current_ratio != NULL && *gameMenu->current_ratio == RATIO_16_9);
+    int cur_ratio = (gameMenu->current_ratio != NULL) ? *gameMenu->current_ratio : RATIO_4_3;
+    const char* ratio_text = TText(AspectTextIdForSalviaRatio(cur_ratio));
     bool scanlines_on = false;
     #ifdef SALVIA_GPU_VIDEO
     if (gameMenu->current_shader != NULL)
@@ -472,7 +502,7 @@ void DrawOptionsPanel(SDL_Surface* surface, GameMenu* gameMenu, int opt_sel,
         TText(OK_OPT_BACK)
     };
     const char* values[4] = {
-        is_full ? TText(OK_OPT_ASPECT_FULL) : TText(OK_OPT_ASPECT_43),
+        ratio_text,
         scanlines_on ? TText(OK_OPT_ON) : TText(OK_OPT_OFF),
         cheat_val,
         ""
@@ -783,14 +813,18 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
         if (act_down && opt_selected < 3)
             opt_selected += 1;
 
-        if (act_accept)
+        if (act_accept || (opt_selected == 0 && (act_left || act_right)))
         {
             if (opt_selected == 0)
             {
                 ConfigEmu* cfgEmu = gameMenu->getCfgLoader()->getCfgEmu();
                 if (cfgEmu != NULL) cfgEmu->aspectRatio = 0;
-                int nextRatio = (gameMenu->current_ratio != NULL && *gameMenu->current_ratio == RATIO_16_9)
-                    ? RATIO_4_3 : RATIO_16_9;
+                int cur_mode = (gameMenu->current_ratio != NULL)
+                    ? liangjhSalviaRatioToAspectMode(*gameMenu->current_ratio)
+                    : ASPECT_MODE_4_3;
+                int step = act_left ? -1 : 1;
+                int next_mode = StepAspectRatioMode(cur_mode, step);
+                int nextRatio = liangjhAspectModeToSalviaRatio(next_mode);
                 if (gameMenu->current_ratio != NULL)
                     *gameMenu->current_ratio = nextRatio;
                 #ifdef SALVIA_GPU_VIDEO
@@ -1006,4 +1040,25 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
     }
 
     return true;
+}
+
+int liangjhAspectModeToSalviaRatio(int mode)
+{
+    int normalized = NormalizeAspectRatioMode(mode);
+    for (int i = 0; i < ASPECT_MODE_COUNT; ++i)
+    {
+        if (kAspectRatioMap[i].mode == normalized)
+            return kAspectRatioMap[i].salvia_ratio;
+    }
+    return RATIO_4_3;
+}
+
+int liangjhSalviaRatioToAspectMode(int salvia_ratio)
+{
+    for (int i = 0; i < ASPECT_MODE_COUNT; ++i)
+    {
+        if (kAspectRatioMap[i].salvia_ratio == salvia_ratio)
+            return kAspectRatioMap[i].mode;
+    }
+    return ASPECT_MODE_4_3;
 }

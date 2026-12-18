@@ -14,7 +14,7 @@ static const enum videoScaleIntegerType {SCALE_INT_REDUCE=0, SCALE_INT_INCREASE,
 
 
 static const enum aspectRatio { RATIO_CORE=0, RATIO_4_3, RATIO_3_2, RATIO_8_7, RATIO_10_9,
-	RATIO_1_1, RATIO_5_4, RATIO_16_9, RATIO_16_10, TOTAL_VIDEO_RATIO
+	RATIO_1_1, RATIO_5_4, RATIO_16_9, RATIO_16_10, RATIO_FILL, TOTAL_VIDEO_RATIO
 };
 
 // Resoluciones estandar ofrecidas en el menu de video (la entrada 0 del menu es

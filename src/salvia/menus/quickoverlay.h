@@ -23,3 +23,7 @@ bool liangjhHasMultiDisc();
 unsigned liangjhGetDiscCount();
 unsigned liangjhGetCurrentDisc();
 bool liangjhSwapToDisc(unsigned disc_idx);
+
+/* 前端 AspectRatioMode（0=4:3, 1=铺满, 2=16:9, 3=3:2）与 Salvia ratio 枚举互转。 */
+int liangjhAspectModeToSalviaRatio(int mode);
+int liangjhSalviaRatioToAspectMode(int salvia_ratio);

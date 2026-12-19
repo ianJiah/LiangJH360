@@ -50,12 +50,12 @@ PS1 镜像压缩：`powershell -ExecutionPolicy Bypass -File tools/convert_psx_t
 | B（跳跃/取消） | B | Z |
 | A（射击/确认） | A | X |
 | Y / X | Y / X | C / V |
-| SELECT / START | Select / Start（街机短按右摇杆 R3 快捷投币） | Shift / Enter（街机按 5 或 Shift 投币） |
+| SELECT / START | Back / Start（街机短按右摇杆 R3 快捷投币） | Shift / Enter（街机按 5 或 Shift 投币） |
 | L / R / L2 / R2 / L3 / R3 | LB / RB / LT / RT / L3 / R3 | Q / E / 1 / 2 / 3 / 4 |
-| 退出游戏回前端 | Select + Start | Alt+F4 |
-| 即时存档 / 读档 | Select + LB / Select + RB | F5 / F7 |
+| 退出游戏回前端 | Back + Start | Alt+F4 |
+| 即时存档 / 读档 | Back + LB / Back + RB | F5 / F7 |
 
-游戏内悬浮菜单：手柄 Back + Y（或单按 Back）/ 键盘 Esc 呼出（继续游戏 / [街机] 投币 (+1) / [多碟] 换盘 / 保存进度 / 读取进度 / 画面与辅助 / 换个游戏）。
+游戏内悬浮菜单：手柄 Back + Y/ 键盘 Esc 呼出（继续游戏 / [街机] 投币 (+1) / [多碟] 换盘 / 保存进度 / 读取进度 / 画面与辅助 / 换个游戏）。
 
 ## 许可
 

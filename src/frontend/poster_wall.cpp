@@ -1858,8 +1858,8 @@ void PosterWall::RenderHints(D3D9Canvas& canvas)
                         DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     }
 
-    const char* status_text = T("LB/RB 切换分类   LB+RB 刷新   游戏中按 Back 打开菜单",
-                                "LB/RB System   LB+RB Refresh   Back for in-game menu");
+    const char* status_text = T("LB/RB 分类   LB+RB 刷新   游戏中 Back+Y 打开菜单",
+                                "LB/RB System   LB+RB Refresh   Back+Y Menu");
     RECT status_rect = { 172, 656, 760, 700 };
     canvas.DrawText(20, status_text, status_rect, kColorTextMuted,
                     DT_LEFT | DT_VCENTER | DT_SINGLELINE);

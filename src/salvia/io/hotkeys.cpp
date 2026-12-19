@@ -41,19 +41,8 @@ HOTKEYS_LIST Hotkeys::procesarHotkeys(t_joy_state *inputs) {
     const Uint32 now = SDL_GetTicks();
     static Uint32 lastHotKey = 0;
 
-	/* LiangJH: Back(SELECT) 单键按下直接呼出 5 按钮悬浮菜单。 */
-	static bool selectHeld = false;
-	int selectBtn = inputs->mapperHotkeys.getSdlBtn(0, HK_MODIFIER);
-	bool selectDown = (selectBtn > -1) && inputs->getSdlBtn(0, selectBtn);
-	if (selectDown && !selectHeld) {
-		selectHeld = true;
-		inputs->btn_state[0][selectBtn] = false;
-		lastHotKey = now;
-		return HK_VIEW_MENU;
-	}
-	if (!selectDown) {
-		selectHeld = false;
-	}
+	/* Leave Back alone for the game's Select input. Only a mapped chord
+	 * (Back + Y for the menu) should consume a controller hotkey. */
 
 	/* LiangJH: PC 键盘热键（无手柄场景）——F5 即时存档 / F7 读档 / Esc 呼出悬浮菜单。
 	 * 键盘状态由 joystick.cpp 的 SDL_KEYDOWN 写入 keyboard_state，消费后置 false；

@@ -364,6 +364,40 @@ void StretchSurfaceNearest32(SDL_Surface* src, SDL_Surface* dst, const SDL_Rect&
     if (lock_src) SDL_UnlockSurface(src);
 }
 
+// Keep only the displayed pixels while the slot selector is open.
+struct SlotPreviews {
+    SDL_Surface* pixels[3];
+    bool present[3];
+    bool loaded;
+    SlotPreviews() : loaded(false) { memset(pixels, 0, sizeof(pixels)); }
+    void clear() {
+        for (int i = 0; i < 3; ++i) {
+            if (pixels[i]) SDL_FreeSurface(pixels[i]);
+            pixels[i] = NULL;
+        }
+        loaded = false;
+    }
+    void load(int slot, SDL_PixelFormat* fmt, SDL_Rect rect) {
+        present[slot] = SlotStateExists(slot);
+        if (!present[slot]) return;
+        std::string path = Constant::checkPath(SlotStatePath(slot) + STATE_IMG_EXT);
+        SDL_Surface* raw = IMG_Load(path.c_str());
+        if (!raw) return;
+        SDL_Surface* thumb = SDL_ConvertSurface(raw, fmt, SDL_SWSURFACE);
+        SDL_FreeSurface(raw);
+        if (!thumb) return;
+        rect.x = rect.y = 0;
+        pixels[slot] = SDL_CreateRGBSurface(SDL_SWSURFACE, rect.w, rect.h, 32,
+            fmt->Rmask, fmt->Gmask, fmt->Bmask, fmt->Amask);
+        if (pixels[slot]) {
+            StretchSurfaceNearest32(thumb, pixels[slot], rect);
+            SDL_SetAlpha(pixels[slot], 0, 255);
+        }
+        SDL_FreeSurface(thumb);
+    }
+};
+SlotPreviews previews;
+
 void DrawSlotSelector(SDL_Surface* surface, int selected, bool confirm_overwrite,
                       SDL_Color text_color, SDL_Color muted_color, SDL_Color green_color)
 {
@@ -395,20 +429,10 @@ void DrawSlotSelector(SDL_Surface* surface, int selected, bool confirm_overwrite
         thumb_rect.w = (Uint16)(card_w - 24);
         thumb_rect.h = 132;
 
-        std::string image_path = Constant::checkPath(SlotStatePath(slot) + STATE_IMG_EXT);
-        SDL_Surface* raw_thumb = IMG_Load(image_path.c_str());
-        bool has_state = SlotStateExists(slot);
-        if (raw_thumb != NULL)
-        {
-            // IMG_Load 读取的 PNG 通常为 24 位 RGB，先转换为与叠加层一致的 32 位格式再绘制
-            SDL_Surface* thumb = SDL_ConvertSurface(raw_thumb, surface->format, SDL_SWSURFACE);
-            SDL_FreeSurface(raw_thumb);
-            if (thumb != NULL)
-            {
-                StretchSurfaceNearest32(thumb, surface, thumb_rect);
-                SDL_FreeSurface(thumb);
-            }
-        }
+        if (!previews.loaded) previews.load(slot, surface->format, thumb_rect);
+        bool has_state = previews.present[slot];
+        if (previews.pixels[slot])
+            SDL_BlitSurface(previews.pixels[slot], NULL, surface, &thumb_rect);
         else
         {
             roundedBoxRGBA(surface,
@@ -589,6 +613,7 @@ void DrawCheatsPanel(SDL_Surface* surface, int cheat_sel,
 }
 void CloseOverlayToGame(GameMenu* gameMenu, int& mode, int& selected, bool& confirm_overwrite)
 {
+    previews.clear();
     mode = MODE_MAIN;
     selected = 0;
     confirm_overwrite = false;
@@ -675,6 +700,7 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
     gameMenu->joystick->pollKeys(gameMenu->getEmuStatus());
     if (gameMenu->joystick->evento.quit)
     {
+        previews.clear();
         gameMenu->running = false;
         return true;
     }
@@ -750,6 +776,7 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
         }
         if (mode != MODE_MAIN)
         {
+            previews.clear();
             mode = MODE_MAIN;
             return true;
         }
@@ -974,6 +1001,7 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
     {
         DrawSlotSelector(surface, slot_selected, confirm_overwrite,
                          text_color, muted_color, green_color);
+        previews.loaded = true;
     }
     else if (mode == MODE_OPTIONS)
     {

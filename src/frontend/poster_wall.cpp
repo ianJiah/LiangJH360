@@ -58,7 +58,8 @@ static const SystemPlatformSpec kPlatforms[] =
 };
 static const int kPlatformCount = (int)(sizeof(kPlatforms) / sizeof(kPlatforms[0]));
 static const int kCatRecent = kPlatformCount;
-static const int kCategoryCount = kPlatformCount + 1;
+static const int kCatFavorites = kPlatformCount + 1;
+static const int kCategoryCount = kPlatformCount + 2;
 static const int kMaxRecentGames = 8;
 
 namespace
@@ -345,6 +346,13 @@ void DrawCategoryIcon(D3D9Canvas& canvas, SystemKey sys, float x, float y, D3DCO
     }
 }
 
+void DrawFavoriteIcon(D3D9Canvas& canvas, float x, float y, float r, D3DCOLOR color)
+{
+    canvas.FillRoundedRect(x-r, y-r*0.78f, r*1.1f, r*1.1f, r*0.55f, color);
+    canvas.FillRoundedRect(x-r*0.1f, y-r*0.78f, r*1.1f, r*1.1f, r*0.55f, color);
+    canvas.FillTriangle(x-r*0.9f, y+r*0.08f, x+r*0.9f, y+r*0.08f, x, y+r, color);
+}
+
 void DrawRecentIcon(D3D9Canvas& canvas, float x, float y, D3DCOLOR color, float scale)
 {
     float s = (scale > 0.0f) ? scale : 1.0f;
@@ -516,7 +524,7 @@ PosterWall::PosterWall()
       diagnostics_(false), input_log_(false), shape_probe_(false),
       ui_sound_enabled_(1), headless_audio_(false),
       focus_scale_(1.05f), toast_timer_(0.0f),
-      prev_accept_(false), prev_back_(false), prev_save_(false),
+      prev_accept_(false), prev_back_(false), prev_save_(false), prev_favorite_(false),
       prev_lb_(false), prev_rb_(false), prev_lang_(false), prev_quit_(false),
       prev_refresh_(false), prev_up_(false), prev_down_(false)
 {
@@ -573,6 +581,7 @@ void PosterWall::Init(IDirect3DDevice9* device, int category, int page,
 
     asset_dir_ = ResolveAssetDirectory(app_dir_);
     LoadConfig();
+    LoadFavorites();
     ui_audio_.Init(asset_dir_, ui_sound_enabled_ != 0, headless_audio_ || (device == NULL));
     OfflineIndex::Instance().Load(asset_dir_ + "assets\\db\\games_index.dat");
     for (int i = 0; i < SYS_COUNT; ++i)
@@ -835,6 +844,144 @@ bool PosterWall::CardHasAnySave(const DisplayCard& card) const
     return !ResolveStateBase(card).empty();
 }
 
+// ROMs in a platform directory retain their identity when the drive changes.
+static std::string FavoriteKey(const std::string& path)
+{
+    std::string name = FileNamePart(path);
+    for (size_t i = 0; i < name.size(); ++i)
+    {
+        // Keep multibyte filenames intact on the Xbox filesystem.
+        if ((unsigned char)name[i] >= 128) break;
+        name[i] = (char)tolower((unsigned char)name[i]);
+    }
+    return name;
+}
+
+void PosterWall::LoadFavorites()
+{
+    for (int i = 0; i < SYS_COUNT; ++i)
+        favorites_[i].clear();
+    favorites_path_.clear();
+    std::vector<std::string> dirs = CoreIdentity::GetCandidateDataDirs(app_dir_);
+    for (size_t i = 0; i < dirs.size(); ++i)
+    {
+        std::string path = dirs[i] + "\\favorites.txt";
+        FILE* fp = fopen(path.c_str(), "rb");
+        if (!fp) fp = fopen((path + ".bak").c_str(), "rb");
+        if (!fp) continue;
+        favorites_path_ = path;
+        char line[512];
+        while (fgets(line, sizeof(line), fp))
+        {
+            line[strcspn(line, "\r\n")] = '\0';
+            char* sep = strchr(line, '|');
+            if (!sep || !sep[1]) continue;
+            *sep = '\0';
+            SystemKey sys;
+            if (SystemFromDirName(line, &sys))
+                favorites_[sys].insert(FavoriteKey(sep + 1));
+        }
+        fclose(fp);
+        break;
+    }
+}
+
+bool PosterWall::SaveFavorites()
+{
+    std::string path = favorites_path_;
+    if (path.empty())
+        path = CoreIdentity::ResolveWritableDataDir(app_dir_) + "\\favorites.txt";
+    const std::string tmp = path + ".tmp", backup = path + ".bak";
+    FILE* fp = fopen(tmp.c_str(), "wb");
+    if (!fp) return false;
+    bool ok = true;
+    for (int i = 0; i < kPlatformCount && ok; ++i)
+    {
+        const std::set<std::string>& names = favorites_[kPlatforms[i].sys];
+        for (std::set<std::string>::const_iterator it = names.begin(); it != names.end(); ++it)
+        {
+            if (fprintf(fp, "%s|%s\n", kPlatforms[i].sys_dir, it->c_str()) < 0)
+            {
+                ok = false;
+                break;
+            }
+        }
+    }
+    if (fclose(fp) != 0 || !ok)
+    {
+        remove(tmp.c_str());
+        return false;
+    }
+    FILE* old = fopen(path.c_str(), "rb");
+    if (old)
+    {
+        fclose(old);
+        remove(backup.c_str());
+        if (rename(path.c_str(), backup.c_str()) != 0)
+        {
+            remove(tmp.c_str());
+            return false;
+        }
+    }
+    if (rename(tmp.c_str(), path.c_str()) != 0)
+    {
+        if (old) rename(backup.c_str(), path.c_str());
+        remove(tmp.c_str());
+        return false;
+    }
+    favorites_path_ = path;
+    return true;
+}
+
+void PosterWall::ToggleFavorite()
+{
+    if (!FocusedCard().has_rom) return;
+    DisplayCard& card = cards_[focus_];
+    std::set<std::string>& names = favorites_[card.sys];
+    std::string key = FavoriteKey(card.full_path);
+    bool added = names.insert(key).second;
+    if (!added) names.erase(key);
+    toast_timer_ = 1.6f;
+    if (!SaveFavorites())
+    {
+        if (added) names.erase(key);
+        else names.insert(key);
+        toast_ = T("收藏保存失败，请检查存储设备", "Could not save favorites. Check storage.");
+        return;
+    }
+    card.favorite = added;
+    toast_ = added ? T("已收藏", "Added to favorites") : T("已取消收藏", "Removed from favorites");
+    ui_audio_.PlaySfx(added ? UI_SFX_CONFIRM : UI_SFX_BACK);
+    if (category_ == kCatFavorites)
+    {
+        int pos = page_ * 8 + focus_;
+        mixed_roms_.erase(mixed_roms_.begin() + pos);
+        rom_systems_.erase(rom_systems_.begin() + pos);
+        if (pos > 0 && pos == (int)mixed_roms_.size()) --pos;
+        page_ = pos / 8;
+        focus_ = pos % 8;
+        BuildPage();
+    }
+}
+
+void PosterWall::BuildFavorites()
+{
+    mixed_roms_.clear();
+    rom_systems_.clear();
+    for (int i = 0; i < kPlatformCount; ++i)
+    {
+        SystemKey sys = kPlatforms[i].sys;
+        if (favorites_[sys].empty()) continue;
+        const std::vector<RomEntry>& list = Library(sys);
+        for (size_t j = 0; j < list.size(); ++j)
+        {
+            if (!favorites_[sys].count(FavoriteKey(list[j].full_path))) continue;
+            mixed_roms_.push_back(list[j]);
+            rom_systems_.push_back(sys);
+        }
+    }
+}
+
 void PosterWall::LoadConfig()
 {
     std::vector<std::string> candidates;
@@ -968,10 +1115,15 @@ void PosterWall::RefreshLibrary()
 
 void PosterWall::ReloadCategory(int page, int slot, const char* path)
 {
-    if (IsRecentCategory())
+    if (category_ == kCatFavorites)
     {
-        BuildRecentRoms(&recent_roms_, &rom_systems_);
-        roms_ = &recent_roms_;
+        BuildFavorites();
+        roms_ = &mixed_roms_;
+    }
+    else if (IsRecentCategory())
+    {
+        BuildRecentRoms(&mixed_roms_, &rom_systems_);
+        roms_ = &mixed_roms_;
     }
     else
     {
@@ -1027,6 +1179,8 @@ void PosterWall::BuildPage()
         card.display_name = entries[i].display_name.empty()
             ? entries[i].short_name : entries[i].display_name;
         card.full_path = entries[i].full_path;
+        card.favorite = !favorites_[card_sys].empty() &&
+                        favorites_[card_sys].count(FavoriteKey(card.full_path)) != 0;
         card.cover_key = std::string(PlatformForSys(card_sys).sys_dir) + "_" + card.short_name;
 
         if (OfflineIndex::Instance().Resolve(entries[i], &title))
@@ -1185,6 +1339,8 @@ void PosterWall::PollInput()
 
     bool accept_edge = in.accept && !prev_accept_;
     bool back_edge = in.back && !prev_back_;
+    bool favorite_edge = in.favorite && !prev_favorite_;
+    prev_favorite_ = in.favorite;
     bool save_edge = in.save && !prev_save_;
     bool lb_edge = in.lb && !prev_lb_;
     bool rb_edge = in.rb && !prev_rb_;
@@ -1445,6 +1601,8 @@ void PosterWall::PollInput()
     {
         if (accept_edge)
             TriggerLaunch();
+        else if (favorite_edge)
+            ToggleFavorite();
         else if (save_edge)
         {
             if (FocusedCard().has_rom)
@@ -1606,7 +1764,7 @@ void PosterWall::DumpCache()
 void PosterWall::RenderHeader(D3D9Canvas& canvas)
 {
     const SystemPlatformSpec& spec = Platform();
-    const char* header_title = IsRecentCategory()
+    const char* header_title = category_ == kCatFavorites ? T("我的收藏", "Favorites") : IsRecentCategory()
         ? T("最近游玩", "Recently Played")
         : T(spec.header_zh, spec.header_en);
 
@@ -1631,10 +1789,10 @@ void PosterWall::RenderSidebar(D3D9Canvas& canvas)
                            D3DCOLOR_XRGB(0xE5, 0xE2, 0xDC));
 
     /* 高亮对象：卡片区显示当前分类，侧栏内显示光标选择。
-     * 7 分类（6 主机 + 最近游玩）时微调布局：24 + 6*82 + 68 = 584 < xb_y 640。 */
+     * 八个分类保留底部设置入口。 */
     int highlight = in_sidebar_ ? sidebar_sel_ : category_;
     const float top_y = 24.0f;
-    const float item_step = 82.0f;
+    const float item_step = 76.0f;
     const float item_h = 68.0f;
     const float icon_scale = 0.50f;
     const float icon_y_off = (item_h - 54.0f * icon_scale) * 0.5f;
@@ -1666,6 +1824,11 @@ void PosterWall::RenderSidebar(D3D9Canvas& canvas)
             const SystemPlatformSpec& spec = kPlatforms[i];
             DrawCategoryIcon(canvas, spec.sys, 16.0f, item_y + icon_y_off, icon_color, icon_scale);
             label = T(spec.name_zh, spec.name_en);
+        }
+        else if (i == kCatFavorites)
+        {
+            DrawFavoriteIcon(canvas, 32.0f, item_y + item_h * 0.5f, 13.0f, icon_color);
+            label = T("收藏", "Favs");
         }
         else
         {
@@ -1699,7 +1862,9 @@ void PosterWall::RenderCards(D3D9Canvas& canvas)
     if (cards_.empty())
     {
         RECT empty_rect = { (LONG)kGridX, (LONG)(kGridY + 170.0f), 1264, (LONG)(kGridY + 260.0f) };
-        const char* empty_msg = IsRecentCategory()
+        const char* empty_msg = category_ == kCatFavorites
+            ? T("暂无收藏，选中游戏后按 X 收藏", "Select a game and press X to add it to favorites")
+            : IsRecentCategory()
             ? T("暂无最近游玩记录", "No recently played games")
             : T("该分类暂无游戏", "No games in this category");
         canvas.DrawText(34, empty_msg, empty_rect,
@@ -1764,6 +1929,12 @@ void PosterWall::RenderCards(D3D9Canvas& canvas)
                                     x + pad, y + pad, cover_w, cover_h);
         }
 
+        if (card.favorite)
+        {
+            float cx = x + pad + 20.0f, cy = y + pad + 20.0f;
+            canvas.FillRoundedRect(cx-14, cy-14, 28, 28, 14, kColorCard);
+            DrawFavoriteIcon(canvas, cx, cy, 9.0f, D3DCOLOR_XRGB(0xCF, 0x39, 0x45));
+        }
         if (card.has_save)
         {
             float badge_w = 58.0f;
@@ -1858,8 +2029,8 @@ void PosterWall::RenderHints(D3D9Canvas& canvas)
                         DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     }
 
-    const char* status_text = T("LB/RB 分类   LB+RB 刷新   游戏中 Back+Y 打开菜单",
-                                "LB/RB System   LB+RB Refresh   Back+Y Menu");
+    const char* status_text = T("X 收藏/取消   LB/RB 分类   LB+RB 刷新   Back+Y 菜单",
+                                "X Favorite   LB/RB System   LB+RB Refresh   Back+Y Menu");
     RECT status_rect = { 172, 656, 760, 700 };
     canvas.DrawText(20, status_text, status_rect, kColorTextMuted,
                     DT_LEFT | DT_VCENTER | DT_SINGLELINE);

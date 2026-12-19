@@ -147,6 +147,8 @@ static bool   g_recheck_avinfo_pending   = false;
 t_rom_paths romPaths;
 
 /* LiangJH CoreRunner 模式下保存的启动上下文（用于“换个游戏”回跳）。 */
+static bool playedFrame = false;
+static bool finishedSession = false;
 LaunchContext g_liangjhLaunchContext;
 bool g_liangjhHasLaunchContext = false;
 /* XGetLaunchData 只允许在进程启动阶段可靠读取一次。缓存读取结果，避免
@@ -3104,14 +3106,27 @@ void liangjhTriggerCoinPulse(GameMenu* menu, int frames)
 	}
 }
 
+static void finishSession()
+{
+	if (finishedSession || !g_liangjhHasLaunchContext || !gameMenu ||
+		!gameMenu->romLoaded || !playedFrame || g_liangjhCaptureOverlay) return;
+	finishedSession = true;
+	if (!gameMenu->statesSram.waitForWrites(5000)) {
+		LOG_ERROR("Save queue timeout before exit");
+		return;
+	}
+#ifndef NO_SRAM
+	if (gameMenu->statesSram.saveSram(romPaths.sram.c_str(), false))
+		gameMenu->statesSram.saveSramImmediatly();
+#endif
+	unsigned disc = liangjhGetCurrentDisc();
+	if (liangjhHasMultiDisc() && !g_currentRompath.empty())
+		saveLastDiscIndex(g_currentRompath, disc);
+}
+
 void liangjhReturnToFrontend()
 {
-	if (gameMenu != NULL) {
-		/* saveSram() 已经复制数据并交给后台线程压缩写盘。Xbox 端随后
-		 * 立即执行 XLaunchNewImage，等待队列清空会把“换游戏”阻塞最多 2 秒，
-		 * 而且不会提高数据安全性。后台线程继续完成本次 SRAM 写入。 */
-		gameMenu->statesSram.saveSram(romPaths.sram.c_str(), true);
-	}
+	finishSession();
 
 	LaunchContext ctx = g_liangjhLaunchContext;
 	if (!g_liangjhHasLaunchContext)
@@ -3198,6 +3213,7 @@ inline void updateGame() {
 		}
 	}
 	retro_run();
+	playedFrame = true;
 	if (g_liangjhCoinPulseFrames > 0)
 		g_liangjhCoinPulseFrames--;
 #ifdef _XBOX
@@ -3255,6 +3271,10 @@ void processFrontendEvents(){
 	if (hotkey != HK_MAX || gameMenu->statesSram.saveContext.action_postponed.cycles == 0)
 		SDL_XBOX_SyncOverlay();
 #endif
+	if (hotkey == HK_EXIT_GAME && g_liangjhHasLaunchContext && Achievements::instance()->canPause()) {
+		liangjhReturnToFrontend();
+		return;
+	}
 	gameMenu->processFrontendEvents(hotkey);
 }
 
@@ -3410,6 +3430,7 @@ static int __declspec(noinline) runGameLoop() {
 				SDL_XBOX_SyncOverlay();
 #endif
 			processFrontendEvents();
+			if (!gameMenu->running) break;
 			refresco50Tick();   //cambios del panel a 50 Hz, entre frames
 
 			/* Musica de menu: aqui SOLO se abre o cierra el grifo.  El
@@ -3472,6 +3493,7 @@ static int __declspec(noinline) runGameLoop() {
 			gameMenu->sync->endFrame(enJuego, gameMenu->gameTicks);
 		}
 
+		finishSession();
 	} __except (LogCrash(GetExceptionCode(), GetExceptionInformation())) {
 		printAndDelay();
 		LOG_ERROR("runGameLoop: Unhandled exception");

@@ -125,6 +125,7 @@ InputSnapshot GamepadInput::Poll(bool* connected)
     snapshot.accept = IsKeyDown(VK_RETURN);
     snapshot.back   = IsKeyDown('B');
     snapshot.save   = IsKeyDown('Y');
+    snapshot.favorite = IsKeyDown('X');
     snapshot.lb     = IsKeyDown('Q');
     snapshot.rb     = IsKeyDown('E');
     snapshot.lang   = IsKeyDown('L');
@@ -159,6 +160,7 @@ InputSnapshot GamepadInput::Poll(bool* connected)
 
         if (buttons & LJ_XINPUT_GAMEPAD_A) snapshot.accept = true;
         if (buttons & LJ_XINPUT_GAMEPAD_B) snapshot.back = true;
+        if (buttons & LJ_XINPUT_GAMEPAD_X) snapshot.favorite = true;
         if (buttons & LJ_XINPUT_GAMEPAD_Y) snapshot.save = true;
         if (buttons & LJ_XINPUT_GAMEPAD_LEFT_SHOULDER)  snapshot.lb = true;
         if (buttons & LJ_XINPUT_GAMEPAD_RIGHT_SHOULDER) snapshot.rb = true;

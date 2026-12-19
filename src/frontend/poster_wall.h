@@ -8,6 +8,7 @@
 #include "texture_lru_cache.h"
 #include "ui_audio.h"
 
+#include <set>
 #include <string>
 #include <vector>
 
@@ -21,6 +22,7 @@ struct DisplayCard
     SystemKey   sys;
     bool        has_rom;
     bool        has_save;
+    bool        favorite;
     TextureInfo cover;  /* Borrowed from the 24-entry LRU for this page only. */
     bool        cover_checked;
 };
@@ -86,6 +88,10 @@ private:
     void RefreshLibrary();
     const std::vector<RomEntry>& Library(SystemKey sys);
     void BuildPage();
+    void LoadFavorites();
+    bool SaveFavorites();
+    void ToggleFavorite();
+    void BuildFavorites();
     void LoadConfig();
     void SaveConfig();
     const char* CoreKeyForCategory(int category) const;
@@ -134,7 +140,7 @@ private:
     int         aspect_ratio_;      /* AspectRatioMode: 0=4:3, 1=铺满全屏, 2=16:9, 3=3:2 */
     int         scanlines_enabled_; /* 0 = 关, 1 = 开 */
     int         ui_sound_enabled_;  /* 0 = 关, 1 = 开 */
-    int         sidebar_sel_;       /* 侧栏光标：0~5 机种，6 = 最近，7 = Xbox 设置入口 */
+    int         sidebar_sel_;       /* 侧栏光标：0~5 机种，6 = 最近，7 = 收藏，8 = Xbox 设置入口 */
     bool        settings_open_;   /* 管理员设置页（设计文档 3.2 隐藏高级设置） */
     int         settings_sel_;    /* 设置页菜单项 0~5 */
     bool        save_panel_;      /* Y 键存档缩略图预览面板 */
@@ -159,7 +165,7 @@ private:
 
     std::vector<RomEntry> library_[SYS_COUNT];
     bool scanned_[SYS_COUNT];
-    std::vector<RomEntry> recent_roms_;
+    std::vector<RomEntry> mixed_roms_;
     const std::vector<RomEntry>* roms_;
     std::vector<SystemKey>  rom_systems_;
     std::vector<DisplayCard> cards_;
@@ -170,6 +176,8 @@ private:
     };
     std::vector<RecentRomEntry> recent_games_;
 
+    std::set<std::string> favorites_[SYS_COUNT];
+    std::string favorites_path_;
     TextureLRUCache cover_cache_;
     GamepadInput    gamepad_;
     DirRepeater     dir_repeater_;
@@ -179,6 +187,7 @@ private:
     bool returning_;
     bool prev_back_;
     bool prev_save_;
+    bool prev_favorite_;
     bool prev_lb_;
     bool prev_rb_;
     bool prev_lang_;

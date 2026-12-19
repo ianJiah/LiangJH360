@@ -10,6 +10,7 @@ struct InputSnapshot
     bool accept;
     bool back;
     bool save;
+    bool favorite;
     bool lb;
     bool rb;
     bool lang;
@@ -17,7 +18,7 @@ struct InputSnapshot
 
     InputSnapshot()
         : up(false), down(false), left(false), right(false),
-          accept(false), back(false), save(false), lb(false), rb(false),
+          accept(false), back(false), save(false), favorite(false), lb(false), rb(false),
           lang(false), quit(false)
     {
     }

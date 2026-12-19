@@ -274,6 +274,19 @@ class StateSram{
 			}
 		}
 
+		bool waitForWrites(Uint32 timeout) {
+			SaveData& q = saveContext.g_saveQueue;
+			Uint32 start = SDL_GetTicks();
+			for (;;) {
+				SDL_mutexP(q.saveMutex);
+				bool busy = q.buffer != NULL;
+				SDL_mutexV(q.saveMutex);
+				if (!busy) return true;
+				if (SDL_GetTicks() - start >= timeout) return false;
+				SDL_Delay(5);
+			}
+		}
+
 		bool saveSram(const char* sram_path, bool bythread = true) {
 			std::size_t size = retro_get_memory_size(RETRO_MEMORY_SAVE_RAM);
 			void* data = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
@@ -281,10 +294,12 @@ class StateSram{
 			if (size == 0 || !data) return false;
 
 			// 1. Comparacion con nuestra copia persistente
+			SDL_mutexP(saveContext.g_saveQueue.saveMutex);
 			bool needsSave = (saveContext.g_sram_data_last == NULL) || 
 								(saveContext.g_sram_size_last != size) || 
 								(memcmp(saveContext.g_sram_data_last, data, size) != 0);
 
+			SDL_mutexV(saveContext.g_saveQueue.saveMutex);
 			if (needsSave) {
 				/* ANTES DE TOCAR NADA: si el hilo sigue con el trabajo anterior, se
 					* descarta ESTE volcado entero y se sale SIN actualizar
@@ -299,16 +314,9 @@ class StateSram{
 				}
 				SDL_mutexV(saveContext.g_saveQueue.saveMutex);
 
-				// 2. Actualizamos nuestra copia de comparacion
-				if (saveContext.g_sram_size_last != size) {
-					if (saveContext.g_sram_data_last) free(saveContext.g_sram_data_last);
-					saveContext.g_sram_data_last = malloc(size);
-					saveContext.g_sram_size_last = size;
-				}
-				if (saveContext.g_sram_data_last) memcpy(saveContext.g_sram_data_last, data, size);
-
-				// 3. CREAMOS UNA COPIA NUEVA PARA EL HILO (Para que el hilo pueda hacer free con seguridad)
+				// Publish the comparison snapshot only after a successful write.
 				void* hiloBuffer = malloc(size);
+				if (!hiloBuffer) return false;
 				if (hiloBuffer) {
 					memcpy(hiloBuffer, data, size);
 
@@ -586,13 +594,11 @@ class StateSram{
 		bool guardar_archivo_raw(const char* path, void* buffer, std::size_t size) {
 			FILE* fp = fopen(path, "wb");
 			if (fp) {
-				fwrite(buffer, 1, size, fp);
-				fflush(fp);
+				bool ok = fwrite(buffer, 1, size, fp) == size && fflush(fp) == 0;
 				#ifdef _XBOX
-					_commit(_fileno(fp)); 
+					if (_commit(_fileno(fp)) != 0) ok = false;
 				#endif
-				fclose(fp);
-				return true;
+				return fclose(fp) == 0 && ok;
 			} else {
 				return false;
 			}
@@ -620,9 +626,14 @@ class StateSram{
 
 			if (localBuffer) {
 				bool ret = guardar_archivo_raw(Constant::checkPath(localPath).c_str(), localBuffer, localSize);
-				free(localBuffer); // Ahora es seguro porque es una copia dedicada
-
 				SDL_mutexP(sd->saveMutex);
+				if (ret) {
+					free(saveContext.g_sram_data_last);
+					saveContext.g_sram_data_last = localBuffer;
+					saveContext.g_sram_size_last = localSize;
+				} else {
+					free(localBuffer);
+				}
 				if (!ret)
 					sd->toastMessage = LanguageManager::instance()->get("msg.error.sram") + localPath;
 				sd->buffer = NULL;

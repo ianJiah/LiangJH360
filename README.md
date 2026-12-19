@@ -42,6 +42,12 @@ assets\i18n\*.ini                       多语言文案
 
 PS1 镜像压缩：`powershell -ExecutionPolicy Bypass -File tools/convert_psx_to_chd.ps1 -InputDir <源镜像目录>`（调用 `chdman` 生成单文件 `.chd`）。
 
+## 游戏收藏
+
+在海报墙选中游戏后，按手柄 X 或键盘 X 收藏，再按一次取消。已收藏的游戏左上角显示红心。在侧栏“最近”下方选择“收藏”即可跨平台浏览和启动游戏。
+
+收藏记录按平台和 ROM 文件名保存在可写数据目录的 `favorites.txt`。暂时未连接的游戏盘重新接入后，按 LB + RB 刷新即可恢复显示。
+
 ## 手柄键位（docs/使用说明.md 6.1）
 
 | 操作 | 手柄 | 键盘 |

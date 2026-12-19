@@ -414,7 +414,7 @@ int main(int argc, char* argv[])
     (void)argv;
 
     int max_frames = 0;
-    int initial_language = 0;
+    int initial_language = -1;
     int initial_category = 0;
     int initial_page = 0;
     bool auto_launch = false;
@@ -639,21 +639,14 @@ int main(int argc, char* argv[])
 
     PosterWall wall;
     wall.SetHeadlessAudio(max_frames > 0 || screenshot_path != NULL || shape_probe);
-    wall.Init(canvas.Device());
+    LaunchContext return_ctx;
+    bool returning = PlatformLauncher::ReadLaunchContext(&return_ctx) &&
+                     return_ctx.mode == MODE_RETURN_MENU;
+    wall.Init(canvas.Device(), initial_category, initial_page, initial_language,
+              returning ? &return_ctx : NULL);
     wall.SetShapeProbe(shape_probe);
-    wall.SetLanguage(initial_language);
-    wall.SetCategory(initial_category);
-    wall.SetPage(initial_page);
     wall.SetDiagnostics(dump_launch);
     wall.SetInputLog(input_log);
-
-    /* LiangJH: 从核心执行器回跳时恢复分类/页码/卡片焦点。 */
-    LaunchContext return_ctx;
-    if (PlatformLauncher::ReadLaunchContext(&return_ctx) &&
-        return_ctx.mode == MODE_RETURN_MENU)
-    {
-        wall.ApplyReturnContext(return_ctx);
-    }
 
     if (auto_launch)
         wall.LaunchFocusedGame();

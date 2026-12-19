@@ -50,7 +50,8 @@ class PosterWall
 public:
     PosterWall();
 
-    void Init(IDirect3DDevice9* device);
+    void Init(IDirect3DDevice9* device, int category = 0, int page = 0,
+              int language = -1, const LaunchContext* resume = NULL);
     void Shutdown();
     void SetLanguage(int language);
     void SetCategory(int category);
@@ -81,7 +82,9 @@ public:
     static std::string TruncateTitleByWidth(const std::string& text, int max_units);
 
 private:
-    void ReloadCategory();
+    void ReloadCategory(int page = 0, int slot = 0, const char* path = NULL);
+    void RefreshLibrary();
+    const std::vector<RomEntry>& Library(SystemKey sys);
     void BuildPage();
     void LoadConfig();
     void SaveConfig();
@@ -110,7 +113,7 @@ private:
     bool IsRecentCategory() const;
     void RecordRecent(SystemKey sys, const std::string& full_path);
     void BuildRecentRoms(std::vector<RomEntry>* out_roms,
-                         std::vector<SystemKey>* out_systems) const;
+                         std::vector<SystemKey>* out_systems);
     const DisplayCard& FocusedCard() const;
     const char* T(const char* zh, const char* en) const;
 
@@ -154,7 +157,10 @@ private:
     std::string app_dir_;
     std::string asset_dir_;
 
-    std::vector<RomEntry>   roms_;
+    std::vector<RomEntry> library_[SYS_COUNT];
+    bool scanned_[SYS_COUNT];
+    std::vector<RomEntry> recent_roms_;
+    const std::vector<RomEntry>* roms_;
     std::vector<SystemKey>  rom_systems_;
     std::vector<DisplayCard> cards_;
     struct RecentRomEntry

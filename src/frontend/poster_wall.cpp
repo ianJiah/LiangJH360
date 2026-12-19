@@ -530,7 +530,8 @@ PosterWall::PosterWall()
     }
 }
 
-void PosterWall::Init(IDirect3DDevice9* device)
+void PosterWall::Init(IDirect3DDevice9* device, int category, int page,
+                      int language, const LaunchContext* resume)
 {
     category_ = 0;
     page_ = 0;
@@ -573,7 +574,15 @@ void PosterWall::Init(IDirect3DDevice9* device)
     LoadConfig();
     ui_audio_.Init(asset_dir_, ui_sound_enabled_ != 0, headless_audio_ || (device == NULL));
     OfflineIndex::Instance().Load(asset_dir_ + "assets\\db\\games_index.dat");
-    ReloadCategory();
+    for (int i = 0; i < SYS_COUNT; ++i)
+        scanned_[i] = false;
+    if (language >= 0)
+        language_ = language == 0 ? 0 : 1;
+    category_ = category >= 0 && category < kCategoryCount ? category : 0;
+    if (resume && resume->magic == LJ_LAUNCH_MAGIC)
+        ApplyReturnContext(*resume);
+    else
+        ReloadCategory(page);
 }
 
 void PosterWall::Shutdown()
@@ -631,14 +640,9 @@ void PosterWall::ApplyReturnContext(const LaunchContext& ctx)
     int cat = ctx.last_category_idx;
     if (cat < 0) cat = 0;
     if (cat >= kCategoryCount) cat = kCategoryCount - 1;
-    SetCategory(cat);
-
-    if (ctx.last_game_page >= 0 && ctx.last_game_page < page_count_)
-        page_ = ctx.last_game_page;
-    BuildPage();
-
-    if (ctx.last_game_slot >= 0 && ctx.last_game_slot < (int)cards_.size())
-        focus_ = ctx.last_game_slot;
+    category_ = cat;
+    ReloadCategory(ctx.last_game_page, ctx.last_game_slot,
+                   ctx.rom_path[sizeof(ctx.rom_path)-1] == 0 ? ctx.rom_path : NULL);
 
     in_sidebar_ = false;
     focus_scale_ = 1.05f;
@@ -704,18 +708,12 @@ void PosterWall::RecordRecent(SystemKey sys, const std::string& full_path)
 }
 
 void PosterWall::BuildRecentRoms(std::vector<RomEntry>* out_roms,
-                                 std::vector<SystemKey>* out_systems) const
+                                 std::vector<SystemKey>* out_systems)
 {
     out_roms->clear();
     out_systems->clear();
     if (recent_games_.empty())
         return;
-
-    /* 仅按需扫描最近游玩列表中实际涉及的主机目录，减少多余磁盘遍历。 */
-    bool scanned[kPlatformCount];
-    std::vector<RomEntry> bucket[kPlatformCount];
-    for (int p = 0; p < kPlatformCount; ++p)
-        scanned[p] = false;
 
     for (size_t r = 0; r < recent_games_.size(); ++r)
     {
@@ -723,21 +721,7 @@ void PosterWall::BuildRecentRoms(std::vector<RomEntry>* out_roms,
         if (!SystemFromDirName(recent_games_[r].sys_dir, &sys))
             continue;
 
-        int p_idx = -1;
-        for (int p = 0; p < kPlatformCount; ++p)
-        {
-            if (kPlatforms[p].sys == sys) { p_idx = p; break; }
-        }
-        if (p_idx < 0)
-            continue;
-
-        if (!scanned[p_idx])
-        {
-            bucket[p_idx] = RomScanner::Scan(sys);
-            scanned[p_idx] = true;
-        }
-
-        const std::vector<RomEntry>& list = bucket[p_idx];
+        const std::vector<RomEntry>& list = Library(sys);
         const std::string want_name = FileNamePart(recent_games_[r].full_path);
         const RomEntry* matched = NULL;
         for (size_t j = 0; j < list.size(); ++j)
@@ -959,25 +943,61 @@ void PosterWall::SaveConfig()
     fclose(fp);
 }
 
-void PosterWall::ReloadCategory()
+const std::vector<RomEntry>& PosterWall::Library(SystemKey sys)
+{
+    if (!scanned_[sys])
+    {
+        std::vector<RomEntry> entries = RomScanner::Scan(sys);
+        library_[sys].swap(entries);
+        scanned_[sys] = true;
+    }
+    return library_[sys];
+}
+
+void PosterWall::RefreshLibrary()
+{
+    for (int i = 0; i < SYS_COUNT; ++i)
+    {
+        scanned_[i] = false;
+        std::vector<RomEntry>().swap(library_[i]);
+    }
+    ReloadCategory(page_, focus_);
+}
+
+void PosterWall::ReloadCategory(int page, int slot, const char* path)
 {
     if (IsRecentCategory())
     {
-        BuildRecentRoms(&roms_, &rom_systems_);
+        BuildRecentRoms(&recent_roms_, &rom_systems_);
+        roms_ = &recent_roms_;
     }
     else
     {
-        roms_ = RomScanner::Scan(Platform().sys);
-        rom_systems_.assign(roms_.size(), Platform().sys);
+        roms_ = &Library(Platform().sys);
+        rom_systems_.clear();
     }
-    page_ = 0;
-    focus_ = 0;
+    page_ = page;
+    focus_ = slot >= 0 && slot < 8 ? slot : 0;
+    // Recent entries move to the front; a changed USB library can reorder too.
+    if (path && *path)
+    {
+        for (size_t i = 0; i < roms_->size(); ++i)
+        {
+            if (EqualsIgnoreCase((*roms_)[i].full_path, path))
+            {
+                page_ = (int)(i / 8);
+                focus_ = (int)(i % 8);
+                break;
+            }
+        }
+    }
     BuildPage();
 }
 
 void PosterWall::BuildPage()
 {
-    page_count_ = ((int)roms_.size() + 7) / 8;
+    const std::vector<RomEntry>& entries = *roms_;
+    page_count_ = ((int)entries.size() + 7) / 8;
     if (page_count_ <= 0)
         page_count_ = 1;
     if (page_ >= page_count_)
@@ -988,8 +1008,8 @@ void PosterWall::BuildPage()
     cards_.clear();
     size_t start = (size_t)page_ * 8;
     size_t end = start + 8;
-    if (end > roms_.size())
-        end = roms_.size();
+    if (end > entries.size())
+        end = entries.size();
 
     OfflineTitle title;
     for (size_t i = start; i < end; ++i)
@@ -1001,13 +1021,13 @@ void PosterWall::BuildPage()
         card.cover.texture = NULL;
         card.cover.width = card.cover.height = 0;
         card.sys = card_sys;
-        card.short_name = roms_[i].short_name;
-        card.display_name = roms_[i].display_name.empty()
-            ? roms_[i].short_name : roms_[i].display_name;
-        card.full_path = roms_[i].full_path;
+        card.short_name = entries[i].short_name;
+        card.display_name = entries[i].display_name.empty()
+            ? entries[i].short_name : entries[i].display_name;
+        card.full_path = entries[i].full_path;
         card.cover_key = std::string(PlatformForSys(card_sys).sys_dir) + "_" + card.short_name;
 
-        if (OfflineIndex::Instance().Resolve(roms_[i], &title))
+        if (OfflineIndex::Instance().Resolve(entries[i], &title))
         {
             card.title = (language_ == 0) ? title.title_zh : title.title_en;
             if (card.title.empty())
@@ -1258,10 +1278,10 @@ void PosterWall::PollInput()
             else if (settings_sel_ == 4)
             {
                 ui_audio_.PlaySfx(UI_SFX_CONFIRM);
-                ReloadCategory();
+                RefreshLibrary();
                 char toast_buf[96];
                 _snprintf(toast_buf, sizeof(toast_buf) - 1,
-                          T("已刷新：%d 个游戏", "Refreshed: %d games"), (int)roms_.size());
+                          T("已刷新：%d 个游戏", "Refreshed: %d games"), (int)roms_->size());
                 toast_buf[sizeof(toast_buf) - 1] = '\0';
                 toast_ = toast_buf;
                 toast_timer_ = 1.6f;
@@ -1331,10 +1351,10 @@ void PosterWall::PollInput()
     if (refresh_edge)
     {
         ui_audio_.PlaySfx(UI_SFX_CONFIRM);
-        ReloadCategory();
+        RefreshLibrary();
         char toast_buf[96];
         _snprintf(toast_buf, sizeof(toast_buf) - 1,
-                  T("已刷新：%d 个游戏", "Refreshed: %d games"), (int)roms_.size());
+                  T("已刷新：%d 个游戏", "Refreshed: %d games"), (int)roms_->size());
         toast_buf[sizeof(toast_buf) - 1] = '\0';
         toast_ = toast_buf;
         toast_timer_ = 1.6f;
@@ -1575,7 +1595,7 @@ void PosterWall::RenderHeader(D3D9Canvas& canvas)
     char right_buf[96];
     _snprintf(right_buf, sizeof(right_buf) - 1,
               T("共 %d 款  ·  第 %d/%d 页", "%d Games  ·  Page %d/%d"),
-              (int)roms_.size(), page_ + 1, page_count_);
+              (int)roms_->size(), page_ + 1, page_count_);
     right_buf[sizeof(right_buf) - 1] = '\0';
     RECT right_rect = { (LONG)(kScreenW - 420.0f), 6, (LONG)(kScreenW - 28.0f), 36 };
     canvas.DrawText(20, right_buf, right_rect, kColorTextMuted,

@@ -836,31 +836,17 @@ std::string PosterWall::ResolveStateBase(const DisplayCard& card) const
             if (s > 0) sprintf(suffix, "%d", s);
             FILE* fp = fopen((base + suffix).c_str(), "rb");
             if (fp != NULL) { fclose(fp); return base; }
-            fp = fopen((base + suffix + ".png").c_str(), "rb");
-            if (fp != NULL) { fclose(fp); return base; }
         }
     }
 
-    return CoreIdentity::ResolveWritableDataDir(app_dir_) + rel;
+    return std::string();
 }
 
 bool PosterWall::CardHasAnySave(const DisplayCard& card) const
 {
     if (!card.has_rom || card.short_name.empty())
         return false;
-    std::string base = ResolveStateBase(card);
-    for (int s = 0; s < 3; ++s)
-    {
-        char suffix[4] = "";
-        if (s > 0) sprintf(suffix, "%d", s);
-        FILE* fp = fopen((base + suffix).c_str(), "rb");
-        if (fp != NULL)
-        {
-            fclose(fp);
-            return true;
-        }
-    }
-    return false;
+    return !ResolveStateBase(card).empty();
 }
 
 void PosterWall::LoadConfig()
@@ -1011,7 +997,9 @@ void PosterWall::BuildPage()
         SystemKey card_sys = (i < rom_systems_.size()) ? rom_systems_[i] : Platform().sys;
         DisplayCard card;
         card.has_rom = true;
-        card.has_save = false;
+        card.cover_checked = false;
+        card.cover.texture = NULL;
+        card.cover.width = card.cover.height = 0;
         card.sys = card_sys;
         card.short_name = roms_[i].short_name;
         card.display_name = roms_[i].display_name.empty()
@@ -1691,7 +1679,7 @@ void PosterWall::RenderCards(D3D9Canvas& canvas)
         float x = cx - w * 0.5f;
         float y = cy - h * 0.5f;
 
-        const DisplayCard& card = cards_[i];
+        DisplayCard& card = cards_[i];
 
         /* 柔和的双层投影，让卡片从暖白背景中自然浮起。 */
         canvas.FillRoundedRect(x + 5.0f, y + 7.0f, w, h, 18.0f, D3DCOLOR_ARGB(18, 0, 0, 0));
@@ -1707,10 +1695,18 @@ void PosterWall::RenderCards(D3D9Canvas& canvas)
         /* 直接交给 LRU 加载（内部 fopen 判存在）：Xenia 的 GetFileAttributesA
          * 不可用（NtQueryAttributesFile 未实现），FileExists 恒 false 会误杀
          * 真实封面——2026-12-08 Xenia 日志实测封面路径零文件访问痕迹。 */
-        TextureInfo info;
-        std::string dds_path = CoverPathFor(card.sys, card.short_name, card.display_name, ".dds");
-        std::string png_path = CoverPathFor(card.sys, card.short_name, card.display_name, ".png");
-        bool has_cover = cover_cache_.GetInfo(card.cover_key, dds_path, png_path, &info);
+        // Only eight cards touch the LRU until BuildPage replaces them.
+        // Remember missing art too, so idle frames never reopen missing files.
+        if (!card.cover_checked)
+        {
+            card.cover_checked = true;
+            cover_cache_.GetInfo(card.cover_key,
+                CoverPathFor(card.sys, card.short_name, card.display_name, ".dds"),
+                CoverPathFor(card.sys, card.short_name, card.display_name, ".png"),
+                &card.cover);
+        }
+        const TextureInfo& info = card.cover;
+        bool has_cover = info.texture != NULL;
         /* 方向 A：封面严格按 <short_name>.png/.dds 约定匹配。v2 的共享特判兜底
          * （super_mario/donkey_kong_3）已随资产 ASCII 化移除，旧名文件不存在。 */
         if (has_cover)
@@ -1856,6 +1852,8 @@ void PosterWall::OpenSavePanel()
 
     /* 按当前聚焦游戏精确定位 data\states\<core>\<short_name>.state{,1,2} 与缩略图 */
     std::string state_base = ResolveStateBase(card);
+    if (state_base.empty())
+        return;
     int first_existing = -1;
     for (int i = 0; i < 3; ++i)
     {
@@ -1873,6 +1871,8 @@ void PosterWall::OpenSavePanel()
                 first_existing = i;
         }
 
+        if (!save_slot_exists_[i])
+            continue;
         int out_w = 0, out_h = 0;
         save_thumbs_[i].texture =
             cover_cache_.LoadTextureFile(thumb_path, &out_w, &out_h);

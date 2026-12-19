@@ -21,6 +21,8 @@ struct DisplayCard
     SystemKey   sys;
     bool        has_rom;
     bool        has_save;
+    TextureInfo cover;  /* Borrowed from the 24-entry LRU for this page only. */
+    bool        cover_checked;
 };
 
 /*

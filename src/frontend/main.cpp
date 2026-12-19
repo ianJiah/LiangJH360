@@ -712,7 +712,10 @@ int main(int argc, char* argv[])
         if (max_frames > 0 && frames >= max_frames)
             running = false;
 
-        Sleep(16);
+        // Allow for time already spent on input, drawing and presentation.
+        const DWORD elapsed = frame_end - frame_start;
+        if (elapsed < 16)
+            Sleep(16 - elapsed);
     }
 
     if (stats)

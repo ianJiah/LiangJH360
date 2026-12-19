@@ -176,6 +176,7 @@ private:
     UiAudio         ui_audio_;
 
     bool prev_accept_;
+    bool returning_;
     bool prev_back_;
     bool prev_save_;
     bool prev_lb_;

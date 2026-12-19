@@ -555,6 +555,7 @@ void PosterWall::Init(IDirect3DDevice9* device, int category, int page,
     toast_timer_ = 0.0f;
     toast_.clear();
     recent_games_.clear();
+    returning_ = false;
     prev_refresh_ = false;
     prev_up_ = false;
     prev_down_ = false;
@@ -641,6 +642,7 @@ void PosterWall::ApplyReturnContext(const LaunchContext& ctx)
     if (cat < 0) cat = 0;
     if (cat >= kCategoryCount) cat = kCategoryCount - 1;
     category_ = cat;
+    returning_ = true;
     ReloadCategory(ctx.last_game_page, ctx.last_game_slot,
                    ctx.rom_path[sizeof(ctx.rom_path)-1] == 0 ? ctx.rom_path : NULL);
 
@@ -1209,6 +1211,14 @@ void PosterWall::PollInput()
     prev_left_ = in.left;
     prev_right_ = in.right;
 
+    // The button used to leave the core may still be held on the first frame.
+    // Sample it once so only a new press can start another game.
+    if (returning_)
+    {
+        returning_ = false;
+        return;
+    }
+
     if (confirm_exit_)
     {
         if (accept_edge)
@@ -1358,6 +1368,7 @@ void PosterWall::PollInput()
         toast_buf[sizeof(toast_buf) - 1] = '\0';
         toast_ = toast_buf;
         toast_timer_ = 1.6f;
+        return;
     }
     else
     {
@@ -1365,11 +1376,13 @@ void PosterWall::PollInput()
         {
             ui_audio_.PlaySfx(UI_SFX_MOVE);
             ChangeCategory(-1);
+            return;
         }
         if (rb_edge)
         {
             ui_audio_.PlaySfx(UI_SFX_MOVE);
             ChangeCategory(1);
+            return;
         }
     }
 
@@ -1432,13 +1445,13 @@ void PosterWall::PollInput()
     {
         if (accept_edge)
             TriggerLaunch();
-        if (save_edge)
+        else if (save_edge)
         {
             if (FocusedCard().has_rom)
                 ui_audio_.PlaySfx(UI_SFX_CONFIRM);
             OpenSavePanel();
         }
-        if (back_edge)
+        else if (back_edge)
         {
             ui_audio_.PlaySfx(UI_SFX_BACK);
             in_sidebar_ = true;
@@ -1453,7 +1466,8 @@ void PosterWall::TriggerLaunch(uint8_t auto_load_slot)
     if (!card.has_rom)
         return;
 
-    if (GetFileAttributesA(card.full_path.c_str()) == INVALID_FILE_ATTRIBUTES)
+    FILE* rom_file = fopen(card.full_path.c_str(), "rb");
+    if (!rom_file)
     {
         ui_audio_.PlaySfx(UI_SFX_BACK);
         toast_ = T("启动失败：ROM 不存在", "Launch failed: ROM missing");
@@ -1462,12 +1476,19 @@ void PosterWall::TriggerLaunch(uint8_t auto_load_slot)
         return;
     }
 
+    fclose(rom_file);
     const SystemKey launch_sys = card.sys;
     const std::string launch_path = card.full_path;
     const char* core_name = PlatformForSys(launch_sys).core_key;
 
     LaunchContext ctx;
     LaunchContext_Init(&ctx);
+    if (launch_path.size() >= sizeof(ctx.rom_path))
+    {
+        toast_ = T("游戏路径太长，请缩短文件名", "Game path too long. Shorten the name.");
+        toast_timer_ = 3.0f;
+        return;
+    }
     ctx.mode = MODE_LAUNCH_GAME;
     strncpy(ctx.rom_path, launch_path.c_str(), sizeof(ctx.rom_path) - 1);
     ctx.rom_path[sizeof(ctx.rom_path) - 1] = '\0';
@@ -1485,7 +1506,9 @@ void PosterWall::TriggerLaunch(uint8_t auto_load_slot)
     core_path = std::string("game:\\") + core_name + ".xex";
 #else
     core_path = app_dir_ + core_name + ".exe";
-    if (GetFileAttributesA(core_path.c_str()) == INVALID_FILE_ATTRIBUTES)
+#endif
+    FILE* core_file = fopen(core_path.c_str(), "rb");
+    if (!core_file)
     {
         ui_audio_.PlaySfx(UI_SFX_BACK);
         toast_ = T("启动失败：核心不存在", "Launch failed: core missing");
@@ -1493,12 +1516,11 @@ void PosterWall::TriggerLaunch(uint8_t auto_load_slot)
         LJLog(LOG_LEVEL_ERROR, "core missing", "%s", core_path.c_str());
         return;
     }
-#endif
+    fclose(core_file);
 
     if (ui_sound_enabled_ != 0 && !headless_audio_)
     {
         ui_audio_.PlaySfx(UI_SFX_CONFIRM);
-        Sleep(50);
     }
     ui_audio_.Pause(true);
 
@@ -1806,14 +1828,22 @@ void PosterWall::RenderHints(D3D9Canvas& canvas)
     hints[0].cx = panel_x + 34.0f; hints[0].color = kColorButtonA; hints[0].key = "A";
     hints[0].zh = "开始游戏"; hints[0].en = "Start";
     hints[1].cx = panel_x + 192.0f; hints[1].color = kColorButtonY; hints[1].key = "Y";
-    hints[1].zh = "存档"; hints[1].en = "Save";
+    hints[1].zh = "读档"; hints[1].en = "Load";
     hints[2].cx = panel_x + 334.0f; hints[2].color = kColorButtonB; hints[2].key = "B";
     hints[2].zh = "返回"; hints[2].en = "Back";
+    if (in_sidebar_)
+    {
+        hints[0].zh = "确认"; hints[0].en = "Select";
+        hints[2].zh = "退出"; hints[2].en = "Exit";
+        hints[1] = hints[2];
+        hints[1].cx = panel_x + 192.0f;
+    }
 
     for (int i = 0; i < 3; ++i)
     {
         float key_size = 36.0f;
         float key_y = panel_y + (panel_h - key_size) * 0.5f;
+        if (in_sidebar_ && i == 2) break;
         canvas.FillRoundedRect(hints[i].cx - key_size * 0.5f, key_y,
                                key_size, key_size, key_size * 0.5f, hints[i].color);
         RECT key_rect = { (LONG)(hints[i].cx - key_size * 0.5f), (LONG)key_y,
@@ -1828,8 +1858,8 @@ void PosterWall::RenderHints(D3D9Canvas& canvas)
                         DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     }
 
-    const char* status_text = T("L 切换语言  LB/RB 分类  LB+RB 刷新 ROM",
-                                "L Language  LB/RB System  LB+RB Refresh");
+    const char* status_text = T("LB/RB 切换分类   LB+RB 刷新   游戏中按 Back 打开菜单",
+                                "LB/RB System   LB+RB Refresh   Back for in-game menu");
     RECT status_rect = { 172, 656, 760, 700 };
     canvas.DrawText(20, status_text, status_rect, kColorTextMuted,
                     DT_LEFT | DT_VCENTER | DT_SINGLELINE);

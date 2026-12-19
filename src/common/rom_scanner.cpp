@@ -275,6 +275,8 @@ const char* RomScanner::SystemDirName(SystemKey sys)
     {
     case SYS_NES:    return "nes";
     case SYS_SEGA:   return "md";
+    case SYS_GB:     return "gb";
+    case SYS_GBC:    return "gbc";
     case SYS_GBA:    return "gba";
     case SYS_SNES:   return "snes";
     case SYS_ARCADE: return "arcade";
@@ -295,6 +297,10 @@ bool RomScanner::IsAcceptedExtension(SystemKey sys, const std::string& ext_lower
     case SYS_SEGA:
         return ext_lower == ".md" || ext_lower == ".bin" ||
                ext_lower == ".gen" || ext_lower == ".smd" || ext_lower == ".zip";
+    case SYS_GB:
+        return ext_lower == ".gb" || ext_lower == ".zip";
+    case SYS_GBC:
+        return ext_lower == ".gbc" || ext_lower == ".zip";
     case SYS_GBA:
         return ext_lower == ".gba" || ext_lower == ".zip";
     case SYS_SNES:

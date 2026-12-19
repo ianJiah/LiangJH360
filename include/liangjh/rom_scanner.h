@@ -12,7 +12,9 @@ enum SystemKey
     SYS_SNES = 3,
     SYS_ARCADE = 4,
     SYS_PSX = 5,
-    SYS_COUNT = 6
+    SYS_GB = 6,
+    SYS_GBC = 7,
+    SYS_COUNT = 8
 };
 
 struct RomEntry

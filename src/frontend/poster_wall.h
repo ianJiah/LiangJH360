@@ -140,7 +140,7 @@ private:
     int         aspect_ratio_;      /* AspectRatioMode: 0=4:3, 1=铺满全屏, 2=16:9, 3=3:2 */
     int         scanlines_enabled_; /* 0 = 关, 1 = 开 */
     int         ui_sound_enabled_;  /* 0 = 关, 1 = 开 */
-    int         sidebar_sel_;       /* 侧栏光标：0~5 机种，6 = 最近，7 = 收藏，8 = Xbox 设置入口 */
+    int         sidebar_sel_;       /* 侧栏光标：机种、最近、收藏、Xbox 设置入口 */
     bool        settings_open_;   /* 管理员设置页（设计文档 3.2 隐藏高级设置） */
     int         settings_sel_;    /* 设置页菜单项 0~5 */
     bool        save_panel_;      /* Y 键存档缩略图预览面板 */

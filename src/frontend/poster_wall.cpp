@@ -54,7 +54,9 @@ static const SystemPlatformSpec kPlatforms[] =
     { SYS_GBA,  "gba",  "core_gba",  "GBA",    "GBA",  "GBA 掌机 · Game Boy Advance", "Game Boy Advance" },
     { SYS_SNES,   "snes",   "core_snes",   "超任",   "SFC",    "超级任天堂 · SFC / SNES",     "Super Famicom · SNES" },
     { SYS_ARCADE, "arcade", "core_arcade", "街机",   "Arcade", "街机 · FBNeo",                "Arcade · FBNeo" },
-    { SYS_PSX,    "psx",    "core_psx",    "PS1",    "PS1",    "PS1 · PlayStation",           "PlayStation · PS1" }
+    { SYS_PSX,    "psx",    "core_psx",    "PS1",    "PS1",    "PS1 · PlayStation",           "PlayStation · PS1" },
+    { SYS_GB,  "gb",  "core_gba", "GB",  "GB",  "GB 掌机 · Game Boy",       "Game Boy" },
+    { SYS_GBC, "gbc", "core_gba", "GBC", "GBC", "GBC 掌机 · Game Boy Color", "Game Boy Color" }
 };
 static const int kPlatformCount = (int)(sizeof(kPlatforms) / sizeof(kPlatforms[0]));
 static const int kCatRecent = kPlatformCount;
@@ -285,7 +287,7 @@ void DrawCategoryIcon(D3D9Canvas& canvas, SystemKey sys, float x, float y, D3DCO
         canvas.FillRoundedRect(x + 57.0f * s, y + 33.0f * s, 8.0f * s, 8.0f * s,
                                4.0f * s, cutout);
     }
-    else if (sys == SYS_GBA)
+    else if (sys == SYS_GBA || sys == SYS_GB || sys == SYS_GBC)
     {
         canvas.FillRoundedRect(x + 9.0f * s, y + 1.0f * s, 54.0f * s, 52.0f * s,
                                11.0f * s, color);
@@ -382,7 +384,7 @@ void DrawPixelAdventureCover(D3D9Canvas& canvas, SystemKey sys, bool jungle,
         near_hill = D3DCOLOR_XRGB(0x25, 0x35, 0x72);
         brick = D3DCOLOR_XRGB(0xD3, 0x6B, 0x3D);
     }
-    else if (sys == SYS_GBA)
+    else if (sys == SYS_GBA || sys == SYS_GB || sys == SYS_GBC)
     {
         sky = D3DCOLOR_XRGB(0x53, 0xAF, 0xB8);
         far_hill = D3DCOLOR_XRGB(0x68, 0x9D, 0x77);
@@ -478,7 +480,7 @@ void DrawPixelAdventureCover(D3D9Canvas& canvas, SystemKey sys, bool jungle,
     float hero_y = y + h * 0.49f;
     D3DCOLOR shirt = jungle ? D3DCOLOR_XRGB(0xE7, 0x73, 0x34) : D3DCOLOR_XRGB(0xD9, 0x49, 0x39);
     D3DCOLOR pants = jungle ? D3DCOLOR_XRGB(0x69, 0x4B, 0x33) : D3DCOLOR_XRGB(0x24, 0x57, 0xB4);
-    if (sys == SYS_GBA)
+    if (sys == SYS_GBA || sys == SYS_GB || sys == SYS_GBC)
     {
         shirt = D3DCOLOR_XRGB(0x79, 0x53, 0xA3);
         pants = D3DCOLOR_XRGB(0x48, 0x48, 0x66);
@@ -802,7 +804,7 @@ const char* PosterWall::CoreKeyForCategory(int category) const
 std::string PosterWall::ResolveStateBase(const DisplayCard& card) const
 {
     std::string rel = std::string("\\states\\") +
-                      PlatformForSys(card.sys).core_key + "\\" +
+                      CoreIdentity::SaveKey(PlatformForSys(card.sys).core_key, card.full_path) + "\\" +
                       card.short_name + ".state";
     std::vector<std::string> dirs = CoreIdentity::GetCandidateDataDirs(app_dir_);
     if (!asset_dir_.empty())
@@ -1789,11 +1791,11 @@ void PosterWall::RenderSidebar(D3D9Canvas& canvas)
                            D3DCOLOR_XRGB(0xE5, 0xE2, 0xDC));
 
     /* 高亮对象：卡片区显示当前分类，侧栏内显示光标选择。
-     * 八个分类保留底部设置入口。 */
+     * 按分类数量均分高度，保留底部设置入口。 */
     int highlight = in_sidebar_ ? sidebar_sel_ : category_;
     const float top_y = 24.0f;
-    const float item_step = 76.0f;
-    const float item_h = 68.0f;
+    const float item_step = 608.0f / kCategoryCount;
+    const float item_h = item_step - 6.0f;
     const float icon_scale = 0.50f;
     const float icon_y_off = (item_h - 54.0f * icon_scale) * 0.5f;
 

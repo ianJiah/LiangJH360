@@ -2,11 +2,11 @@
 
 Xbox 360 / Windows 双平台复古游戏前端，基于开源项目 [Salvia](https://github.com/danibiker/Salvia) 重构（GPL-3.0）。
 
-**v1.5 现已覆盖六个平台**：FC（红白机 / Nestopia）、世嘉 MD（Genesis-Plus-GX）、GBA（mGBA）、SFC（超级任天堂 / Snes9x）、街机（FBNeo）、PS1（PlayStation / PCSXR-360）。
+**目前覆盖八个平台**：FC（红白机 / Nestopia）、世嘉 MD（Genesis-Plus-GX）、GB、GBC、GBA（共用 mGBA）、SFC（超级任天堂 / Snes9x）、街机（FBNeo）、PS1（PlayStation / PCSXR-360）。
 
 ## 特性
 
-- 海报墙主界面：6 主机分类 + 4x2 卡片网格，中文标题由 `assets/db/games_index.dat` 离线索引映射，256x256 封面（ASCII 文件名，Xenia 兼容）
+- 海报墙主界面：8 主机分类 + 4x2 卡片网格，中文标题由 `assets/db/games_index.dat` 离线索引映射，256x256 封面（ASCII 文件名，Xenia 兼容）
 - 多 xex 进程接力架构：前端与核心为独立进程（Xbox 360 无动态库加载能力），游戏内 Back + Y（键盘 Esc）呼出动态悬浮菜单（街机含一键投币、PS1 多碟含可视换盘）
 - 即时存档 3 槽位：保存/读取进度并生成 PNG 缩略图，换游戏返回主界面自动恢复光标
 - 双语界面（简体中文 / English），管理员设置页切换，悬浮窗文案走 `assets/i18n/zh.ini` / `en.ini`
@@ -25,13 +25,13 @@ Xbox 360 / Windows 双平台复古游戏前端，基于开源项目 [Salvia](htt
 default.xex / LiangJH360.exe            前端（Xbox 360 为 default.xex，TitleID: FF4C0360）
 core_nes.xex / core_nes.exe             FC 核心
 core_sega.xex / core_sega.exe           MD 核心
-core_gba.xex / core_gba.exe             GBA 核心
+core_gba.xex / core_gba.exe             GB / GBC / GBA 共用核心
 core_snes.xex / core_snes.exe           SFC 核心
 core_arcade.xex / core_arcade.exe       街机核心（FBNeo）
 core_psx.xex / core_psx.exe             PS1 核心（PCSXR-360）
 system\                                 BIOS（可选 gba_bios.bin；街机 neogeo.zip/pgm.zip；PS1 放入 scph*.bin）
-Roms\nes / md / gba / snes / arcade / psx    游戏 ROM（PS1 仅扫描 .chd/.m3u/.pbp/.cue，多碟用 .m3u）
-assets\covers\nes / md / gba / snes / arcade / psx 256x256 PNG 封面（<short_name>.png）
+Roms\nes / md / gb / gbc / gba / snes / arcade / psx    游戏 ROM（PS1 仅扫描 .chd/.m3u/.pbp/.cue，多碟用 .m3u）
+assets\covers\nes / md / gb / gbc / gba / snes / arcade / psx 256x256 PNG 封面（<short_name>.png）
 assets\db\games_index.dat               中文标题索引（crc32,short_name,title_zh,title_en）
 assets\i18n\*.ini                       多语言文案
 ```
@@ -41,6 +41,10 @@ assets\i18n\*.ini                       多语言文案
 封面批量生成：`python tools/make_covers.py <源图目录> <输出目录>`（需 Pillow，输出 256x256 PNG，文件名 = short_name）。
 
 PS1 镜像压缩：`powershell -ExecutionPolicy Bypass -File tools/convert_psx_to_chd.ps1 -InputDir <源镜像目录>`（调用 `chdman` 生成单文件 `.chd`）。
+
+## GB 与 GBC
+
+将 `.gb` 放入 `Roms\gb`，将 `.gbc` 放入 `Roms\gbc`，各自也可扫描单游戏 ZIP。封面分别放在 `assets\covers\gb` 和 `assets\covers\gbc`。两个平台复用 `core_gba`，原生存档和即时存档分别使用 `core_gb`、`core_gbc` 子目录，原有 GBA 存档仍在 `core_gba` 下。
 
 ## 游戏收藏
 

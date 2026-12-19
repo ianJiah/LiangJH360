@@ -5,7 +5,7 @@
     1. 读取现有 games_index.dat（保留已人工校对的中文标题）。
     2. 扫描指定 Roms 目录下的 NES/MD/GBA/SFC/Arcade/PS1 ROM 并计算 CRC32
        （PS1 仅扫描 .chd/.m3u/.pbp/.cue，自动跳过 .bin 及被 .m3u 引用的单盘镜像）。
-    3. 支持可选 -OrganizeFrom <源ROM目录> -System <nes|md|gba|snes|arcade|psx>：
+    3. 支持可选 -OrganizeFrom <源ROM目录> -System <nes|md|gba|gb|gbc|snes|arcade|psx>：
        将含中文或超长文件名的 ROM 规范化为 <= 32 字符纯 ASCII FATX 安全短名，
        自动提取原文件名中的中文标题写入 games_index.dat，并按需匹配裁剪 256x256 PNG 封面。
     4. 同步 games_index.dat 到 Win32 与 Xbox360 部署目录并执行 UTF-8 校验。
@@ -192,7 +192,7 @@ $organizedCount = 0
 $unresolved = New-Object System.Collections.Generic.List[string]
 $organizedZhByShort = @{}
 
-$exts = @(".nes", ".md", ".bin", ".gen", ".smd", ".gba", ".sfc", ".smc", ".fig", ".swc", ".zip", ".chd", ".m3u", ".pbp", ".cue")
+$exts = @(".nes", ".md", ".bin", ".gen", ".smd", ".gba", ".gb", ".gbc", ".sfc", ".smc", ".fig", ".swc", ".zip", ".chd", ".m3u", ".pbp", ".cue")
 $psxExts = @(".chd", ".m3u", ".pbp", ".cue")
 
 # 可选：从源目录批量规范化 ROM 为 FATX <=32 字符 ASCII 短名，并匹配标准化封面。

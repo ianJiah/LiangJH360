@@ -13,6 +13,9 @@ public:
     /* exe 文件名、library_name 或路径 → 规范核心键；无法识别返回空串。 */
     static std::string ResolveCoreKey(const std::string& exe_or_libname);
 
+    // GB, GBC and GBA share an executable but need independent save directories.
+    static std::string SaveKey(const std::string& core, const std::string& rom);
+
     /* 提取不含目录与扩展名的文件名。 */
     static std::string StripExtension(const std::string& path);
 

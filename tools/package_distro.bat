@@ -2,7 +2,7 @@
 setlocal enabledelayedexpansion
 chcp 65001 >nul
 rem ============================================================
-rem LiangJH360 v1.5 一键打包脚本（FC / MD / GBA / SFC / 街机 / PS1 六平台版）
+rem LiangJH360 v1.5 一键打包脚本（FC / MD / GBA / SFC / 街机 / PS1 八平台版）
 rem 用法：tools\package_distro.bat [--skip-build]
 rem 职责：
 rem   1. 双端前端 + 六核心构建（Release=core_sega / Release_Nestopia=core_nes / Release_mgba=core_gba / Release_Snes9x_latest=core_snes / Release_finalburn=core_arcade / Release_pcsxr_360=core_psx）
@@ -144,7 +144,7 @@ for %%D in ("%DEPLOY_XBOX%" "%DEPLOY_WIN%") do (
     if not exist "%%~D\system" mkdir "%%~D\system"
     if not exist "%%~D\tmp" mkdir "%%~D\tmp"
     if not exist "%%~D\data\cheats" mkdir "%%~D\data\cheats"
-    for %%S in (nes md gba snes arcade psx) do (
+    for %%S in (nes md gba snes arcade psx gb gbc) do (
         if not exist "%%~D\Roms\%%S" mkdir "%%~D\Roms\%%S"
         if not exist "%%~D\assets\covers\%%S" mkdir "%%~D\assets\covers\%%S"
     )

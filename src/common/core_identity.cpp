@@ -147,6 +147,16 @@ std::string CoreIdentity::ResolveCoreKey(const std::string& exe_or_libname)
     return "";
 }
 
+std::string CoreIdentity::SaveKey(const std::string& core, const std::string& rom)
+{
+    if (core != "core_gba") return core;
+    size_t end = rom.find_last_of("\\/");
+    if (end == std::string::npos) return core;
+    std::string dir = ToLowerText(FileNameOnly(rom.substr(0, end)));
+    if (dir == "gb" || dir == "gbc") return "core_" + dir;
+    return core;
+}
+
 bool CoreIdentity::IsCoreKey(const std::string& name)
 {
     return name == "core_nes" || name == "core_sega" ||

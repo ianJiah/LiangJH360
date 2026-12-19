@@ -2481,6 +2481,7 @@ void GameMenu::setRomPaths(std::string rp){
 		coreKey = CoreIdentity::ResolveCoreKey(coreName);
 	if (coreKey.empty())
 		coreKey = coreName;
+	coreKey = CoreIdentity::SaveKey(coreKey, rp);
 	std::string statesDir = getCfgLoader()->configMain[cfg::libretro_state].valueStr + Constant::getFileSep() + coreKey;
 			
 	if (!dir.dirExists(statesDir.c_str())){
@@ -2515,6 +2516,7 @@ std::string GameMenu::getSramPath(){
 		coreKey = CoreIdentity::ResolveCoreKey(getCfgLoader()->configMain[cfg::libretro_core].valueStr);
 	if (coreKey.empty())
 		coreKey = getCfgLoader()->configMain[cfg::libretro_core].valueStr;
+	coreKey = CoreIdentity::SaveKey(coreKey, romPaths.rompath);
 	std::string sramDir = getCfgLoader()->configMain[cfg::libretro_save].valueStr + Constant::getFileSep() +
 		coreKey;
 			

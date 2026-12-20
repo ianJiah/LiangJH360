@@ -172,7 +172,9 @@ std::string GbkToUtf8Impl(const char* text)
         }
 
         /* Unicode 码点 → UTF-8 字节序列（BMP 内最多 3 字节）。 */
-        if (c < 0x800)
+        if (c < 0x80)
+            out += (char)c;
+        else if (c < 0x800)
         {
             out += (char)(0xC0 | (c >> 6));
             out += (char)(0x80 | (c & 0x3F));
@@ -214,6 +216,15 @@ D3DCOLOR WithAlpha(D3DCOLOR color, int alpha)
     return D3DCOLOR_ARGB(alpha, (color >> 16) & 0xFF, (color >> 8) & 0xFF, color & 0xFF);
 }
 } /* namespace */
+
+#ifdef _XBOX
+std::string DecodeGbkText(const char* text)
+{
+    if (!g_gbk_map)
+        LoadGbkMap();
+    return GbkToUtf8Impl(text);
+}
+#endif
 
 D3D9Canvas::D3D9Canvas()
     : d3d_(NULL), device_(NULL), width_(0), height_(0),

@@ -1191,7 +1191,7 @@ void PosterWall::BuildPage()
             if (card.title.empty())
                 card.title = (language_ == 0) ? title.title_en : title.title_zh;
         }
-        /* 游戏标题统一由 assets/db/games_index.dat 离线索引驱动，未收录条目回退至显示名。 */
+        /* 用户标题和内置索引都未命中时使用文件名。 */
         if (card.title.empty())
             card.title = card.display_name;
 

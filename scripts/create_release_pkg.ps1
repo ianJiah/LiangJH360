@@ -41,7 +41,7 @@ LiangJH360 $Version 使用与目录存放说明
    - Aurora 部署建议：将本目录改名为 LiangJH360 放入 Hdd1:\LiangJH360\（根目录扫描仅显示 default.xex 一项）；如需为 Aurora CoverFlow 展示完整 3D 盒装封面，请使用发行根目录旁附带的 aurora_cover\ 资产通过 Aurora Asset Editor 导入。
 
 2. 游戏 ROM 目录（Roms\）
-   - 每个平台的 games.example.txt 是标题格式示例。games.txt 为玩家保留，当前版本尚未读取该文件。升级时请合并目录，保留已有游戏、封面和存档。
+   - 自定义中文标题时，在游戏所在目录将 games.example.txt 复制为 games.txt（已有则直接编辑），每行写一个映射，如 contra=魂斗罗。建议保存为 UTF-8，重启前端生效。升级时保留 games.txt、游戏、封面和存档。
    - Roms\nes\    ：FC / 红白机游戏（.nes / .zip）
    - Roms\md\     ：世嘉 MD 游戏（.md / .bin / .gen / .smd / .zip）
    - Roms\gb\     ：Game Boy（.gb / .zip）

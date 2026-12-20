@@ -87,6 +87,21 @@ void OfflineIndex::Clear()
     loaded_ = false;
 }
 
+void OfflineIndex::AddRecord(unsigned long crc, const Record& record)
+{
+    if (crc != 0)
+        by_crc_[crc] = record;
+    if (record.short_name_lower.empty())
+        return;
+    std::pair<std::map<std::string, Record>::iterator, bool> inserted =
+        by_name_.insert(std::make_pair(record.short_name_lower, record));
+    Record& old = inserted.first->second;
+    // An empty key in the record marks a conflicting short name.
+    if (!inserted.second && (old.title.title_zh != record.title.title_zh ||
+                             old.title.title_en != record.title.title_en))
+        old.short_name_lower.clear();
+}
+
 bool OfflineIndex::Load(const std::string& dat_path)
 {
     Clear();
@@ -162,10 +177,7 @@ bool OfflineIndex::Load(const std::string& dat_path)
                 ++sanitized_count;
             }
 
-            if (crc != 0)
-                by_crc_[crc] = record;
-            if (!record.short_name_lower.empty())
-                by_name_[record.short_name_lower] = record;
+            AddRecord(crc, record);
         }
     }
     else
@@ -207,10 +219,7 @@ bool OfflineIndex::Load(const std::string& dat_path)
             }
 
             unsigned long crc = (unsigned long)strtoul(fields[0].c_str(), NULL, 10);
-            if (crc != 0)
-                by_crc_[crc] = record;
-            if (!record.short_name_lower.empty())
-                by_name_[record.short_name_lower] = record;
+            AddRecord(crc, record);
         }
     }
 
@@ -230,23 +239,15 @@ bool OfflineIndex::Resolve(const RomEntry& entry, OfflineTitle* out) const
     if (out == NULL)
         return false;
 
-    if (entry.crc32 != 0)
-    {
-        std::map<unsigned long, Record>::const_iterator it = by_crc_.find(entry.crc32);
-        if (it != by_crc_.end())
-        {
-            *out = it->second.title;
-            return true;
-        }
-    }
-
+    *out = OfflineTitle();
+    std::map<unsigned long, Record>::const_iterator crc = by_crc_.find(entry.crc32);
     std::map<std::string, Record>::const_iterator name_it =
         by_name_.find(ToLowerText(entry.short_name));
-    if (name_it != by_name_.end())
-    {
+    if (crc != by_crc_.end())
+        *out = crc->second.title;
+    else if (name_it != by_name_.end() && !name_it->second.short_name_lower.empty())
         *out = name_it->second.title;
-        return true;
-    }
-
-    return false;
+    if (!entry.user_title.empty())
+        out->title_zh = entry.user_title;
+    return !out->title_zh.empty() || !out->title_en.empty();
 }

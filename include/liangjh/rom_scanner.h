@@ -22,6 +22,7 @@ struct RomEntry
     std::string full_path;     /* 绝对路径（\ 规范，磁盘编码，用于 fopen/核心启动） */
     std::string short_name;    /* 去扩展名短名（磁盘编码，用于封面路径与索引匹配） */
     std::string display_name;  /* 供 UI 绘制的 UTF-8 短名 */
+    std::string user_title;    /* 同目录 games.txt 中的中文标题 */
     std::string ext;           /* 小写扩展名（含点） */
     unsigned long crc32;       /* 文件 CRC32，0 表示未计算 */
 };

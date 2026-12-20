@@ -78,6 +78,10 @@ inline bool IsValidUtf8(const char* str)
  * 合法 UTF-8 原样返回，避免二次转码；Windows 端兼容旧 GBK 资产；
  * Xbox 端强制要求资产本身为 UTF-8，非法字节过滤为 '?' 以便在画面与日志中立即暴露。
  */
+#ifdef _XBOX
+std::string DecodeGbkText(const char* text);
+#endif
+
 inline std::string SanitizeToUtf8(const std::string& input)
 {
     if (input.empty() || IsValidUtf8(input.c_str()))

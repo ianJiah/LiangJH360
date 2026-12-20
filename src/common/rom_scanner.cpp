@@ -7,6 +7,7 @@
 #include <ctype.h>
 #include <algorithm>
 #include <set>
+#include <map>
 #include <vector>
 
 #ifdef _XBOX
@@ -127,8 +128,66 @@ std::string StripExtension(const std::string& file_name)
     return file_name.substr(0, dot);
 }
 
+typedef std::map<std::string, std::string> UserTitles;
+
+std::string TrimTitleField(const std::string& s)
+{
+    size_t begin = s.find_first_not_of(" \t\r\n");
+    if (begin == std::string::npos)
+        return "";
+    return s.substr(begin, s.find_last_not_of(" \t\r\n") - begin + 1);
+}
+
+void LoadUserTitles(const std::string& dir, SystemKey sys, UserTitles& titles)
+{
+    FILE* fp = fopen(JoinPath(dir, "games.txt").c_str(), "rb");
+    if (!fp)
+        return;
+    char buf[2048];
+    bool first = true;
+    while (fgets(buf, sizeof(buf), fp))
+    {
+        std::string line(buf);
+        if (first && line.compare(0, 3, "\xEF\xBB\xBF") == 0)
+            line.erase(0, 3);
+        first = false;
+        if (!strchr(buf, '\n') && !feof(fp))
+        {
+            int ch;
+            do { ch = fgetc(fp); } while (ch != EOF && ch != '\n');
+            continue;
+        }
+        line = TrimTitleField(line);
+        if (line.empty() || line[0] == '#')
+            continue;
+        if (!IsValidUtf8(line.c_str()))
+        {
+#ifdef _XBOX
+            line = DecodeGbkText(line.c_str());
+#else
+            line = SanitizeToUtf8(line);
+#endif
+        }
+        size_t sep = line.find('=');
+        size_t wide = line.find("\xEF\xBC\x9D");
+        if (wide < sep)
+            sep = wide;
+        if (sep == std::string::npos)
+            continue;
+        std::string key = ToLowerText(TrimTitleField(line.substr(0, sep)));
+        std::string value = TrimTitleField(line.substr(sep + (sep == wide ? 3 : 1)));
+        if (RomScanner::IsAcceptedExtension(sys, ExtractExtension(key)))
+            key = StripExtension(key);
+        if (!key.empty() && !value.empty())
+            titles[key] = value;
+    }
+    fclose(fp);
+}
+
 void ScanDirectory(const std::string& dir, SystemKey sys, std::vector<RomEntry>* out)
 {
+    UserTitles titles;
+    LoadUserTitles(dir, sys, titles);
     char pattern[520];
     _snprintf(pattern, sizeof(pattern) - 1, "%s\\*", dir.c_str());
     pattern[sizeof(pattern) - 1] = '\0';
@@ -151,6 +210,9 @@ void ScanDirectory(const std::string& dir, SystemKey sys, std::vector<RomEntry>*
         RomEntry entry;
         entry.full_path = JoinPath(dir, file_name);
         entry.short_name = StripExtension(file_name);
+        UserTitles::const_iterator title = titles.find(ToLowerText(entry.short_name));
+        if (title != titles.end())
+            entry.user_title = title->second;
         entry.ext = ext;
         entry.crc32 = 0;
 #ifdef _XBOX

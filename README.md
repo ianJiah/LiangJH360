@@ -1,4 +1,4 @@
-﻿# 前言
+# 前言
 
 **感谢开源项目：[danibiker/Salvia: Simple libretro frontend capable of running on Xbox 360 and Windows](https://github.com/danibiker/Salvia)**
 
@@ -56,7 +56,64 @@
 
 ![主页存档预览面板](docs/images/v12-saves.png)
 
-## 构建
+# 游戏添加教程
+
+有一批中文文件名的游戏，推荐用 **Windows 游戏整理工具**。只想加一两款游戏，也可以**手动复制**。两种方法都适用于 Xbox 360 和 Windows。
+
+先找到 LiangJH360 的安装根目录，也就是放着 `default.xex`（Xbox 360）或 `LiangJH360.exe`（Windows）的文件夹。`Roms` 和 `assets` 都在这一层。
+
+## 方法一：用 Windows 工具批量导入
+
+以世嘉 MD 的《怒之铁拳》为例。
+
+> **给主机上的旧游戏库追加游戏时，先备份再整理。** 建议把主机上的 `Roms/md/` 和 `assets/covers/md/` 复制到电脑安装目录的相同位置。这样工具可以识别相同内容并沿用旧文件名，保留存档关联。如果电脑上没有完整游戏库，至少先复制主机最新的 `Roms/md/games.txt`，避免回传时覆盖原有标题。
+
+1. **下载工具。** 从 [v1.3 发布页](https://github.com/ianJiah/LiangJH360/releases/tag/v1.3) 下载 `Organizer.zip`，解压后双击 `LiangJH360-Organizer.exe`。
+2. **准备游戏。** 新建一个来源文件夹，把 `怒之铁拳.md` 放进去。有封面的话，把 `怒之铁拳.jpg` 也放在同一层。封面可选，支持 PNG、JPG 和 JPEG。工具只读取这一层，每次整理一个平台，不同平台的 ZIP 请分开放。
+3. **选择平台和目录。** 平台选「世嘉 MD」，「游戏来源」选刚才的文件夹，「目标目录」选电脑上的 LiangJH360 根目录，选到能看到 `Roms` 的那一层即可。
+4. **点击「开始整理」。** 查看日志中有没有跳过或失败的项目。工具会保留源文件，给新游戏副本生成英文短名，将中文名写入 `Roms/md/games.txt`，并把同名封面居中裁剪为 256×256 的 PNG。修改已有标题表前，工具会备份为 `games.txt.bak`。
+5. **进入游戏。** Windows 玩家重启前端即可。Xbox 360 玩家先将电脑上的 `Roms/md/` 和 `assets/covers/md/` 分别合并到主机的同名目录，再启动 `default.xex`，进入「世嘉 MD」查看游戏。
+
+## 方法二：手动添加游戏、中文名和封面
+
+以 FC 的《魂斗罗》为例。如果只想先玩游戏，完成第 1 步就可以重启前端查看。
+
+1. **复制游戏。** 给游戏取一个简短的英文文件名，例如 `contra.nes`，直接放进 `Roms/nes/`。
+2. **设置中文名（可选）。** 打开同一目录下的 `games.txt`（如果没有，先将 `games.example.txt` 复制为 `games.txt`），在末尾另起一行添加 `contra=魂斗罗`。等号左边填去掉扩展名的文件名，每行一款游戏。建议保存为 UTF-8，也支持 GBK。
+3. **添加封面（可选）。** 将图片保存为 256×256 的 PNG，命名为 `contra.png`，放进 `assets/covers/nes/`。重启前端，进入 FC 分类查看。
+
+```text
+LiangJH360/
+├── Roms/
+│   └── nes/
+│       ├── contra.nes
+│       └── games.txt
+└── assets/
+    └── covers/
+        └── nes/
+            └── contra.png
+```
+
+## 各平台游戏目录与支持格式
+
+| 平台 | 游戏目录 | 封面目录 | 支持的游戏格式 |
+|---|---|---|---|
+| FC / NES | `Roms/nes/` | `assets/covers/nes/` | `.nes`、`.zip` |
+| 世嘉 MD | `Roms/md/` | `assets/covers/md/` | `.md`、`.bin`、`.gen`、`.smd`、`.zip` |
+| GB | `Roms/gb/` | `assets/covers/gb/` | `.gb`、`.zip` |
+| GBC | `Roms/gbc/` | `assets/covers/gbc/` | `.gbc`、`.zip` |
+| GBA | `Roms/gba/` | `assets/covers/gba/` | `.gba`、`.zip` |
+| SFC / SNES | `Roms/snes/` | `assets/covers/snes/` | `.sfc`、`.smc`、`.fig`、`.swc`、`.zip` |
+| 街机 / FBNeo | `Roms/arcade/` | `assets/covers/arcade/` | `.zip` |
+| PS1 | `Roms/psx/` | `assets/covers/psx/` | `.chd`、`.pbp`、`.cue`、`.m3u` |
+
+- **街机**请保留 FBNeo 标准 ZIP 文件名，例如 `kof97.zip`，不要解压。要显示中文名，在 `Roms/arcade/games.txt` 中添加 `kof97=拳皇97`。
+- **PS1** 使用 CUE 时要带齐它引用的 BIN 等轨道文件，只有 BIN 不会出现在列表里。多碟游戏可用 M3U 列出各张光盘。用工具整理时，清单中的相对路径要指向来源目录内的文件。
+- **中文名或封面没显示？** 以 `contra.nes` 为例，标题表里应写 `contra=魂斗罗`，封面应叫 `contra.png`。检查三处的 `contra` 是否一致。中文界面优先显示自定义标题，英文界面优先显示内置英文名。
+
+更多导入规则见[整理工具说明](tools/organizer/README.md)，标题匹配规则见[游戏添加优化方案](docs/游戏添加优化方案.md)。
+
+# 构建与部署
 
 ​	**首先，下载源码。需要下载vs2010、vs2022、RXDK 360、XDKSetupXenon21256.3。**
 
@@ -64,23 +121,9 @@
 - Xbox 360：Visual Studio 2022 + RXDK（Xbox 360 平台）
 - 一键打包：`tools\package_distro.bat`——构建双端前端与 `core_nes` / `core_sega` / `core_gba` / `core_snes` / `core_arcade` / `core_psx` 六个核心，同步产物与资产到部署目录，并执行 UTF-8 编码校验与 FATX 42 字符文件名检查
 - 上游历史构建说明见 `docs/COMPILING.md`（VS2010 时代，仅作参考）
-
-## 在 Windows 上批量导入中文游戏
-
-解压 `Organizer.zip`，双击 `LiangJH360-Organizer.exe`。从源码构建时，在项目根目录用 PowerShell 运行 `.\tools\organizer\build.ps1`，压缩包会生成在 `build/release/`。
-
-1. 每个平台准备一个来源文件夹。例如把 `怒之铁拳.md` 和 `怒之铁拳.jpg` 放在同一层。封面可选，支持 PNG、JPG 和 JPEG。
-2. 在工具中选择「世嘉 MD」，再选择上述来源文件夹。一次只导入一个平台，尤其要分开存放不同平台的 ZIP。
-3. 目标选择电脑上 LiangJH360 的安装根目录，也就是包含 `Roms` 和 `assets` 的那一层。点击「开始整理」，检查日志中的跳过或失败提示。
-4. 将整理后的 `Roms/md/` 和 `assets/covers/md/` 合并到主机对应目录，重启前端。若电脑上没有完整的游戏库，先从主机复制该平台最新的 `games.txt` 到目标目录下的 `Roms/md/`，再整理，以免覆盖原来的标题。
-
-工具保留来源文件，给游戏副本生成英文短名，并在 `Roms/md/games.txt` 写入 `短名=怒之铁拳`。同名封面居中裁剪为 256×256 PNG。重新导入时保留已有的自定义标题，修改前的标题表可从 `games.txt.bak` 恢复。
-
-街机请保留 FBNeo 标准 ZIP 集名。PS1 多碟游戏请带齐 M3U、CUE 和对应轨道文件，清单使用来源目录内的相对路径。详见[整理工具说明](tools/organizer/README.md)。
+- 整理工具：在项目根目录用 PowerShell 运行 `.\tools\organizer\build.ps1`，生成 `build/release/Organizer.zip`。
 
 ## 部署目录结构
-
-在 ROM 同目录编辑 `games.txt`，每行写一个标题，如 `contra=魂斗罗`。首次使用可将 `games.example.txt` 复制为 `games.txt`。保存后重启前端生效。各平台可单独命名，中文标题优先使用玩家设置，英文界面优先保留内置英文名。详见[游戏添加优化方案](docs/游戏添加优化方案.md)。
 
 ​	编译完成后，执行文件在build/bin/*/Release目录下。目录具体结构如下：
 
@@ -107,13 +150,13 @@ PS1 镜像压缩：`powershell -ExecutionPolicy Bypass -File tools/convert_psx_t
 
 ​	将Release目录直接拷贝到xbox360主机硬盘的根目录即可，然后运行default.xex。
 
-## 游戏收藏
+# 游戏收藏
 
 ​	在海报墙选中游戏后，按手柄 X 或键盘 X 收藏，再按一次取消。已收藏的游戏左上角显示红心。在侧栏“最近”下方选择“收藏”即可跨平台浏览和启动游戏。
 
 ​	收藏记录按平台和 ROM 文件名保存在可写数据目录的 `favorites.txt`。暂时未连接的游戏盘重新接入后，按 LB + RB 刷新即可恢复显示。
 
-## 手柄键位
+# 手柄键位
 
 | 操作 | 手柄 | 键盘 |
 |---|---|---|
@@ -128,7 +171,7 @@ PS1 镜像压缩：`powershell -ExecutionPolicy Bypass -File tools/convert_psx_t
 
 ​	游戏内悬浮菜单：手柄 Back + Y/ 键盘 Esc 呼出（继续游戏 / [街机] 投币 (+1) / [多碟] 换盘 / 保存进度 / 读取进度 / 画面与辅助 / 换个游戏）。
 
-## 许可
+# 许可
 
 - 本项目遵循 GPL-3.0（见 LICENSE）。
 - 仓库不含任何游戏 ROM、BIOS 或受版权保护的资产。

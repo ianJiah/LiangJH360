@@ -65,6 +65,19 @@
 - 一键打包：`tools\package_distro.bat`——构建双端前端与 `core_nes` / `core_sega` / `core_gba` / `core_snes` / `core_arcade` / `core_psx` 六个核心，同步产物与资产到部署目录，并执行 UTF-8 编码校验与 FATX 42 字符文件名检查
 - 上游历史构建说明见 `docs/COMPILING.md`（VS2010 时代，仅作参考）
 
+## 在 Windows 上批量导入中文游戏
+
+解压 `Organizer.zip`，双击 `LiangJH360-Organizer.exe`。从源码构建时，在项目根目录用 PowerShell 运行 `.\tools\organizer\build.ps1`，压缩包会生成在 `build/release/`。
+
+1. 每个平台准备一个来源文件夹。例如把 `怒之铁拳.md` 和 `怒之铁拳.jpg` 放在同一层。封面可选，支持 PNG、JPG 和 JPEG。
+2. 在工具中选择「世嘉 MD」，再选择上述来源文件夹。一次只导入一个平台，尤其要分开存放不同平台的 ZIP。
+3. 目标选择电脑上 LiangJH360 的安装根目录，也就是包含 `Roms` 和 `assets` 的那一层。点击「开始整理」，检查日志中的跳过或失败提示。
+4. 将整理后的 `Roms/md/` 和 `assets/covers/md/` 合并到主机对应目录，重启前端。若电脑上没有完整的游戏库，先从主机复制该平台最新的 `games.txt` 到目标目录下的 `Roms/md/`，再整理，以免覆盖原来的标题。
+
+工具保留来源文件，给游戏副本生成英文短名，并在 `Roms/md/games.txt` 写入 `短名=怒之铁拳`。同名封面居中裁剪为 256×256 PNG。重新导入时保留已有的自定义标题，修改前的标题表可从 `games.txt.bak` 恢复。
+
+街机请保留 FBNeo 标准 ZIP 集名。PS1 多碟游戏请带齐 M3U、CUE 和对应轨道文件，清单使用来源目录内的相对路径。详见[整理工具说明](tools/organizer/README.md)。
+
 ## 部署目录结构
 
 在 ROM 同目录编辑 `games.txt`，每行写一个标题，如 `contra=魂斗罗`。首次使用可将 `games.example.txt` 复制为 `games.txt`。保存后重启前端生效。各平台可单独命名，中文标题优先使用玩家设置，英文界面优先保留内置英文名。详见[游戏添加优化方案](docs/游戏添加优化方案.md)。

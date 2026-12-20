@@ -144,10 +144,8 @@ for %%D in ("%DEPLOY_XBOX%" "%DEPLOY_WIN%") do (
     if not exist "%%~D\system" mkdir "%%~D\system"
     if not exist "%%~D\tmp" mkdir "%%~D\tmp"
     if not exist "%%~D\data\cheats" mkdir "%%~D\data\cheats"
-    for %%S in (nes md gba snes arcade psx gb gbc) do (
-        if not exist "%%~D\Roms\%%S" mkdir "%%~D\Roms\%%S"
-        if not exist "%%~D\assets\covers\%%S" mkdir "%%~D\assets\covers\%%S"
-    )
+    powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT%\scripts\init_game_layout.ps1" -InstallDir "%%~D"
+    if errorlevel 1 exit /b 1
 )
 
 rem 说明文件用 powershell 写入：chcp 65001 下 cmd echo 重定向容易出现路径异常

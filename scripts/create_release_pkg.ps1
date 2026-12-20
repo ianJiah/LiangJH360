@@ -7,7 +7,7 @@
       quick_overlay.bmp / menu.tmp / log / logs / data/saves / data/states / shadercache /
       tmp 内容 / liangjh360.cfg / salvia.cfg。
     - pure 模式（默认，合规发布）：不含任何 ROM 与受版权保护封面，仅保留 Roms\{nes,md,gba,snes,arcade,psx,gb,gbc}
-      和 assets\covers\{nes,md,gba,snes,arcade,psx,gb,gbc} 空骨架目录。
+      和对应的封面目录，各平台附带 games.example.txt。
     - full 模式：保留本地已部署 ROM 与封面（仅供个人真机/本地自测）。
     - 自动生成 README_使用与存放说明.txt 并打包为 ZIP。
 #>
@@ -41,6 +41,7 @@ LiangJH360 $Version 使用与目录存放说明
    - Aurora 部署建议：将本目录改名为 LiangJH360 放入 Hdd1:\LiangJH360\（根目录扫描仅显示 default.xex 一项）；如需为 Aurora CoverFlow 展示完整 3D 盒装封面，请使用发行根目录旁附带的 aurora_cover\ 资产通过 Aurora Asset Editor 导入。
 
 2. 游戏 ROM 目录（Roms\）
+   - 每个平台的 games.example.txt 是标题格式示例。games.txt 为玩家保留，当前版本尚未读取该文件。升级时请合并目录，保留已有游戏、封面和存档。
    - Roms\nes\    ：FC / 红白机游戏（.nes / .zip）
    - Roms\md\     ：世嘉 MD 游戏（.md / .bin / .gen / .smd / .zip）
    - Roms\gb\     ：Game Boy（.gb / .zip）
@@ -108,6 +109,9 @@ function Export-CleanPackage([string]$SrcDir, [string]$DstDir, [string]$Platform
             }
         }
         if ($skipDir) { continue }
+        # 两种发行模式都不分发本机玩家的标题文件。
+        if ($parts.Length -eq 3 -and $parts[0] -eq 'Roms' -and
+            $f.Name -in @('games.txt', 'games.example.txt')) { continue }
 
         # pure 模式剔除 ROM 与受版权封面内容
         if ($Mode -eq "pure") {
@@ -146,11 +150,7 @@ function Export-CleanPackage([string]$SrcDir, [string]$DstDir, [string]$Platform
         Copy-Item -Path $f.FullName -Destination $targetPath -Force
     }
 
-    # 重建空运行骨架目录，方便玩家直接拷贝资源
-    foreach ($sys in @("nes", "md", "gba", "snes", "arcade", "psx", "gb", "gbc")) {
-        New-Item -ItemType Directory -Path (Join-Path $DstDir "Roms\$sys") -Force | Out-Null
-        New-Item -ItemType Directory -Path (Join-Path $DstDir "assets\covers\$sys") -Force | Out-Null
-    }
+    & (Join-Path $PSScriptRoot 'init_game_layout.ps1') -InstallDir $DstDir -ReleasePackage
     foreach ($sub in @("system", "tmp", "data\cheats", "data\saves", "data\states")) {
         New-Item -ItemType Directory -Path (Join-Path $DstDir $sub) -Force | Out-Null
     }

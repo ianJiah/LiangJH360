@@ -24,6 +24,33 @@ class Organizer
     readonly List<string> additions = new List<string>();
     readonly HashSet<string> keys = new HashSet<string>(CI);
     readonly Action<string> log;
+    // Only hash old files whose sizes occur in this import.
+    readonly Dictionary<long,List<string>> pending=new Dictionary<long,List<string>>();
+    readonly Dictionary<string,string> known=new Dictionary<string,string>();
+    readonly HashSet<string> occupied=new HashSet<string>(CI);
+
+    string PlanCartridge(string file)
+    {
+        long size=new FileInfo(file).Length;
+        List<string> candidates;
+        if(pending.TryGetValue(size,out candidates))
+        {
+            foreach(string existing in candidates)
+            {
+                string id=DigestFile(existing);
+                if(!known.ContainsKey(id)) known.Add(id,Path.GetFileName(existing));
+            }
+            pending.Remove(size);
+        }
+        string digest=DigestFile(file);
+        string match;
+        if(known.TryGetValue(digest,out match)) return match;
+        string basis=platform+"_"+digest.Substring(0,16);
+        string key=basis;
+        int suffix=1;
+        while(!occupied.Add(key)) key=basis+"_"+(++suffix);
+        return known[digest]=key+"."+Ext(file);
+    }
     readonly string src, roms, covers, platform;
     readonly string[] formats;
     static string Stem(string p) { return Path.GetFileNameWithoutExtension(p); }
@@ -112,6 +139,7 @@ class Organizer
             using(var stream=new MemoryStream(Utf.GetBytes(documents[file])))
                 key=platform+"_"+Digest(stream).Substring(0,16);
         }
+        else if(platform!="psx") return names[file]=PlanCartridge(file);
         else key=platform+"_"+DigestFile(file).Substring(0,16);
         names.Add(file,key+"."+ext);
         return names[file];
@@ -157,7 +185,7 @@ class Organizer
         finally { if(File.Exists(temp)) File.Delete(temp); }
     }
 
-    void CopyGame(string file)
+    bool CopyGame(string file)
     {
         string dest=Path.Combine(roms,names[file]);
         bool doc=documents.ContainsKey(file);
@@ -165,10 +193,11 @@ class Organizer
         {
             if(doc ? Read(dest)!=documents[file] : DigestFile(file)!=DigestFile(dest))
                 throw new IOException("目标有不同内容，已保留 "+names[file]);
-            return;
+            return false;
         }
         if(doc) Publish(dest,Utf.GetBytes(documents[file]),null);
         else Publish(dest,null,file);
+        return true;
     }
 
     public int Run()
@@ -187,7 +216,19 @@ class Organizer
             string k=parts[0].Trim();
             keys.Add(formats.Contains(Ext(k))?Stem(k):k);
         }
-        int failed=0,done=0;
+        occupied.UnionWith(keys);
+        if(platform!="arcade" && platform!="psx")
+        {
+            foreach(string path in Directory.GetFiles(roms).OrderBy(p=>p,CI))
+            {
+                if(!formats.Contains(Ext(path))) continue;
+                occupied.Add(Stem(path));
+                long size=new FileInfo(path).Length;
+                if(!pending.ContainsKey(size)) pending[size]=new List<string>();
+                pending[size].Add(path);
+            }
+        }
+        int failed=0,done=0,reused=0;
         foreach(string file in inputs)
         {
             log("检查  "+Path.GetFileName(file));
@@ -206,11 +247,12 @@ class Organizer
             try
             {
                 if(documents.ContainsKey(file)) CopyDependencies(file);
-                CopyGame(file);
+                bool created=CopyGame(file);
+                if(!created) reused++;
                 string key=Stem(names[file]);
                 if(platform!="arcade" && keys.Add(key)) additions.Add(key+"="+Stem(file).Trim());
                 done++;
-                log(Path.GetFileName(file)+"  →  "+names[file]);
+                log((created?"新增  ":"沿用  ")+Path.GetFileName(file)+"  →  "+names[file]);
                 try { SaveCover(file,key); }
                 catch(Exception e) { failed++; log("封面失败  "+e.Message); }
             }
@@ -228,7 +270,7 @@ class Organizer
             }
             else File.Move(temp,index);
         }
-        log(String.Format("完成  {0} 款，新增 {1} 条标题，{2} 项需检查",done,additions.Count,failed));
+        log(String.Format("新增 {0} 款，沿用 {1} 项，新增 {2} 条标题，{3} 项需检查",done-reused,reused,additions.Count,failed));
         return failed;
     }
     readonly Dictionary<string,List<string>> deps=new Dictionary<string,List<string>>(CI);

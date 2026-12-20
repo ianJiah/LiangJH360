@@ -1,5 +1,7 @@
+param([switch]$Preview)
 $ErrorActionPreference='Stop'
 $exe=Join-Path $PSScriptRoot '..\..\build\release\Organizer\LiangJH360-Organizer.exe'
+if($Preview){$exe=Join-Path $PSScriptRoot '..\..\build\release\Organizer-Preview\LiangJH360-Organizer.exe'}
 $dir=Join-Path (Resolve-Path "$PSScriptRoot\..\..\build").Path ("import-"+[guid]::NewGuid())
 $s=Join-Path $dir '来源'
 $d=Join-Path $dir '目标'
@@ -44,4 +46,21 @@ Import-Fixture psx 1
 Set-Content "$s\kof97.zip" 'archive'
 Import-Fixture arcade 1
 if(!(Test-Path "$d\Roms\arcade\kof97.zip")){throw 'arcade'}
+# Incremental import into a library created before the organizer existed.
+$s=Join-Path $dir 'batch'
+$d=Join-Path $dir 'library'
+$lib=Join-Path $d 'Roms/nes'
+New-Item -ItemType Directory $s,$lib | Out-Null
+1..100 | ForEach-Object { Set-Content "$lib/old$_.nes" "rom-$_" }
+1..100 | ForEach-Object { "old$_=玩家标题$_" } | Set-Content "$lib/games.txt" -Encoding UTF8
+Copy-Item "$lib/old1.nes" "$s/旧版.nes"
+1..5 | ForEach-Object { Set-Content "$s/新增$_.nes" "new-$_" }
+Import-Fixture nes
+Import-Fixture nes
+$lines=Get-Content "$lib/games.txt" -Encoding UTF8
+if($lines.Count -ne 105 -or $lines[0] -ne 'old1=玩家标题1' -or
+   @(Get-ChildItem "$lib/*.nes").Count -ne 105){throw 'legacy dedup'}
+Set-Content "$s/旧版.nes" 'different edition'
+Import-Fixture nes
+if(@(Get-ChildItem "$lib/*.nes").Count -ne 106 -or (Get-Content "$lib/old1.nes") -ne 'rom-1'){throw 'edition'}
 'PASS'

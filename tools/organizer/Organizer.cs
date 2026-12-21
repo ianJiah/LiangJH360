@@ -334,8 +334,12 @@ class Window : Form
         Controls.Add(systems);
         var hint=new Label{Left=228,Top=35,Width=414,Height=42,ForeColor=Color.DarkSlateGray};
         Action update=delegate {
-            hint.Text=Organizer.IsArcade(Organizer.Platforms[systems.SelectedIndex])?"请选择对应核心的 ROM 集，保留原始 ZIP 文件名。":
-                Organizer.Platforms[systems.SelectedIndex]=="psx"?"支持 CHD、PBP、CUE 和 M3U。请带齐关联文件。":"将中文游戏和同名 PNG 或 JPG 封面放在一起。";
+            string p=Organizer.Platforms[systems.SelectedIndex];
+            hint.Text=Organizer.IsArcade(p)?"请选择对应核心的 ROM 集，保留原始 ZIP 文件名。":
+                p=="psx"?"支持 CHD、PBP、CUE 和 M3U。请带齐关联文件。":
+                p=="ngp"?"支持 NGP / NGPC（.ngp/.ngc/.ngpc/.npc），请先解压后放入来源文件夹。":
+                p=="n64"?"支持 N64（.z64/.v64/.n64），请先解压后放入来源文件夹。":
+                "将中文游戏和同名 PNG 或 JPG 封面放在一起。";
         };
         systems.SelectedIndexChanged+=delegate { update(); };
         update();

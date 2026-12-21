@@ -291,8 +291,9 @@ void DrawCategoryIcon(D3D9Canvas& canvas, SystemKey sys, float x, float y, D3DCO
         canvas.FillRoundedRect(x + 57.0f * s, y + 33.0f * s, 8.0f * s, 8.0f * s,
                                4.0f * s, cutout);
     }
-    else if (sys == SYS_GBA || sys == SYS_GB || sys == SYS_GBC || sys == SYS_NGP)
+    else if (sys == SYS_GB || sys == SYS_GBC)
     {
+        /* GB / GBC 经典竖版掌机造型。 */
         canvas.FillRoundedRect(x + 9.0f * s, y + 1.0f * s, 54.0f * s, 52.0f * s,
                                11.0f * s, color);
         canvas.FillRoundedRect(x + 18.0f * s, y + 8.0f * s, 36.0f * s, 26.0f * s,
@@ -304,7 +305,41 @@ void DrawCategoryIcon(D3D9Canvas& canvas, SystemKey sys, float x, float y, D3DCO
         canvas.FillRoundedRect(x + 48.0f * s, y + 40.0f * s, 6.0f * s, 6.0f * s,
                                3.0f * s, cutout);
     }
-    else if (sys == SYS_SNES || sys == SYS_N64)
+    else if (sys == SYS_GBA)
+    {
+        /* GBA 经典横版掌机造型：左侧十字键 + 中央宽屏 + 右侧双斜键。 */
+        canvas.FillRoundedRect(x + 4.0f * s, y + 12.0f * s, 64.0f * s, 30.0f * s,
+                               13.0f * s, color);
+        canvas.FillRoundedRect(x + 21.0f * s, y + 17.0f * s, 30.0f * s, 20.0f * s,
+                               3.0f * s, cutout);
+        canvas.FillRoundedRect(x + 11.5f * s, y + 20.5f * s, 4.0f * s, 13.0f * s,
+                               1.5f * s, cutout);
+        canvas.FillRoundedRect(x + 7.0f * s, y + 25.0f * s, 13.0f * s, 4.0f * s,
+                               1.5f * s, cutout);
+        canvas.FillRoundedRect(x + 54.0f * s, y + 28.0f * s, 5.5f * s, 5.5f * s,
+                               2.75f * s, cutout);
+        canvas.FillRoundedRect(x + 59.5f * s, y + 21.5f * s, 5.5f * s, 5.5f * s,
+                               2.75f * s, cutout);
+    }
+    else if (sys == SYS_NGP)
+    {
+        /* NGP / NGPC 掌机造型：微拱机身 + 左侧标志性圆盘摇杆 + 中央屏幕 + 右侧双键。 */
+        canvas.FillRoundedRect(x + 4.0f * s, y + 14.0f * s, 64.0f * s, 28.0f * s,
+                               10.0f * s, color);
+        canvas.FillRoundedRect(x + 18.0f * s, y + 10.0f * s, 36.0f * s, 8.0f * s,
+                               4.0f * s, color);
+        canvas.FillRoundedRect(x + 23.0f * s, y + 18.0f * s, 26.0f * s, 19.0f * s,
+                               2.5f * s, cutout);
+        canvas.FillRoundedRect(x + 8.5f * s, y + 21.5f * s, 12.0f * s, 12.0f * s,
+                               6.0f * s, cutout);
+        canvas.FillRoundedRect(x + 11.5f * s, y + 24.5f * s, 6.0f * s, 6.0f * s,
+                               3.0f * s, color);
+        canvas.FillRoundedRect(x + 52.5f * s, y + 28.0f * s, 5.5f * s, 5.5f * s,
+                               2.75f * s, cutout);
+        canvas.FillRoundedRect(x + 58.5f * s, y + 21.5f * s, 5.5f * s, 5.5f * s,
+                               2.75f * s, cutout);
+    }
+    else if (sys == SYS_SNES)
     {
         /* SFC 经典“狗骨头”圆弧手柄：左侧十字键 + 右侧四键菱形排布。 */
         canvas.FillRoundedRect(x + 3.0f * s, y + 12.0f * s, 66.0f * s, 36.0f * s,
@@ -321,6 +356,30 @@ void DrawCategoryIcon(D3D9Canvas& canvas, SystemKey sys, float x, float y, D3DCO
                                3.2f * s, cutout);
         canvas.FillRoundedRect(x + 56.0f * s, y + 26.5f * s, 6.5f * s, 6.5f * s,
                                3.2f * s, cutout);
+    }
+    else if (sys == SYS_N64)
+    {
+        /* N64 标志性三叉戟手柄：顶部横梁 + 左/中/右三握柄 + 中央摇杆孔。 */
+        canvas.FillRoundedRect(x + 5.0f * s, y + 7.0f * s, 62.0f * s, 21.0f * s,
+                               10.0f * s, color);
+        canvas.FillRoundedRect(x + 7.0f * s, y + 17.0f * s, 14.0f * s, 29.0f * s,
+                               7.0f * s, color);
+        canvas.FillRoundedRect(x + 29.0f * s, y + 19.0f * s, 14.0f * s, 32.0f * s,
+                               7.0f * s, color);
+        canvas.FillRoundedRect(x + 51.0f * s, y + 17.0f * s, 14.0f * s, 29.0f * s,
+                               7.0f * s, color);
+        canvas.FillRoundedRect(x + 12.2f * s, y + 12.0f * s, 3.6f * s, 11.0f * s,
+                               1.5f * s, cutout);
+        canvas.FillRoundedRect(x + 8.5f * s, y + 15.7f * s, 11.0f * s, 3.6f * s,
+                               1.5f * s, cutout);
+        canvas.FillRoundedRect(x + 31.5f * s, y + 23.0f * s, 9.0f * s, 9.0f * s,
+                               4.5f * s, cutout);
+        canvas.FillRoundedRect(x + 53.0f * s, y + 12.5f * s, 4.5f * s, 4.5f * s,
+                               2.25f * s, cutout);
+        canvas.FillRoundedRect(x + 59.0f * s, y + 12.5f * s, 4.5f * s, 4.5f * s,
+                               2.25f * s, cutout);
+        canvas.FillRoundedRect(x + 55.5f * s, y + 18.5f * s, 5.0f * s, 5.0f * s,
+                               2.5f * s, cutout);
     }
     else if (sys == SYS_ARCADE || sys == SYS_FBA || sys == SYS_MAME)
     {
@@ -388,20 +447,36 @@ void DrawPixelAdventureCover(D3D9Canvas& canvas, SystemKey sys, bool jungle,
         near_hill = D3DCOLOR_XRGB(0x25, 0x35, 0x72);
         brick = D3DCOLOR_XRGB(0xD3, 0x6B, 0x3D);
     }
-    else if (sys == SYS_GBA || sys == SYS_GB || sys == SYS_GBC || sys == SYS_NGP)
+    else if (sys == SYS_GBA || sys == SYS_GB || sys == SYS_GBC)
     {
         sky = D3DCOLOR_XRGB(0x53, 0xAF, 0xB8);
         far_hill = D3DCOLOR_XRGB(0x68, 0x9D, 0x77);
         near_hill = D3DCOLOR_XRGB(0x36, 0x73, 0x5A);
         brick = D3DCOLOR_XRGB(0xCB, 0x9A, 0x56);
     }
-    else if (sys == SYS_SNES || sys == SYS_N64)
+    else if (sys == SYS_NGP)
+    {
+        /* NGP / NGPC 街机掌机青橙复古配色。 */
+        sky = D3DCOLOR_XRGB(0x2F, 0x8F, 0x9D);
+        far_hill = D3DCOLOR_XRGB(0x41, 0x67, 0x7A);
+        near_hill = D3DCOLOR_XRGB(0x1E, 0x4A, 0x52);
+        brick = D3DCOLOR_XRGB(0xE6, 0x7E, 0x45);
+    }
+    else if (sys == SYS_SNES)
     {
         /* SFC 黄昏紫金冒险配色：与 FC/MD/GBA 明显区分。 */
         sky = D3DCOLOR_XRGB(0x5D, 0x6E, 0xD1);
         far_hill = D3DCOLOR_XRGB(0x8C, 0x66, 0xAC);
         near_hill = D3DCOLOR_XRGB(0x38, 0x58, 0x8A);
         brick = D3DCOLOR_XRGB(0xE8, 0xB4, 0x4B);
+    }
+    else if (sys == SYS_N64)
+    {
+        /* N64 经典蓝绿金配色：呼应任天堂 64 立体时代视觉。 */
+        sky = D3DCOLOR_XRGB(0x2B, 0x58, 0xB8);
+        far_hill = D3DCOLOR_XRGB(0x47, 0x4B, 0x9C);
+        near_hill = D3DCOLOR_XRGB(0x1E, 0x7A, 0x4C);
+        brick = D3DCOLOR_XRGB(0xDE, 0x9E, 0x36);
     }
     else if (sys == SYS_ARCADE || sys == SYS_FBA || sys == SYS_MAME)
     {
@@ -484,15 +559,25 @@ void DrawPixelAdventureCover(D3D9Canvas& canvas, SystemKey sys, bool jungle,
     float hero_y = y + h * 0.49f;
     D3DCOLOR shirt = jungle ? D3DCOLOR_XRGB(0xE7, 0x73, 0x34) : D3DCOLOR_XRGB(0xD9, 0x49, 0x39);
     D3DCOLOR pants = jungle ? D3DCOLOR_XRGB(0x69, 0x4B, 0x33) : D3DCOLOR_XRGB(0x24, 0x57, 0xB4);
-    if (sys == SYS_GBA || sys == SYS_GB || sys == SYS_GBC || sys == SYS_NGP)
+    if (sys == SYS_GBA || sys == SYS_GB || sys == SYS_GBC)
     {
         shirt = D3DCOLOR_XRGB(0x79, 0x53, 0xA3);
         pants = D3DCOLOR_XRGB(0x48, 0x48, 0x66);
     }
-    else if (sys == SYS_SNES || sys == SYS_N64)
+    else if (sys == SYS_NGP)
+    {
+        shirt = D3DCOLOR_XRGB(0xE0, 0x53, 0x3C);
+        pants = D3DCOLOR_XRGB(0x26, 0x44, 0x54);
+    }
+    else if (sys == SYS_SNES)
     {
         shirt = D3DCOLOR_XRGB(0xD8, 0xA6, 0x2E);
         pants = D3DCOLOR_XRGB(0x2D, 0x4E, 0x8F);
+    }
+    else if (sys == SYS_N64)
+    {
+        shirt = D3DCOLOR_XRGB(0x25, 0x8E, 0x55);
+        pants = D3DCOLOR_XRGB(0x23, 0x45, 0x8E);
     }
 
     canvas.FillRoundedRect(hero_x + 8.0f, hero_y + 14.0f, 24.0f, 26.0f, 5.0f, shirt);

@@ -5,7 +5,7 @@ rem ============================================================
 rem LiangJH360 v1.4 一键打包脚本（FC / MD / GBA / SFC / 街机 / PS1 / NGP / N64 十二分类版）
 rem 用法：tools\package_distro.bat [--skip-build]
 rem 职责：
-rem   1. 双端前端 + 十核心构建（Release=core_sega / Release_Nestopia=core_nes / Release_mgba=core_gba / Release_Snes9x_latest=core_snes / Release_finalburn=core_arcade / Release_pcsxr_360=core_psx）
+rem   1. 双端前端 + 十核心构建（Release=core_sega / Release_Nestopia=core_nes / Release_mgba=core_gba / Release_Snes9x_latest=core_snes / Release_finalburn=core_arcade / Release_fbanext=core_fba / Release_mame=core_mame / Release_pcsxr_360=core_psx / Release_beetle_ngp=core_ngp / Release_xbox64=core_n64）
 rem   2. 双端产物及 Win32 运行时 DLL 拷贝到部署运行目录
 rem   3. 版本库必需资产（db/gbk_map/i18n/shaders/fonts/extra）同步到双端
 rem   4. 建目录（system/tmp/data\cheats/Roms/covers）+ 清理历史旧名残留

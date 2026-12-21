@@ -342,6 +342,8 @@ const char* RomScanner::SystemDirName(SystemKey sys)
     case SYS_GBA:    return "gba";
     case SYS_SNES:   return "snes";
     case SYS_ARCADE: return "arcade";
+    case SYS_FBA:    return "fba";
+    case SYS_MAME:   return "mame";
     case SYS_PSX:    return "psx";
     default:         return "nes";
     }
@@ -369,6 +371,8 @@ bool RomScanner::IsAcceptedExtension(SystemKey sys, const std::string& ext_lower
         return ext_lower == ".sfc" || ext_lower == ".smc" ||
                ext_lower == ".fig" || ext_lower == ".swc" || ext_lower == ".zip";
     case SYS_ARCADE:
+    case SYS_FBA:
+    case SYS_MAME:
         return ext_lower == ".zip";
     case SYS_PSX:
         /* PS1 仅扫描光盘入口格式，严禁把孤立 .bin 音轨列作独立游戏卡片。 */

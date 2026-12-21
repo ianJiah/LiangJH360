@@ -4,7 +4,7 @@
  extern "C" {
 #endif
 
-#if !defined(__cplusplus) && defined(_XBOX)
+#if !defined(__cplusplus) && defined(_MSC_VER)
 #define C_INLINE _inline
 #else
 #ifndef C_INLINE

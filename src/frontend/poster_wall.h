@@ -62,6 +62,9 @@ public:
     bool IsShapeProbe() const { return shape_probe_; }
     void ApplyReturnContext(const LaunchContext& ctx);
     void Update(float delta_seconds);
+#ifndef _XBOX
+    void ScrollSidebar(int steps, int client_x, int client_width);
+#endif
     void Render(D3D9Canvas& canvas);
 
     bool WantsExit() const { return exit_; }
@@ -141,6 +144,7 @@ private:
     int         scanlines_enabled_; /* 0 = 关, 1 = 开 */
     int         ui_sound_enabled_;  /* 0 = 关, 1 = 开 */
     int         sidebar_sel_;       /* 侧栏光标：机种、最近、收藏、Xbox 设置入口 */
+    int         sidebar_first_;   /* 保留原有十行高度，随光标滚动 */
     bool        settings_open_;   /* 管理员设置页（设计文档 3.2 隐藏高级设置） */
     int         settings_sel_;    /* 设置页菜单项 0~5 */
     bool        save_panel_;      /* Y 键存档缩略图预览面板 */

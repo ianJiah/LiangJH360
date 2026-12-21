@@ -12,7 +12,7 @@ const char* liangjhLanguageCode();
 /* 保存 SRAM 后回跳 LiangJH360 前端（Xbox: XLaunchNewImage；Windows: 启动前端 exe）。 */
 void liangjhReturnToFrontend();
 
-/* 判断当前核心是否为街机核心（core_arcade / FinalBurn Neo）。 */
+/* 判断当前核心是否为街机核心（FBNeo / FBA / MAME）。 */
 bool liangjhIsArcadeCore();
 
 /* 向街机核心注入短暂投币（SELECT）脉冲并弹出轻提示。 */

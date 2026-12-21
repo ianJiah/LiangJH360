@@ -1,3 +1,5 @@
+#include <vector>
+#include <string>
 #include "libretro.h"
 #include "burner.h"
 #include "input/inp_keys.h"
@@ -5,8 +7,6 @@
 #include <string.h>
 #include <stdio.h>
 
-#include <vector>
-#include <string>
 #include <ctype.h>
 
 #include "cd/cd_interface.h"

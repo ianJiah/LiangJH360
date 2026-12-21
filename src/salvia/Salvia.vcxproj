@@ -1325,10 +1325,10 @@
     <EMU_LIB_BEETLEPSX>beetle-psx</EMU_LIB_BEETLEPSX>
     <EMU_LIB_PCSX>pcsxr-360</EMU_LIB_PCSX>
     <EMU_LIB_PICODRIVE>picodrive</EMU_LIB_PICODRIVE>
-    <EMU_LIB_MAME2003PLUS>mame-2003-plus</EMU_LIB_MAME2003PLUS>
+    <EMU_LIB_MAME2003PLUS>core_mame</EMU_LIB_MAME2003PLUS>
     <EMU_LIB_FBNEO>fbneo</EMU_LIB_FBNEO>
     <EMU_LIB_FBNEO_2021>fbneo-2021</EMU_LIB_FBNEO_2021>
-    <EMU_LIB_FBANEXT>fbanext</EMU_LIB_FBANEXT>
+    <EMU_LIB_FBANEXT>core_fba</EMU_LIB_FBANEXT>
     <EMU_LIB_DOSBOXPURE>dosbox-pure</EMU_LIB_DOSBOXPURE>
     <EMU_LIB_PRBOOM>prboom</EMU_LIB_PRBOOM>
     <EMU_LIB_TYRQUAKE>tyrquake</EMU_LIB_TYRQUAKE>
@@ -7507,7 +7507,7 @@
       <ExceptionHandling>Async</ExceptionHandling>
       <WarningLevel>TurnOffAllWarnings</WarningLevel>
       <Optimization>Full</Optimization>
-      <PreprocessorDefinitions>WIN;HAVE_CHD;$(COMMON_PREPROCESSOR_RELEASE);NO_SRAM</PreprocessorDefinitions>
+      <PreprocessorDefinitions>WIN;$(COMMON_PREPROCESSOR_RELEASE);NO_SRAM</PreprocessorDefinitions>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
       <CompileAs>CompileAsCpp</CompileAs>
       <AdditionalIncludeDirectories>$(ADDITIONAL_INCLUDE_DIRS_WIN)</AdditionalIncludeDirectories>
@@ -7525,8 +7525,8 @@
       <StringPooling>true</StringPooling>
     </ClCompile>
     <Link>
-      <AdditionalLibraryDirectories>$(ADDITIONAL_LIB_DIRS_WIN);$(LJHRootDir)third_party\libretro\FBNeo\projectfiles\visualstudio-2010-libretro-360\Release\Win32</AdditionalLibraryDirectories>
-      <AdditionalDependencies>$(COMMON_LIBS_WIN);fba_vs2010_libretro_360.lib</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(ADDITIONAL_LIB_DIRS_WIN);$(LJHRootDir)third_party\libretro\fbanext\projectfiles\visualstudio-2010-libretro-360\Release\Win32</AdditionalLibraryDirectories>
+      <AdditionalDependencies>$(COMMON_LIBS_WIN);fb_alpha_libretro.lib</AdditionalDependencies>
       <IgnoreSpecificDefaultLibraries>LIBCMT.lib</IgnoreSpecificDefaultLibraries>
       <EntryPointSymbol>mainCRTStartup</EntryPointSymbol>
       <SubSystem>Windows</SubSystem>

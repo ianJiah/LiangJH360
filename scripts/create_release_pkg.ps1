@@ -6,7 +6,7 @@
     - 剔除调试与运行残留：*.pdb / *.ilk / *.exp / *.lib / regress_*.png / core_out.txt /
       quick_overlay.bmp / menu.tmp / log / logs / data/saves / data/states / shadercache /
       tmp 内容 / liangjh360.cfg / salvia.cfg。
-    - pure 模式（默认，合规发布）：不含任何 ROM 与受版权保护封面，仅保留 Roms\{nes,md,gba,snes,arcade,psx,gb,gbc}
+    - pure 模式（默认，合规发布）：不含任何 ROM 与受版权保护封面，仅保留 Roms\{nes,md,gba,snes,arcade,fba,mame,psx,gb,gbc}
       和对应的封面目录，各平台附带 games.example.txt。
     - full 模式：保留本地已部署 ROM 与封面（仅供个人真机/本地自测）。
     - 自动生成 README_使用与存放说明.txt 并打包为 ZIP。
@@ -14,7 +14,7 @@
 param(
     [ValidateSet("pure", "full")]
     [string]$Mode = "pure",
-    [string]$Version = "v1.5"
+    [string]$Version = "v1.4"
 )
 
 $ErrorActionPreference = "Stop"
@@ -36,8 +36,8 @@ LiangJH360 $Version 使用与目录存放说明
 一、目录结构说明
 ----------------
 1. 主程序与核心（请勿拆分子目录，保持同级根目录放置）
-   - Windows 端：LiangJH360.exe、core_nes.exe、core_sega.exe、core_gba.exe、core_snes.exe、core_arcade.exe、core_psx.exe 及配套 SDL/图像 DLL
-   - Xbox 360 端：default.xex（前端主程序，TitleID: FF4C0360，内嵌图标与标题供 Aurora 识别）、core_nes.xex、core_sega.xex、core_gba.xex、core_snes.xex、core_arcade.xex、core_psx.xex
+   - Windows 端：LiangJH360.exe、core_nes.exe、core_sega.exe、core_gba.exe、core_snes.exe、core_arcade.exe、core_fba.exe、core_mame.exe、core_psx.exe 及配套 SDL/图像 DLL
+   - Xbox 360 端：default.xex（前端主程序，TitleID: FF4C0360，内嵌图标与标题供 Aurora 识别）、core_nes.xex、core_sega.xex、core_gba.xex、core_snes.xex、core_arcade.xex、core_fba.xex、core_mame.xex、core_psx.xex
    - Aurora 部署建议：将本目录改名为 LiangJH360 放入 Hdd1:\LiangJH360\（根目录扫描仅显示 default.xex 一项）；如需为 Aurora CoverFlow 展示完整 3D 盒装封面，请使用发行根目录旁附带的 aurora_cover\ 资产通过 Aurora Asset Editor 导入。
 
 2. 游戏 ROM 目录（Roms\）
@@ -49,11 +49,14 @@ LiangJH360 $Version 使用与目录存放说明
    - Roms\gba\    ：GBA 掌机游戏（.gba / .zip）
    - Roms\snes\   ：SFC / 超任游戏（.sfc / .smc / .fig / .swc / .zip）
    - Roms\arcade\ ：街机游戏（FBNeo，请使用 FBNeo 对应版本完整 .zip 包，切勿解压）
+   - Roms\fba\    ：FB Alpha 0.2.97.30 的 ZIP 集
+   - Roms\mame\   ：MAME 2003-Plus 的 ZIP 集
+   - 街机请保留集名和压缩格式。母版、BIOS 和游戏须匹配所选核心，存档不能跨核心使用。
    - Roms\psx\    ：PS1 光盘镜像（仅扫描 .chd / .m3u / .pbp / .cue；严禁单独放无 .cue 音轨 .bin）。多碟游戏请建 .m3u 列出各碟文件名，前端会自动隐藏分碟只展示 1 张封面并在菜单提供【换盘】。推荐在仓库根目录用 tools\convert_psx_to_chd.ps1 将 .cue/.bin 压缩为单文件 .chd。
    * 重要规范：为兼容 Xbox 360 FATX 文件系统，物理文件名请使用短英文/拼音 ASCII 命名（长度 ≤ 42 字符，例如 super_mario.nes、dino.zip、ff7.m3u）。中文显示标题通过 assets\db\games_index.dat 自动映射。
 
 3. 封面目录（assets\covers\）
-   - assets\covers\nes\、assets\covers\md\、assets\covers\gba\、assets\covers\snes\、assets\covers\arcade\、assets\covers\psx\、assets\covers\gb\、assets\covers\gbc\
+   - assets\covers\nes\、assets\covers\md\、assets\covers\gba\、assets\covers\snes\、assets\covers\arcade\、assets\covers\fba\、assets\covers\mame\、assets\covers\psx\、assets\covers\gb\、assets\covers\gbc\
    - 封面尺寸为 256x256 PNG（或 DXT1 DDS），文件名与 ROM 主名一致（如 super_mario.png、ff7.png）。
    - 未提供封面时，前端将自动渲染内置复古像素占位插画。
 
@@ -72,9 +75,10 @@ LiangJH360 $Version 使用与目录存放说明
        cheat1_code = "0045:01"
    - 存放路径（任选其一，文件名与 ROM 短名一致）：
        data\cheats\<核心名>\<rom_short_name>.cht   （核心名：Nestopia / Genesis Plus GX / mgba / Snes9x / FinalBurn Neo / PCSXR-360）
-       data\cheats\<core_key>\<rom_short_name>.cht （core_key：core_nes / core_sega / core_gba / core_snes / core_arcade / core_psx）
+       data\cheats\<core_key>\<rom_short_name>.cht （core_key：core_nes / core_sega / core_gba / core_snes / core_arcade / core_fba / core_mame / core_psx）
    - 进入游戏后按 Back + Y / Esc 呼出悬浮菜单 ->【画面与辅助】->【金手指】即可逐项开关。
 
+核心许可见 licenses 目录，源码见 https://github.com/ianJiah/LiangJH360/tree/$Version
 二、真机与快捷键操作
 --------------------
 - 前端选游戏：方向键/左摇杆移动，A 启动，Y 预览 3 槽存档并直达读档，B 返回侧栏，LB/RB 切机种，LB+RB 热刷新列表。
@@ -94,8 +98,31 @@ function Export-CleanPackage([string]$SrcDir, [string]$DstDir, [string]$Platform
     }
     New-Item -ItemType Directory -Path $DstDir -Force | Out-Null
 
+    # 纯净包仅取明确列出的程序及仓库资源。不要从玩家目录递归收集 BIOS 或配置。
+    $xbox = $PlatformTag -eq 'Xbox360'
+    $ext = if ($xbox) { 'xex' } else { 'exe' }
+    [string[]]$runtime = if ($xbox) { @('default.xex') } else {
+        @('LiangJH360.exe','SDL.dll','SDL_image.dll','SDL_ttf.dll','libfreetype-6.dll',
+          'libjpeg-8.dll','libpng15-15.dll','libtiff-5.dll','libwebp-2.dll','zlib1.dll')
+    }
+    foreach ($key in 'nes','sega','gba','snes','arcade','fba','mame','psx') {
+        $runtime += "core_$key.$ext"
+    }
+    foreach ($name in $runtime) {
+        Copy-Item -LiteralPath (Join-Path $SrcDir $name) -Destination $DstDir
+    }
+    $assets = New-Item -ItemType Directory -Path (Join-Path $DstDir 'assets')
+    foreach ($sub in 'db','fonts','shaders','extra','i18n') {
+        Copy-Item -LiteralPath (Join-Path $Root "assets\$sub") -Destination $assets.FullName -Recurse
+    }
+    Copy-Item -LiteralPath (Join-Path $Root 'LICENSE') -Destination $DstDir
+    $licenses = New-Item -ItemType Directory -Path (Join-Path $DstDir 'licenses')
+    $cores = Join-Path $Root 'third_party\libretro'
+    Copy-Item "$cores\FBNeo\src\license.txt" "$licenses\FBNeo.txt"
+    Copy-Item "$cores\fbanext\src\license.txt" "$licenses\FBA.txt"
+    Copy-Item "$cores\mame-2003-plus\LICENSE.md" "$licenses\MAME-2003-Plus.md"
     $srcFull = (Resolve-Path $SrcDir).Path
-    $files = Get-ChildItem -Path $srcFull -Recurse -File
+    $files = if ($Mode -eq "full") { Get-ChildItem -Path $srcFull -Recurse -File }
     foreach ($f in $files) {
         $rel = $f.FullName.Substring($srcFull.Length).TrimStart('\')
         $parts = $rel.Split('\')
@@ -112,16 +139,6 @@ function Export-CleanPackage([string]$SrcDir, [string]$DstDir, [string]$Platform
         # 两种发行模式都不分发本机玩家的标题文件。
         if ($parts.Length -eq 3 -and $parts[0] -eq 'Roms' -and
             $f.Name -in @('games.txt', 'games.example.txt')) { continue }
-
-        # pure 模式剔除 ROM 与受版权封面内容
-        if ($Mode -eq "pure") {
-            if ($rel -like "Roms\*" -or $rel -like "assets\covers\*") {
-                continue
-            }
-            if ($parts.Length -ge 3 -and $parts[0] -eq "data" -and $parts[1] -eq "cheats" -and $f.Name -ne "README.txt") {
-                continue
-            }
-        }
 
         # 过滤调试符号与临时输出
         $skipFile = $false

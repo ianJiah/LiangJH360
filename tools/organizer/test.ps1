@@ -44,8 +44,12 @@ if(!(Test-Path "$ps\$track") -or (Get-Content "$ps\games.txt" -Encoding utf8) -n
 Set-Content "$s\残缺.cue" 'FILE "missing.bin" BINARY'
 Import-Fixture psx 1
 Set-Content "$s\kof97.zip" 'archive'
-Import-Fixture arcade 1
-if(!(Test-Path "$d\Roms\arcade\kof97.zip")){throw 'arcade'}
+foreach($platform in 'arcade','fba','mame'){
+    Import-Fixture $platform 1
+    $target="$d\Roms\$platform"
+    if(!(Test-Path "$target\kof97.zip") -or (Test-Path "$target\魂斗罗.zip")){throw $platform}
+    if(Test-Path "$target\games.txt"){throw "unexpected title $platform"}
+}
 # Incremental import into a library created before the organizer existed.
 $s=Join-Path $dir 'batch'
 $d=Join-Path $dir 'library'

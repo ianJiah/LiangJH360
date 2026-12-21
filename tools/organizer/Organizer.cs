@@ -13,8 +13,8 @@ using System.Security.Cryptography;
 
 class Organizer
 {
-    public static readonly string[] Platforms = {"nes","md","gb","gbc","gba","snes","arcade","psx"};
-    static readonly string[] Formats = {"nes zip","md bin gen smd zip","gb zip","gbc zip","gba zip","sfc smc fig swc zip","zip","m3u cue chd pbp"};
+    public static readonly string[] Platforms = {"nes","md","gb","gbc","gba","snes","arcade","psx","fba","mame"};
+    static readonly string[] Formats = {"nes zip","md bin gen smd zip","gb zip","gbc zip","gba zip","sfc smc fig swc zip","zip","m3u cue chd pbp","zip","zip"};
     static readonly UTF8Encoding Utf = new UTF8Encoding(false,true);
     static readonly StringComparer CI = StringComparer.OrdinalIgnoreCase;
     readonly Dictionary<string,string> names = new Dictionary<string,string>(CI);
@@ -51,6 +51,11 @@ class Organizer
         while(!occupied.Add(key)) key=basis+"_"+(++suffix);
         return known[digest]=key+"."+Ext(file);
     }
+    public static bool IsArcade(string system)
+    {
+        return system=="arcade" || system=="fba" || system=="mame";
+    }
+
     readonly string src, roms, covers, platform;
     readonly string[] formats;
     static string Stem(string p) { return Path.GetFileNameWithoutExtension(p); }
@@ -104,11 +109,11 @@ class Organizer
     {
         if(names.ContainsKey(file)) return names[file];
         string ext=Ext(file), key;
-        if(platform=="arcade")
+        if(IsArcade(platform))
         {
             key=Stem(file);
             if(key.Length>38 || !Regex.IsMatch(key,@"^[a-zA-Z0-9_-]+$"))
-                throw new IOException("请保留 FBNeo 原版英文集名");
+                throw new IOException("请保留街机原版英文集名");
         }
         else if(ext=="cue" || ext=="m3u")
         {
@@ -217,7 +222,7 @@ class Organizer
             keys.Add(formats.Contains(Ext(k))?Stem(k):k);
         }
         occupied.UnionWith(keys);
-        if(platform!="arcade" && platform!="psx")
+        if(!IsArcade(platform) && platform!="psx")
         {
             foreach(string path in Directory.GetFiles(roms).OrderBy(p=>p,CI))
             {
@@ -250,7 +255,7 @@ class Organizer
                 bool created=CopyGame(file);
                 if(!created) reused++;
                 string key=Stem(names[file]);
-                if(platform!="arcade" && keys.Add(key)) additions.Add(key+"="+Stem(file).Trim());
+                if(!IsArcade(platform) && keys.Add(key)) additions.Add(key+"="+Stem(file).Trim());
                 done++;
                 log((created?"新增  ":"沿用  ")+Path.GetFileName(file)+"  →  "+names[file]);
                 try { SaveCover(file,key); }
@@ -324,13 +329,13 @@ class Window : Form
         BackColor=Color.White;
         StartPosition=FormStartPosition.CenterScreen;
         var systems=new ComboBox{Left=26,Top=32,Width=188,DropDownStyle=ComboBoxStyle.DropDownList};
-        systems.Items.AddRange(new[]{"FC  /  NES","世嘉 MD","Game Boy","Game Boy Color","Game Boy Advance","SFC  /  SNES","街机  /  FBNeo","PlayStation"});
+        systems.Items.AddRange(new[]{"FC  /  NES","世嘉 MD","Game Boy","Game Boy Color","Game Boy Advance","SFC  /  SNES","街机  /  FBNeo","PlayStation","街机  /  FBA","街机  /  MAME 2003-Plus"});
         systems.SelectedIndex=0;
         Controls.Add(systems);
         var hint=new Label{Left=228,Top=35,Width=414,Height=42,ForeColor=Color.DarkSlateGray};
         Action update=delegate {
-            hint.Text=systems.SelectedIndex==6?"保留 FBNeo 标准集名和 ZIP 包。":
-                systems.SelectedIndex==7?"支持 CHD、PBP、CUE 和 M3U。请带齐关联文件。":"将中文游戏和同名 PNG 或 JPG 封面放在一起。";
+            hint.Text=Organizer.IsArcade(Organizer.Platforms[systems.SelectedIndex])?"请选择对应核心的 ROM 集，保留原始 ZIP 文件名。":
+                Organizer.Platforms[systems.SelectedIndex]=="psx"?"支持 CHD、PBP、CUE 和 M3U。请带齐关联文件。":"将中文游戏和同名 PNG 或 JPG 封面放在一起。";
         };
         systems.SelectedIndexChanged+=delegate { update(); };
         update();

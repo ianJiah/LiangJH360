@@ -660,6 +660,9 @@ int main(int argc, char* argv[])
     double total_frame_ms = 0.0;
     double max_frame_ms = 0.0;
 
+#ifndef _XBOX
+    int wheel_delta = 0;
+#endif
     while (running)
     {
 #ifndef _XBOX
@@ -668,6 +671,18 @@ int main(int argc, char* argv[])
         {
             if (msg.message == WM_QUIT)
                 running = false;
+            if (msg.hwnd == hwnd && msg.message == WM_MOUSEWHEEL)
+            {
+                POINT pt = msg.pt;
+                RECT client;
+                if (ScreenToClient(hwnd, &pt) && GetClientRect(hwnd, &client) && PtInRect(&client, pt))
+                {
+                    wheel_delta += (short)HIWORD(msg.wParam);
+                    wall.ScrollSidebar(-wheel_delta / WHEEL_DELTA, pt.x, client.right);
+                    wheel_delta %= WHEEL_DELTA;
+                }
+                continue;
+            }
             TranslateMessage(&msg);
             DispatchMessageA(&msg);
         }

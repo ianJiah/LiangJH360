@@ -18,11 +18,11 @@
 
 ​	Xbox 360 / Windows 双平台复古游戏前端，基于开源项目 [Salvia](https://github.com/danibiker/Salvia) 重构（GPL-3.0）。
 
-​	**目前覆盖八个平台**：FC（红白机 / Nestopia）、世嘉 MD（Genesis-Plus-GX）、GB、GBC、GBA（共用 mGBA）、SFC（超级任天堂 / Snes9x）、街机（FBNeo）、PS1（PlayStation / PCSXR-360）。
+​	**目前覆盖八个平台**：FC（红白机 / Nestopia）、世嘉 MD（Genesis-Plus-GX）、GB、GBC、GBA（共用 mGBA）、SFC（超级任天堂 / Snes9x）、街机（FBNeo、FBA、MAME 2003-Plus）、PS1（PlayStation / PCSXR-360）。
 
 ## 特性
 
-- 海报墙主界面：8 主机分类 + 4x2 卡片网格，中文标题由 `assets/db/games_index.dat` 离线索引映射，256x256 封面（ASCII 文件名，Xenia 兼容）
+- 海报墙主界面：10 个游戏分类 + 4x2 卡片网格，中文标题由 `assets/db/games_index.dat` 离线索引映射，256x256 封面（ASCII 文件名，Xenia 兼容）
 - 多 xex 进程接力架构：前端与核心为独立进程（Xbox 360 无动态库加载能力），游戏内 Back + Y（键盘 Esc）呼出动态悬浮菜单（街机含一键投币、PS1 多碟含可视换盘）
 - 即时存档 3 槽位：保存/读取进度并生成 PNG 缩略图，换游戏返回主界面自动恢复光标
 - 双语界面（简体中文 / English），管理员设置页切换，悬浮窗文案走 `assets/i18n/zh.ini` / `en.ini`
@@ -68,7 +68,7 @@
 
 > **给主机上的旧游戏库追加游戏时，先备份再整理。** 建议把主机上的 `Roms/md/` 和 `assets/covers/md/` 复制到电脑安装目录的相同位置。这样工具可以识别相同内容并沿用旧文件名，保留存档关联。如果电脑上没有完整游戏库，至少先复制主机最新的 `Roms/md/games.txt`，避免回传时覆盖原有标题。
 
-1. **下载工具。** 从 [v1.3 发布页](https://github.com/ianJiah/LiangJH360/releases/tag/v1.3) 下载 `Organizer.zip`，解压后双击 `LiangJH360-Organizer.exe`。
+1. **下载工具。** 从 [v1.4 发布页](https://github.com/ianJiah/LiangJH360/releases/tag/v1.4) 下载 `Organizer.zip`，解压后双击 `LiangJH360-Organizer.exe`。
 2. **准备游戏。** 新建一个来源文件夹，把 `怒之铁拳.md` 放进去。有封面的话，把 `怒之铁拳.jpg` 也放在同一层。封面可选，支持 PNG、JPG 和 JPEG。工具只读取这一层，每次整理一个平台，不同平台的 ZIP 请分开放。
 3. **选择平台和目录。** 平台选「世嘉 MD」，「游戏来源」选刚才的文件夹，「目标目录」选电脑上的 LiangJH360 根目录，选到能看到 `Roms` 的那一层即可。
 4. **点击「开始整理」。** 查看日志中有没有跳过或失败的项目。工具会保留源文件，给新游戏副本生成英文短名，将中文名写入 `Roms/md/games.txt`，并把同名封面居中裁剪为 256×256 的 PNG。修改已有标题表前，工具会备份为 `games.txt.bak`。
@@ -105,9 +105,18 @@ LiangJH360/
 | GBA | `Roms/gba/` | `assets/covers/gba/` | `.gba`、`.zip` |
 | SFC / SNES | `Roms/snes/` | `assets/covers/snes/` | `.sfc`、`.smc`、`.fig`、`.swc`、`.zip` |
 | 街机 / FBNeo | `Roms/arcade/` | `assets/covers/arcade/` | `.zip` |
+| 街机 / FBA | `Roms/fba/` | `assets/covers/fba/` | `.zip` |
+| 街机 / MAME 2003-Plus | `Roms/mame/` | `assets/covers/mame/` | `.zip` |
 | PS1 | `Roms/psx/` | `assets/covers/psx/` | `.chd`、`.pbp`、`.cue`、`.m3u` |
 
-- **街机**请保留 FBNeo 标准 ZIP 文件名，例如 `kof97.zip`，不要解压。要显示中文名，在 `Roms/arcade/games.txt` 中添加 `kof97=拳皇97`。
+### 街机游戏怎么选核心？
+
+1. 原来放在 `Roms/arcade/` 的游戏继续选 **FBNeo**，升级无需移动文件。FB Alpha 0.2.97.30 游戏集选 **FBA**，MAME 2003-Plus 游戏集选 **MAME**。整理工具里也要选择相同的分类。
+2. 保留原始 ZIP 集名，不要解压。以 `kof97.zip` 为例，在对应分类的 `games.txt` 中写入 `kof97=拳皇97`。同名 ZIP 的内容可能不同，缺少母版或 BIOS 时请先核对游戏集版本。三个核心的即时存档独立，不能互换。
+3. 在左侧用方向键上下移动，按 A 确认。列表会随光标滚动，Windows 也能把鼠标放到侧栏上滚动。进入游戏后短按 R3 投币，按 Back + Y 打开菜单。
+
+### 其他常见问题
+
 - **PS1** 使用 CUE 时要带齐它引用的 BIN 等轨道文件，只有 BIN 不会出现在列表里。多碟游戏可用 M3U 列出各张光盘。用工具整理时，清单中的相对路径要指向来源目录内的文件。
 - **中文名或封面没显示？** 以 `contra.nes` 为例，标题表里应写 `contra=魂斗罗`，封面应叫 `contra.png`。检查三处的 `contra` 是否一致。中文界面优先显示自定义标题，英文界面优先显示内置英文名。
 
@@ -119,8 +128,9 @@ LiangJH360/
 
 - Windows：Visual Studio 2022（Win32 平台）
 - Xbox 360：Visual Studio 2022 + RXDK（Xbox 360 平台）
-- 一键打包：`tools\package_distro.bat`——构建双端前端与 `core_nes` / `core_sega` / `core_gba` / `core_snes` / `core_arcade` / `core_psx` 六个核心，同步产物与资产到部署目录，并执行 UTF-8 编码校验与 FATX 42 字符文件名检查
+- 一键打包：`tools\package_distro.bat`——构建双端前端与 `core_nes` / `core_sega` / `core_gba` / `core_snes` / `core_arcade` / `core_fba` / `core_mame` / `core_psx` 八个核心，同步产物与资产到部署目录，并执行 UTF-8 编码校验与 FATX 42 字符文件名检查
 - 上游历史构建说明见 `docs/COMPILING.md`（VS2010 时代，仅作参考）
+- 街机回归测试：完成 Windows 部署后，运行 `.\scripts\test_arcade.ps1 -Rom <三个核心均支持的独立街机ZIP路径>`。脚本在 build 下隔离运行，检查核心身份、120 帧运行、内存存读档、独立存档目录和返回菜单状态。
 - 整理工具：在项目根目录用 PowerShell 运行 `.\tools\organizer\build.ps1`，生成 `build/release/Organizer.zip`。
 
 ## 部署目录结构
@@ -134,10 +144,12 @@ core_sega.xex / core_sega.exe           MD 核心
 core_gba.xex / core_gba.exe             GB / GBC / GBA 共用核心
 core_snes.xex / core_snes.exe           SFC 核心
 core_arcade.xex / core_arcade.exe       街机核心（FBNeo）
+core_fba.xex / core_fba.exe             街机核心（FB Alpha）
+core_mame.xex / core_mame.exe           街机核心（MAME 2003-Plus）
 core_psx.xex / core_psx.exe             PS1 核心（PCSXR-360）
 system\                                 BIOS（可选 gba_bios.bin；街机 neogeo.zip/pgm.zip；PS1 放入 scph*.bin）
-Roms\nes / md / gb / gbc / gba / snes / arcade / psx    游戏 ROM（PS1 仅扫描 .chd/.m3u/.pbp/.cue，多碟用 .m3u）
-assets\covers\nes / md / gb / gbc / gba / snes / arcade / psx 256x256 PNG 封面（<short_name>.png）
+Roms\nes / md / gb / gbc / gba / snes / arcade / fba / mame / psx    游戏 ROM（PS1 仅扫描 .chd/.m3u/.pbp/.cue，多碟用 .m3u）
+assets\covers\nes / md / gb / gbc / gba / snes / arcade / fba / mame / psx 256x256 PNG 封面（<short_name>.png）
 assets\db\games_index.dat               中文标题索引（crc32,short_name,title_zh,title_en）
 assets\i18n\*.ini                       多语言文案
 ```
@@ -173,6 +185,6 @@ PS1 镜像压缩：`powershell -ExecutionPolicy Bypass -File tools/convert_psx_t
 
 # 许可
 
-- 本项目遵循 GPL-3.0（见 LICENSE）。
+- 前端许可见 [LICENSE](LICENSE)。街机核心各自的许可见 [FBNeo](third_party/libretro/FBNeo/src/license.txt)、[FBA](third_party/libretro/fbanext/src/license.txt) 和 [MAME 2003-Plus](third_party/libretro/mame-2003-plus/LICENSE.md)。
 - 仓库不含任何游戏 ROM、BIOS 或受版权保护的资产。
 

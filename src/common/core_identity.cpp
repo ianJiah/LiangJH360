@@ -137,8 +137,14 @@ std::string CoreIdentity::ResolveCoreKey(const std::string& exe_or_libname)
         return "core_snes";
     if (name == "core_arcade" || name == "fbneo" || name == "finalburn" ||
         name == "finalburn neo" || name == "final burn neo" ||
-        name == "fb alpha" || name == "finalburn alpha" || name == "arcade")
+        name == "fbn" || name == "arcade")
         return "core_arcade";
+    if (name == "core_fba" || name == "fba" || name == "fbanext" ||
+        name == "fb alpha" || name == "finalburn alpha")
+        return "core_fba";
+    if (name == "core_mame" || name == "mame" || name == "mame-2003-plus" ||
+        name == "mame 2003-plus" || name == "mame2003-plus")
+        return "core_mame";
     if (name == "core_psx" || name == "pcsxr-360" || name == "pcsxr_360" ||
         name == "pcsxr" || name == "psx" || name == "ps1" ||
         name == "beetle-psx" || name == "pcsx_rearmed")
@@ -161,7 +167,8 @@ bool CoreIdentity::IsCoreKey(const std::string& name)
 {
     return name == "core_nes" || name == "core_sega" ||
            name == "core_gba" || name == "core_snes" ||
-           name == "core_arcade" || name == "core_psx";
+           name == "core_arcade" || name == "core_fba" ||
+           name == "core_mame" || name == "core_psx";
 }
 
 void CoreIdentity::MigrateLegacySaves(const std::string& app_dir, const std::string& core_key)

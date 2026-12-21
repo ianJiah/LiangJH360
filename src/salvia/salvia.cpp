@@ -148,6 +148,9 @@ t_rom_paths romPaths;
 
 /* LiangJH CoreRunner 模式下保存的启动上下文（用于“换个游戏”回跳）。 */
 static bool playedFrame = false;
+#ifndef _XBOX
+static int arcadeTestFrame = -1;
+#endif
 static bool finishedSession = false;
 LaunchContext g_liangjhLaunchContext;
 bool g_liangjhHasLaunchContext = false;
@@ -2931,7 +2934,11 @@ bool loadGameAtStart(int argc, char *argv[]){
 				}
 #ifndef _XBOX
 				for (int i = 1; i < argc; ++i) {
-					if (strcmp(argv[i], "--overlay-test") == 0 || strcmp(argv[i], "--slot-test") == 0) {
+					if (strcmp(argv[i], "--arcade-test") == 0 && liangjhIsArcadeCore()) {
+                        arcadeTestFrame = 0;
+                        break;
+                    }
+                    if (strcmp(argv[i], "--overlay-test") == 0 || strcmp(argv[i], "--slot-test") == 0) {
 						g_liangjhCaptureOverlay = true;
 						g_liangjhSlotTest = (strcmp(argv[i], "--slot-test") == 0);
 						gameMenu->processHotkeys(HK_VIEW_MENU);
@@ -3060,7 +3067,8 @@ static bool liangjhHasPsxBios()
 
 bool liangjhIsArcadeCore()
 {
-	return liangjhCurrentCoreKey() == "core_arcade";
+	const std::string key = liangjhCurrentCoreKey();
+    return key == "core_arcade" || key == "core_fba" || key == "core_mame";
 }
 
 bool liangjhHasMultiDisc()
@@ -3214,6 +3222,31 @@ inline void updateGame() {
 	}
 	retro_run();
 	playedFrame = true;
+#ifndef _XBOX
+    // Exercise the linked core in memory without overwriting any player slot.
+    if (arcadeTestFrame >= 0) {
+        ++arcadeTestFrame;
+        if (arcadeTestFrame == 30)
+            liangjhTriggerCoinPulse(gameMenu, 3);
+        if (arcadeTestFrame == 120) {
+            struct retro_system_info info = {};
+            retro_get_system_info(&info);
+            const size_t bytes = retro_serialize_size();
+            void* state = bytes ? malloc(bytes) : NULL;
+            bool saved = state && retro_serialize(state, bytes);
+            bool loaded = saved && retro_unserialize(state, bytes);
+            free(state);
+            FILE* report = fopen("arcade-test.txt", "w");
+            if (report) {
+                fprintf(report, "%s|%s|%d|%u|%d|%d\n", liangjhCurrentCoreKey().c_str(),
+                        info.library_name, arcadeTestFrame, (unsigned)bytes, saved, loaded);
+                fclose(report);
+            }
+            liangjhReturnToFrontend();
+            return;
+        }
+    }
+#endif
 	if (g_liangjhCoinPulseFrames > 0)
 		g_liangjhCoinPulseFrames--;
 #ifdef _XBOX

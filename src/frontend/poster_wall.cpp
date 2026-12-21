@@ -53,7 +53,9 @@ static const SystemPlatformSpec kPlatforms[] =
     { SYS_SEGA, "md",   "core_sega", "世嘉",   "SEGA", "世嘉 MD · Mega Drive",         "SEGA Mega Drive" },
     { SYS_GBA,  "gba",  "core_gba",  "GBA",    "GBA",  "GBA 掌机 · Game Boy Advance", "Game Boy Advance" },
     { SYS_SNES,   "snes",   "core_snes",   "超任",   "SFC",    "超级任天堂 · SFC / SNES",     "Super Famicom · SNES" },
-    { SYS_ARCADE, "arcade", "core_arcade", "街机",   "Arcade", "街机 · FBNeo",                "Arcade · FBNeo" },
+    { SYS_ARCADE, "arcade", "core_arcade", "FBNeo", "FBNeo", "街机 · FBNeo", "Arcade · FBNeo" },
+    { SYS_FBA,    "fba",    "core_fba",    "FBA",   "FBA",   "街机 · FinalBurn Alpha", "Arcade · FinalBurn Alpha" },
+    { SYS_MAME,   "mame",   "core_mame",   "MAME",  "MAME",  "街机 · MAME 2003-Plus", "Arcade · MAME 2003-Plus" },
     { SYS_PSX,    "psx",    "core_psx",    "PS1",    "PS1",    "PS1 · PlayStation",           "PlayStation · PS1" },
     { SYS_GB,  "gb",  "core_gba", "GB",  "GB",  "GB 掌机 · Game Boy",       "Game Boy" },
     { SYS_GBC, "gbc", "core_gba", "GBC", "GBC", "GBC 掌机 · Game Boy Color", "Game Boy Color" }
@@ -318,7 +320,7 @@ void DrawCategoryIcon(D3D9Canvas& canvas, SystemKey sys, float x, float y, D3DCO
         canvas.FillRoundedRect(x + 56.0f * s, y + 26.5f * s, 6.5f * s, 6.5f * s,
                                3.2f * s, cutout);
     }
-    else if (sys == SYS_ARCADE)
+    else if (sys == SYS_ARCADE || sys == SYS_FBA || sys == SYS_MAME)
     {
         /* 街机摇杆台造型：街机底座 + 摇杆杆身与圆头 + 右侧三颗街机大按键。 */
         canvas.FillRoundedRect(x + 4.0f * s, y + 24.0f * s, 64.0f * s, 26.0f * s,
@@ -399,7 +401,7 @@ void DrawPixelAdventureCover(D3D9Canvas& canvas, SystemKey sys, bool jungle,
         near_hill = D3DCOLOR_XRGB(0x38, 0x58, 0x8A);
         brick = D3DCOLOR_XRGB(0xE8, 0xB4, 0x4B);
     }
-    else if (sys == SYS_ARCADE)
+    else if (sys == SYS_ARCADE || sys == SYS_FBA || sys == SYS_MAME)
     {
         /* 街机厅霓虹夜空配色：深邃靛紫天空配霓虹红橙机台地面。 */
         sky = D3DCOLOR_XRGB(0x28, 0x20, 0x56);
@@ -520,7 +522,7 @@ void DrawPixelAdventureCover(D3D9Canvas& canvas, SystemKey sys, bool jungle,
 PosterWall::PosterWall()
     : category_(0), page_(0), focus_(0), page_count_(1), language_(0),
       aspect_ratio_(0), scanlines_enabled_(0),
-      sidebar_sel_(0), settings_open_(false), settings_sel_(0),
+      sidebar_sel_(0), sidebar_first_(0), settings_open_(false), settings_sel_(0),
       save_panel_(false), save_sel_(0), prev_left_(false), prev_right_(false),
       in_sidebar_(false), exit_(false), confirm_exit_(false),
       diagnostics_(false), input_log_(false), shape_probe_(false),
@@ -552,6 +554,7 @@ void PosterWall::Init(IDirect3DDevice9* device, int category, int page,
     scanlines_enabled_ = 0;
     ui_sound_enabled_ = 1;
     sidebar_sel_ = 0;
+    sidebar_first_ = 0;
     settings_open_ = false;
     settings_sel_ = 0;
     save_panel_ = false;
@@ -1215,6 +1218,23 @@ void PosterWall::ChangeCategory(int delta)
     ReloadCategory();
 }
 
+#ifndef _XBOX
+void PosterWall::ScrollSidebar(int steps, int client_x, int client_width)
+{
+    if (!steps || client_x < 0 || client_x * kScreenW >= client_width * kSidebarW ||
+        settings_open_ || save_panel_ || confirm_exit_ || shape_probe_)
+        return;
+    int from = in_sidebar_ ? sidebar_sel_ : category_;
+    int next = from + steps;
+    if (next < 0) next = 0;
+    if (next > kCategoryCount) next = kCategoryCount;
+    if (next == from) return;
+    in_sidebar_ = true;
+    sidebar_sel_ = next;
+    ui_audio_.PlaySfx(UI_SFX_MOVE);
+}
+#endif
+
 void PosterWall::MoveFocus(int dx, int dy)
 {
     if (in_sidebar_)
@@ -1791,17 +1811,27 @@ void PosterWall::RenderSidebar(D3D9Canvas& canvas)
                            D3DCOLOR_XRGB(0xE5, 0xE2, 0xDC));
 
     /* 高亮对象：卡片区显示当前分类，侧栏内显示光标选择。
-     * 按分类数量均分高度，保留底部设置入口。 */
+     * 固定十行，设置入口不参与列表滚动。 */
     int highlight = in_sidebar_ ? sidebar_sel_ : category_;
     const float top_y = 24.0f;
-    const float item_step = 608.0f / kCategoryCount;
+    const int rows = 10;
+    const float item_step = 608.0f / rows;
+    int anchor = highlight < kCategoryCount ? highlight : kCategoryCount - 1;
+    if (anchor < sidebar_first_) sidebar_first_ = anchor;
+    if (anchor >= sidebar_first_ + rows) sidebar_first_ = anchor - rows + 1;
+    if (kCategoryCount > rows)
+    {
+        const float unit = 608.0f / kCategoryCount;
+        canvas.FillRoundedRect(144.0f, top_y + sidebar_first_ * unit, 3.0f,
+                               rows * unit, 1.5f, D3DCOLOR_ARGB(80, 0x55, 0x58, 0x55));
+    }
     const float item_h = item_step - 6.0f;
     const float icon_scale = 0.50f;
     const float icon_y_off = (item_h - 54.0f * icon_scale) * 0.5f;
 
-    for (int i = 0; i < kCategoryCount; ++i)
+    for (int i = sidebar_first_; i < kCategoryCount && i < sidebar_first_ + rows; ++i)
     {
-        float item_y = top_y + i * item_step;
+        float item_y = top_y + (i - sidebar_first_) * item_step;
         bool selected = (i == highlight);
 
         if (selected)

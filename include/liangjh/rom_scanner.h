@@ -3,7 +3,7 @@
 #include <string>
 #include <vector>
 
-/* 机种分类索引，与 PosterWall 左侧分类顺序一致。 */
+/* 机种标识。侧栏显示顺序由 PosterWall 的平台表决定。 */
 enum SystemKey
 {
     SYS_NES = 0,
@@ -14,7 +14,9 @@ enum SystemKey
     SYS_PSX = 5,
     SYS_GB = 6,
     SYS_GBC = 7,
-    SYS_COUNT = 8
+    SYS_FBA = 8,
+    SYS_MAME = 9,
+    SYS_COUNT = 10
 };
 
 struct RomEntry
@@ -41,7 +43,7 @@ public:
     /* 扩展名白名单判定（ext_lower 含点且小写）。 */
     static bool IsAcceptedExtension(SystemKey sys, const std::string& ext_lower);
 
-    /* 机种对应的 ROM 子目录名（nes/md/gba/snes/arcade/psx）。 */
+    /* 机种对应的 ROM 子目录名。 */
     static const char* SystemDirName(SystemKey sys);
 
     /* 计算文件 CRC32（标准多项式 0xEDB88320）。 */

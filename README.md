@@ -190,6 +190,6 @@ PS1 镜像压缩：`powershell -ExecutionPolicy Bypass -File tools/convert_psx_t
 
 # 许可
 
-- 前端许可见 [LICENSE](LICENSE)。街机与掌机核心各自的许可见 [FBNeo](third_party/libretro/FBNeo/src/license.txt)、[FBA](third_party/libretro/fbanext/src/license.txt)、[MAME 2003-Plus](third_party/libretro/mame-2003-plus/LICENSE.md) 和 [Beetle NeoPop](third_party/libretro/beetle-ngp-libretro/COPYING)。N64 核心 [Xbox64](third_party/libretro/xbox64) 当前源码树内未附带独立许可证文件，后续发布前建议补齐。
+- 前端许可见 [LICENSE](LICENSE)。街机核心各自的许可见 [FBNeo](third_party/libretro/FBNeo/src/license.txt)、[FBA](third_party/libretro/fbanext/src/license.txt) 和 [MAME 2003-Plus](third_party/libretro/mame-2003-plus/LICENSE.md)。
 - 仓库不含任何游戏 ROM、BIOS 或受版权保护的资产。
 

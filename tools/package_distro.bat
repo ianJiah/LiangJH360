@@ -2,10 +2,10 @@
 setlocal enabledelayedexpansion
 chcp 65001 >nul
 rem ============================================================
-rem LiangJH360 v1.4 一键打包脚本（FC / MD / GBA / SFC / 街机 / PS1 十分类版）
+rem LiangJH360 v1.4 一键打包脚本（FC / MD / GBA / SFC / 街机 / PS1 / NGP / N64 十二分类版）
 rem 用法：tools\package_distro.bat [--skip-build]
 rem 职责：
-rem   1. 双端前端 + 八核心构建（Release=core_sega / Release_Nestopia=core_nes / Release_mgba=core_gba / Release_Snes9x_latest=core_snes / Release_finalburn=core_arcade / Release_pcsxr_360=core_psx）
+rem   1. 双端前端 + 十核心构建（Release=core_sega / Release_Nestopia=core_nes / Release_mgba=core_gba / Release_Snes9x_latest=core_snes / Release_finalburn=core_arcade / Release_pcsxr_360=core_psx）
 rem   2. 双端产物及 Win32 运行时 DLL 拷贝到部署运行目录
 rem   3. 版本库必需资产（db/gbk_map/i18n/shaders/fonts/extra）同步到双端
 rem   4. 建目录（system/tmp/data\cheats/Roms/covers）+ 清理历史旧名残留
@@ -28,11 +28,17 @@ if /I "%~1"=="--skip-build" (
     goto :sync_bins
 )
 
-echo [1/6] 构建双端前端 + 八核心（增量）...
+echo [1/6] 构建双端前端 + 十核心（增量）...
 rem Build FBA and MAME with the same runtime as Salvia. Both use SolutionDir to locate sources.
 set "FBA_DIR=%ROOT%\third_party\libretro\fbanext\projectfiles\visualstudio-2010-libretro-360"
 set "MAME_DIR=%ROOT%\third_party\libretro\mame-2003-plus"
+set "NGP_DIR=%ROOT%\third_party\libretro\beetle-ngp-libretro"
+set "N64_DIR=%ROOT%\third_party\libretro\xbox64\360\Xdk\xbox64"
 for %%P in (Win32 "Xbox 360") do (
+    "%MSBUILD%" "%NGP_DIR%\beetle-ngp-libretro.vcxproj" "/p:SolutionDir=%NGP_DIR%/" /p:Configuration=Release "/p:Platform=%%~P" /m /v:q /nologo
+    if errorlevel 1 goto :fail
+    "%MSBUILD%" "%N64_DIR%\xbox64.vcxproj" /p:Configuration=Release "/p:Platform=%%~P" /m /v:q /nologo
+    if errorlevel 1 goto :fail
     "%MSBUILD%" "%FBA_DIR%\fba_vs2010_libretro_360.vcxproj" "/p:SolutionDir=%FBA_DIR%/" /p:Configuration=Release "/p:Platform=%%~P" /m /v:q /nologo
     if errorlevel 1 goto :fail
     "%MSBUILD%" "%MAME_DIR%\mame2003_plus_libretro.vcxproj" "/p:SolutionDir=%MAME_DIR%/" /p:Configuration=Release "/p:Platform=%%~P" /m /v:q /nologo
@@ -53,6 +59,10 @@ if errorlevel 1 goto :fail
 if errorlevel 1 goto :fail
 "%MSBUILD%" "%SALVIA_PROJ%" /t:Build /p:Configuration=Release_fbanext /p:Platform=Win32 /m /v:q /nologo
 if errorlevel 1 goto :fail
+"%MSBUILD%" "%SALVIA_PROJ%" /t:Build /p:Configuration=Release_beetle_ngp /p:Platform=Win32 /m /v:q /nologo
+if errorlevel 1 goto :fail
+"%MSBUILD%" "%SALVIA_PROJ%" /t:Build /p:Configuration=Release_xbox64 /p:Platform=Win32 /m /v:q /nologo
+if errorlevel 1 goto :fail
 "%MSBUILD%" "%SALVIA_PROJ%" /t:Build /p:Configuration=Release_mame /p:Platform=Win32 /m /v:q /nologo
 if errorlevel 1 goto :fail
 "%MSBUILD%" "%SALVIA_PROJ%" /t:Build /p:Configuration=Release_pcsxr_360 /p:Platform=Win32 /m /v:q /nologo
@@ -71,6 +81,10 @@ if errorlevel 1 goto :fail
 "%MSBUILD%" "%SALVIA_PROJ%" /t:Build /p:Configuration=Release_finalburn /p:Platform="Xbox 360" /p:DeployOnBuild=false /m /v:q /nologo
 if errorlevel 1 goto :fail
 "%MSBUILD%" "%SALVIA_PROJ%" /t:Build /p:Configuration=Release_fbanext /p:Platform="Xbox 360" /p:DeployOnBuild=false /m /v:q /nologo
+if errorlevel 1 goto :fail
+"%MSBUILD%" "%SALVIA_PROJ%" /t:Build /p:Configuration=Release_beetle_ngp /p:Platform="Xbox 360" /p:DeployOnBuild=false /m /v:q /nologo
+if errorlevel 1 goto :fail
+"%MSBUILD%" "%SALVIA_PROJ%" /t:Build /p:Configuration=Release_xbox64 /p:Platform="Xbox 360" /p:DeployOnBuild=false /m /v:q /nologo
 if errorlevel 1 goto :fail
 "%MSBUILD%" "%SALVIA_PROJ%" /t:Build /p:Configuration=Release_mame /p:Platform="Xbox 360" /p:DeployOnBuild=false /m /v:q /nologo
 if errorlevel 1 goto :fail
@@ -92,6 +106,10 @@ copy /Y "%XBOX_OUT%\Release_finalburn\core_arcade.xex" "%DEPLOY_XBOX%\core_arcad
 if errorlevel 1 goto :fail
 copy /Y "%XBOX_OUT%\Release_fbanext\core_fba.xex" "%DEPLOY_XBOX%\core_fba.xex" >nul
 if errorlevel 1 goto :fail
+copy /Y "%XBOX_OUT%\Release_beetle_ngp\core_ngp.xex" "%DEPLOY_XBOX%\core_ngp.xex" >nul
+if errorlevel 1 goto :fail
+copy /Y "%XBOX_OUT%\Release_xbox64\core_n64.xex" "%DEPLOY_XBOX%\core_n64.xex" >nul
+if errorlevel 1 goto :fail
 copy /Y "%XBOX_OUT%\Release_mame\core_mame.xex" "%DEPLOY_XBOX%\core_mame.xex" >nul
 if errorlevel 1 goto :fail
 copy /Y "%XBOX_OUT%\Release_pcsxr_360\core_psx.xex" "%DEPLOY_XBOX%\core_psx.xex" >nul
@@ -103,6 +121,10 @@ copy /Y "%ROOT%\build\bin\Win32\Release_Snes9x_latest\core_snes.exe" "%DEPLOY_WI
 copy /Y "%ROOT%\build\bin\Win32\Release_finalburn\core_arcade.exe" "%DEPLOY_WIN%\core_arcade.exe" >nul
 if errorlevel 1 goto :fail
 copy /Y "%ROOT%\build\bin\Win32\Release_fbanext\core_fba.exe" "%DEPLOY_WIN%\core_fba.exe" >nul
+if errorlevel 1 goto :fail
+copy /Y "%ROOT%\build\bin\Win32\Release_beetle_ngp\core_ngp.exe" "%DEPLOY_WIN%\core_ngp.exe" >nul
+if errorlevel 1 goto :fail
+copy /Y "%ROOT%\build\bin\Win32\Release_xbox64\core_n64.exe" "%DEPLOY_WIN%\core_n64.exe" >nul
 if errorlevel 1 goto :fail
 copy /Y "%ROOT%\build\bin\Win32\Release_mame\core_mame.exe" "%DEPLOY_WIN%\core_mame.exe" >nul
 if errorlevel 1 goto :fail

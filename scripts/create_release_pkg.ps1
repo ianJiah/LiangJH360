@@ -6,7 +6,7 @@
     - 剔除调试与运行残留：*.pdb / *.ilk / *.exp / *.lib / regress_*.png / core_out.txt /
       quick_overlay.bmp / menu.tmp / log / logs / data/saves / data/states / shadercache /
       tmp 内容 / liangjh360.cfg / salvia.cfg。
-    - pure 模式（默认，合规发布）：不含任何 ROM 与受版权保护封面，仅保留 Roms\{nes,md,gba,snes,arcade,fba,mame,psx,gb,gbc}
+    - pure 模式（默认，合规发布）：不含任何 ROM 与受版权保护封面，仅保留 Roms\{nes,md,gba,snes,arcade,fba,mame,psx,gb,gbc,ngp,n64}
       和对应的封面目录，各平台附带 games.example.txt。
     - full 模式：保留本地已部署 ROM 与封面（仅供个人真机/本地自测）。
     - 自动生成 README_使用与存放说明.txt 并打包为 ZIP。
@@ -36,8 +36,8 @@ LiangJH360 $Version 使用与目录存放说明
 一、目录结构说明
 ----------------
 1. 主程序与核心（请勿拆分子目录，保持同级根目录放置）
-   - Windows 端：LiangJH360.exe、core_nes.exe、core_sega.exe、core_gba.exe、core_snes.exe、core_arcade.exe、core_fba.exe、core_mame.exe、core_psx.exe 及配套 SDL/图像 DLL
-   - Xbox 360 端：default.xex（前端主程序，TitleID: FF4C0360，内嵌图标与标题供 Aurora 识别）、core_nes.xex、core_sega.xex、core_gba.xex、core_snes.xex、core_arcade.xex、core_fba.xex、core_mame.xex、core_psx.xex
+   - Windows 端：LiangJH360.exe、core_nes.exe、core_sega.exe、core_gba.exe、core_snes.exe、core_arcade.exe、core_fba.exe、core_mame.exe、core_psx.exe、core_ngp.exe、core_n64.exe 及配套 SDL/图像 DLL
+   - Xbox 360 端：default.xex（前端主程序，TitleID: FF4C0360，内嵌图标与标题供 Aurora 识别）、core_nes.xex、core_sega.xex、core_gba.xex、core_snes.xex、core_arcade.xex、core_fba.xex、core_mame.xex、core_psx.xex、core_ngp.xex、core_n64.xex
    - Aurora 部署建议：将本目录改名为 LiangJH360 放入 Hdd1:\LiangJH360\（根目录扫描仅显示 default.xex 一项）；如需为 Aurora CoverFlow 展示完整 3D 盒装封面，请使用发行根目录旁附带的 aurora_cover\ 资产通过 Aurora Asset Editor 导入。
 
 2. 游戏 ROM 目录（Roms\）
@@ -45,6 +45,8 @@ LiangJH360 $Version 使用与目录存放说明
    - Roms\nes\    ：FC / 红白机游戏（.nes / .zip）
    - Roms\md\     ：世嘉 MD 游戏（.md / .bin / .gen / .smd / .zip）
    - Roms\gb\     ：Game Boy（.gb / .zip）
+   - Roms\ngp\    ：Neo Geo Pocket / Color（.ngp / .ngc / .ngpc / .npc）
+   - Roms\n64\    ：Nintendo 64（.z64 / .v64 / .n64）
    - Roms\gbc\    ：Game Boy Color（.gbc / .zip）
    - Roms\gba\    ：GBA 掌机游戏（.gba / .zip）
    - Roms\snes\   ：SFC / 超任游戏（.sfc / .smc / .fig / .swc / .zip）
@@ -56,7 +58,7 @@ LiangJH360 $Version 使用与目录存放说明
    * 重要规范：为兼容 Xbox 360 FATX 文件系统，物理文件名请使用短英文/拼音 ASCII 命名（长度 ≤ 42 字符，例如 super_mario.nes、dino.zip、ff7.m3u）。中文显示标题通过 assets\db\games_index.dat 自动映射。
 
 3. 封面目录（assets\covers\）
-   - assets\covers\nes\、assets\covers\md\、assets\covers\gba\、assets\covers\snes\、assets\covers\arcade\、assets\covers\fba\、assets\covers\mame\、assets\covers\psx\、assets\covers\gb\、assets\covers\gbc\
+   - assets\covers\nes\、assets\covers\md\、assets\covers\gba\、assets\covers\snes\、assets\covers\arcade\、assets\covers\fba\、assets\covers\mame\、assets\covers\psx\、assets\covers\gb\、assets\covers\gbc\、assets\covers\ngp\、assets\covers\n64\
    - 封面尺寸为 256x256 PNG（或 DXT1 DDS），文件名与 ROM 主名一致（如 super_mario.png、ff7.png）。
    - 未提供封面时，前端将自动渲染内置复古像素占位插画。
 
@@ -75,7 +77,7 @@ LiangJH360 $Version 使用与目录存放说明
        cheat1_code = "0045:01"
    - 存放路径（任选其一，文件名与 ROM 短名一致）：
        data\cheats\<核心名>\<rom_short_name>.cht   （核心名：Nestopia / Genesis Plus GX / mgba / Snes9x / FinalBurn Neo / PCSXR-360）
-       data\cheats\<core_key>\<rom_short_name>.cht （core_key：core_nes / core_sega / core_gba / core_snes / core_arcade / core_fba / core_mame / core_psx）
+       data\cheats\<core_key>\<rom_short_name>.cht （core_key：core_nes / core_sega / core_gba / core_snes / core_arcade / core_fba / core_mame / core_psx / core_ngp / core_n64）
    - 进入游戏后按 Back + Y / Esc 呼出悬浮菜单 ->【画面与辅助】->【金手指】即可逐项开关。
 
 核心许可见 licenses 目录，源码见 https://github.com/ianJiah/LiangJH360/tree/$Version
@@ -105,7 +107,7 @@ function Export-CleanPackage([string]$SrcDir, [string]$DstDir, [string]$Platform
         @('LiangJH360.exe','SDL.dll','SDL_image.dll','SDL_ttf.dll','libfreetype-6.dll',
           'libjpeg-8.dll','libpng15-15.dll','libtiff-5.dll','libwebp-2.dll','zlib1.dll')
     }
-    foreach ($key in 'nes','sega','gba','snes','arcade','fba','mame','psx') {
+    foreach ($key in 'nes','sega','gba','snes','arcade','fba','mame','psx','ngp','n64') {
         $runtime += "core_$key.$ext"
     }
     foreach ($name in $runtime) {
@@ -118,6 +120,7 @@ function Export-CleanPackage([string]$SrcDir, [string]$DstDir, [string]$Platform
     Copy-Item -LiteralPath (Join-Path $Root 'LICENSE') -Destination $DstDir
     $licenses = New-Item -ItemType Directory -Path (Join-Path $DstDir 'licenses')
     $cores = Join-Path $Root 'third_party\libretro'
+    Copy-Item "$cores\beetle-ngp-libretro\COPYING" "$licenses\Beetle-NGP.txt"
     Copy-Item "$cores\FBNeo\src\license.txt" "$licenses\FBNeo.txt"
     Copy-Item "$cores\fbanext\src\license.txt" "$licenses\FBA.txt"
     Copy-Item "$cores\mame-2003-plus\LICENSE.md" "$licenses\MAME-2003-Plus.md"

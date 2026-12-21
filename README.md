@@ -18,11 +18,11 @@
 
 ​	Xbox 360 / Windows 双平台复古游戏前端，基于开源项目 [Salvia](https://github.com/danibiker/Salvia) 重构（GPL-3.0）。
 
-​	**目前覆盖八个平台**：FC（红白机 / Nestopia）、世嘉 MD（Genesis-Plus-GX）、GB、GBC、GBA（共用 mGBA）、SFC（超级任天堂 / Snes9x）、街机（FBNeo、FBA、MAME 2003-Plus）、PS1（PlayStation / PCSXR-360）。
+​	**目前覆盖十个平台**：FC（红白机 / Nestopia）、世嘉 MD（Genesis-Plus-GX）、GB、GBC、GBA（共用 mGBA）、SFC（超级任天堂 / Snes9x）、街机（FBNeo、FBA、MAME 2003-Plus）、PS1（PlayStation / PCSXR-360）、NGP / NGPC（Beetle NeoPop）、N64（Xbox64）。
 
 ## 特性
 
-- 海报墙主界面：10 个游戏分类 + 4x2 卡片网格，中文标题由 `assets/db/games_index.dat` 离线索引映射，256x256 封面（ASCII 文件名，Xenia 兼容）
+- 海报墙主界面：12 个游戏分类 + 4x2 卡片网格，中文标题由 `assets/db/games_index.dat` 离线索引映射，256x256 封面（ASCII 文件名，Xenia 兼容）
 - 多 xex 进程接力架构：前端与核心为独立进程（Xbox 360 无动态库加载能力），游戏内 Back + Y（键盘 Esc）呼出动态悬浮菜单（街机含一键投币、PS1 多碟含可视换盘）
 - 即时存档 3 槽位：保存/读取进度并生成 PNG 缩略图，换游戏返回主界面自动恢复光标
 - 双语界面（简体中文 / English），管理员设置页切换，悬浮窗文案走 `assets/i18n/zh.ini` / `en.ini`
@@ -101,6 +101,8 @@ LiangJH360/
 | FC / NES | `Roms/nes/` | `assets/covers/nes/` | `.nes`、`.zip` |
 | 世嘉 MD | `Roms/md/` | `assets/covers/md/` | `.md`、`.bin`、`.gen`、`.smd`、`.zip` |
 | GB | `Roms/gb/` | `assets/covers/gb/` | `.gb`、`.zip` |
+| NGP / NGPC | `Roms/ngp/` | `assets/covers/ngp/` | `.ngp`、`.ngc`、`.ngpc`、`.npc`（先解压） |
+| N64 | `Roms/n64/` | `assets/covers/n64/` | `.z64`、`.v64`、`.n64`（先解压） |
 | GBC | `Roms/gbc/` | `assets/covers/gbc/` | `.gbc`、`.zip` |
 | GBA | `Roms/gba/` | `assets/covers/gba/` | `.gba`、`.zip` |
 | SFC / SNES | `Roms/snes/` | `assets/covers/snes/` | `.sfc`、`.smc`、`.fig`、`.swc`、`.zip` |
@@ -128,9 +130,10 @@ LiangJH360/
 
 - Windows：Visual Studio 2022（Win32 平台）
 - Xbox 360：Visual Studio 2022 + RXDK（Xbox 360 平台）
-- 一键打包：`tools\package_distro.bat`——构建双端前端与 `core_nes` / `core_sega` / `core_gba` / `core_snes` / `core_arcade` / `core_fba` / `core_mame` / `core_psx` 八个核心，同步产物与资产到部署目录，并执行 UTF-8 编码校验与 FATX 42 字符文件名检查
+- 一键打包：`tools\package_distro.bat`——构建双端前端与 `core_nes` / `core_sega` / `core_gba` / `core_snes` / `core_arcade` / `core_fba` / `core_mame` / `core_psx` / `core_ngp` / `core_n64` 十个核心，同步产物与资产到部署目录，并执行 UTF-8 编码校验与 FATX 42 字符文件名检查
 - 上游历史构建说明见 `docs/COMPILING.md`（VS2010 时代，仅作参考）
 - 街机回归测试：完成 Windows 部署后，运行 `.\scripts\test_arcade.ps1 -Rom <三个核心均支持的独立街机ZIP路径>`。脚本在 build 下隔离运行，检查核心身份、120 帧运行、内存存读档、独立存档目录和返回菜单状态。
+- 运行 `scripts/test_ngp_n64.ps1` 可生成测试 ROM 并验证 7 种扩展名的加载、120 帧运行、存读档和回跳。使用自己的游戏可运行 `scripts/test_arcade.ps1 -Platform ngp -Rom <ROM路径>`，N64 使用 `-Platform n64`。
 - 整理工具：在项目根目录用 PowerShell 运行 `.\tools\organizer\build.ps1`，生成 `build/release/Organizer.zip`。
 
 ## 部署目录结构
@@ -141,6 +144,8 @@ LiangJH360/
 default.xex / LiangJH360.exe            前端（Xbox 360 为 default.xex，TitleID: FF4C0360）
 core_nes.xex / core_nes.exe             FC 核心
 core_sega.xex / core_sega.exe           MD 核心
+core_ngp.xex / core_ngp.exe             NGP / NGPC 共用核心
+core_n64.xex / core_n64.exe             Nintendo 64 核心
 core_gba.xex / core_gba.exe             GB / GBC / GBA 共用核心
 core_snes.xex / core_snes.exe           SFC 核心
 core_arcade.xex / core_arcade.exe       街机核心（FBNeo）
@@ -148,8 +153,8 @@ core_fba.xex / core_fba.exe             街机核心（FB Alpha）
 core_mame.xex / core_mame.exe           街机核心（MAME 2003-Plus）
 core_psx.xex / core_psx.exe             PS1 核心（PCSXR-360）
 system\                                 BIOS（可选 gba_bios.bin；街机 neogeo.zip/pgm.zip；PS1 放入 scph*.bin）
-Roms\nes / md / gb / gbc / gba / snes / arcade / fba / mame / psx    游戏 ROM（PS1 仅扫描 .chd/.m3u/.pbp/.cue，多碟用 .m3u）
-assets\covers\nes / md / gb / gbc / gba / snes / arcade / fba / mame / psx 256x256 PNG 封面（<short_name>.png）
+Roms\nes / md / gb / gbc / gba / snes / arcade / fba / mame / psx / ngp / n64    游戏 ROM（PS1 仅扫描 .chd/.m3u/.pbp/.cue，多碟用 .m3u）
+assets\covers\nes / md / gb / gbc / gba / snes / arcade / fba / mame / psx / ngp / n64 256x256 PNG 封面（<short_name>.png）
 assets\db\games_index.dat               中文标题索引（crc32,short_name,title_zh,title_en）
 assets\i18n\*.ini                       多语言文案
 ```

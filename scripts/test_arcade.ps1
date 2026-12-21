@@ -1,17 +1,23 @@
 ﻿param(
     [Parameter(Mandatory=$true)][string]$Rom,
-    [string]$InstallDir = "$PSScriptRoot\..\build\bin\Win32\Release"
+    [string]$InstallDir = "$PSScriptRoot\..\build\bin\Win32\Release",
+    [ValidateSet("arcade","ngp","n64")][string]$Platform = "arcade"
 )
-# Supply a parent ZIP compatible with all three cores. Use isolated data, never player slots.
+# Supply a common arcade parent ZIP or an uncompressed NGP/N64 cartridge. Use isolated data, never player slots.
 $ErrorActionPreference = 'Stop'
 $source = Get-Item -LiteralPath $Rom
-if ($source.Extension -ne '.zip') { throw 'Expected an arcade ZIP' }
-$root = (New-Item -ItemType Directory -Path "$PSScriptRoot\..\build\arcade-$([guid]::NewGuid())").FullName
-$names = @{arcade='FinalBurn Neo'; fba='FB Alpha'; mame='MAME 2003-Plus'}
+$systems = switch ($Platform) {
+    'arcade' { if ($source.Extension -ne '.zip') { throw 'Expected an arcade ZIP' }; 'arcade','fba','mame' }
+    'ngp' { if ($source.Extension -notin '.ngp','.ngc','.ngpc','.npc') { throw 'Expected an NGP ROM' }; 'ngp' }
+    'n64' { if ($source.Extension -notin '.n64','.z64','.v64') { throw 'Expected an N64 ROM' }; 'n64' }
+}
+$test = if ($Platform -eq 'arcade') { 'arcade-test' } else { 'core-test' }
+$root = (New-Item -ItemType Directory -Path "$PSScriptRoot\..\build\$Platform-$([guid]::NewGuid())").FullName
+$names = @{arcade='FinalBurn Neo'; fba='FB Alpha'; mame='MAME 2003-Plus'; ngp='Beetle NeoPop'; n64='xbox64'}
 $previous = $env:LIANGJH_NO_RELAUNCH
 try {
     $env:LIANGJH_NO_RELAUNCH = '1'
-    foreach ($sys in 'arcade','fba','mame') {
+    foreach ($sys in $systems) {
         $dir = Join-Path $root $sys
         $romDir = "$dir\Roms\$sys"
         New-Item -Type Directory $romDir,"$dir\assets","$dir\system","$dir\data" | Out-Null
@@ -29,15 +35,15 @@ try {
         [Text.Encoding]::ASCII.GetBytes($romPath).CopyTo($ctx,8)
         [Text.Encoding]::ASCII.GetBytes('zh_CN').CopyTo($ctx,268)
         $ctx[278] = 255
-        $ctx[280] = @{arcade=4;fba=5;mame=6}[$sys]
+        $ctx[280] = @{arcade=4;fba=5;mame=6;ngp=10;n64=11}[$sys]
         [IO.File]::WriteAllBytes("$dir\test.bin",$ctx)
-        $process = Start-Process "$dir\core_$sys.exe" -WorkingDirectory $dir -WindowStyle Hidden -PassThru -ArgumentList '--launch-context test.bin --arcade-test'
+        $process = Start-Process "$dir\core_$sys.exe" -WorkingDirectory $dir -WindowStyle Hidden -PassThru -ArgumentList "--launch-context test.bin --$test"
         if (!$process.WaitForExit(45000)) { $process.Kill(); throw "$sys timeout" }
         $result = [IO.File]::ReadAllBytes("$dir\test.bin")
-        if (!(Test-Path "$dir\arcade-test.txt")) {
+        if (!(Test-Path "$dir\$test.txt")) {
             throw "$sys did not complete 120 frames (exit $($process.ExitCode), mode $($result[4])). Check the ROM set and dependencies in $dir."
         }
-        $report = (Get-Content "$dir\arcade-test.txt" -Raw).Trim()
+        $report = (Get-Content "$dir\$test.txt" -Raw).Trim()
         $expected = [regex]::Escape("core_$sys|$($names[$sys])|120|")
         if ($process.ExitCode -ne 0 -or $result[4] -ne 2 -or $result[280] -ne $ctx[280] -or
             $report -notmatch "^$expected[1-9]\d*\|1\|1$" -or

@@ -13,8 +13,8 @@ using System.Security.Cryptography;
 
 class Organizer
 {
-    public static readonly string[] Platforms = {"nes","md","gb","gbc","gba","snes","arcade","psx","fba","mame"};
-    static readonly string[] Formats = {"nes zip","md bin gen smd zip","gb zip","gbc zip","gba zip","sfc smc fig swc zip","zip","m3u cue chd pbp","zip","zip"};
+    public static readonly string[] Platforms = {"nes","md","gb","gbc","gba","snes","arcade","psx","fba","mame","ngp","n64"};
+    static readonly string[] Formats = {"nes zip","md bin gen smd zip","gb zip","gbc zip","gba zip","sfc smc fig swc zip","zip","m3u cue chd pbp","zip","zip","ngp ngc ngpc npc","z64 v64 n64"};
     static readonly UTF8Encoding Utf = new UTF8Encoding(false,true);
     static readonly StringComparer CI = StringComparer.OrdinalIgnoreCase;
     readonly Dictionary<string,string> names = new Dictionary<string,string>(CI);
@@ -329,7 +329,7 @@ class Window : Form
         BackColor=Color.White;
         StartPosition=FormStartPosition.CenterScreen;
         var systems=new ComboBox{Left=26,Top=32,Width=188,DropDownStyle=ComboBoxStyle.DropDownList};
-        systems.Items.AddRange(new[]{"FC  /  NES","世嘉 MD","Game Boy","Game Boy Color","Game Boy Advance","SFC  /  SNES","街机  /  FBNeo","PlayStation","街机  /  FBA","街机  /  MAME 2003-Plus"});
+        systems.Items.AddRange(new[]{"FC  /  NES","世嘉 MD","Game Boy","Game Boy Color","Game Boy Advance","SFC  /  SNES","街机  /  FBNeo","PlayStation","街机  /  FBA","街机  /  MAME 2003-Plus","Neo Geo Pocket / Color","Nintendo 64"});
         systems.SelectedIndex=0;
         Controls.Add(systems);
         var hint=new Label{Left=228,Top=35,Width=414,Height=42,ForeColor=Color.DarkSlateGray};

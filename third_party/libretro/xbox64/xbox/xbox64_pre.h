@@ -78,6 +78,12 @@
 /* #pragma message("[xbox64] xbox64_pre.h v3 : xtl+ppcintrinsics+float+time+stdbool, inline/isnan/localtime_r") */
 
 /* Arrastra xbox.h, d3d9.h -> d3d9gpu.h, winnt.h, winbase.h, xcompress.h. */
+/* RXDK maps __IsIntConst to a clang builtin even with the XDK compiler. */
+#if defined(_XBOX) && defined(_MSC_VER) && !defined(__clang__)
+#include <ppcintrinsics.h>
+#undef __IsIntConst
+#define __IsIntConst(x) 0 /* Use the D3D runtime dispatch path. */
+#endif
 #include <xtl.h>
 
 /* NO la arrastra xtl.h, y la usan xenon/gxshim/ogc/machine/processor.h

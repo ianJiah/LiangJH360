@@ -5,7 +5,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $template = Join-Path $PSScriptRoot 'games.example.txt'
 $name = if ($ReleasePackage) { 'games.example.txt' } else { 'games.txt' }
-foreach ($platform in 'nes','md','gb','gbc','gba','snes','arcade','fba','mame','psx') {
+foreach ($platform in 'nes','md','gb','gbc','gba','snes','arcade','fba','mame','psx','ngp','n64') {
     $romDir = Join-Path $InstallDir "Roms\$platform"
     [IO.Directory]::CreateDirectory($romDir) | Out-Null
     [IO.Directory]::CreateDirectory((Join-Path $InstallDir "assets\covers\$platform")) | Out-Null

@@ -67,4 +67,16 @@ if($lines.Count -ne 105 -or $lines[0] -ne 'old1=玩家标题1' -or
 Set-Content "$s/旧版.nes" 'different edition'
 Import-Fixture nes
 if(@(Get-ChildItem "$lib/*.nes").Count -ne 106 -or (Get-Content "$lib/old1.nes") -ne 'rom-1'){throw 'edition'}
+$s=Join-Path $dir 'cartridges'
+New-Item -ItemType Directory $s | Out-Null
+foreach($ext in 'ngp','ngpc','npc','ngc','n64','z64','v64','zip'){
+    Set-Content "$s/测试-$ext.$ext" "rom-$ext"
+}
+foreach($platform in 'ngp','n64'){
+    Import-Fixture $platform
+    Import-Fixture $platform
+    $files=Get-ChildItem "$d/Roms/$platform" -File | Where-Object Name -ne games.txt
+    $expected=if($platform -eq 'ngp') {'.ngp','.ngpc','.ngc','.npc'} else {'.n64','.z64','.v64'}
+    if(Compare-Object $expected $files.Extension){throw "$platform formats or dedup"}
+}
 'PASS'

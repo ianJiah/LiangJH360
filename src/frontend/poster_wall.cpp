@@ -58,7 +58,9 @@ static const SystemPlatformSpec kPlatforms[] =
     { SYS_MAME,   "mame",   "core_mame",   "MAME",  "MAME",  "街机 · MAME 2003-Plus", "Arcade · MAME 2003-Plus" },
     { SYS_PSX,    "psx",    "core_psx",    "PS1",    "PS1",    "PS1 · PlayStation",           "PlayStation · PS1" },
     { SYS_GB,  "gb",  "core_gba", "GB",  "GB",  "GB 掌机 · Game Boy",       "Game Boy" },
-    { SYS_GBC, "gbc", "core_gba", "GBC", "GBC", "GBC 掌机 · Game Boy Color", "Game Boy Color" }
+    { SYS_GBC, "gbc", "core_gba", "GBC", "GBC", "GBC 掌机 · Game Boy Color", "Game Boy Color" },
+    { SYS_NGP, "ngp", "core_ngp", "NGP", "NGP", "NGP / NGPC 掌机", "Neo Geo Pocket / Color" },
+    { SYS_N64, "n64", "core_n64", "N64", "N64", "任天堂 64", "Nintendo 64" }
 };
 static const int kPlatformCount = (int)(sizeof(kPlatforms) / sizeof(kPlatforms[0]));
 static const int kCatRecent = kPlatformCount;
@@ -289,7 +291,7 @@ void DrawCategoryIcon(D3D9Canvas& canvas, SystemKey sys, float x, float y, D3DCO
         canvas.FillRoundedRect(x + 57.0f * s, y + 33.0f * s, 8.0f * s, 8.0f * s,
                                4.0f * s, cutout);
     }
-    else if (sys == SYS_GBA || sys == SYS_GB || sys == SYS_GBC)
+    else if (sys == SYS_GBA || sys == SYS_GB || sys == SYS_GBC || sys == SYS_NGP)
     {
         canvas.FillRoundedRect(x + 9.0f * s, y + 1.0f * s, 54.0f * s, 52.0f * s,
                                11.0f * s, color);
@@ -302,7 +304,7 @@ void DrawCategoryIcon(D3D9Canvas& canvas, SystemKey sys, float x, float y, D3DCO
         canvas.FillRoundedRect(x + 48.0f * s, y + 40.0f * s, 6.0f * s, 6.0f * s,
                                3.0f * s, cutout);
     }
-    else if (sys == SYS_SNES)
+    else if (sys == SYS_SNES || sys == SYS_N64)
     {
         /* SFC 经典“狗骨头”圆弧手柄：左侧十字键 + 右侧四键菱形排布。 */
         canvas.FillRoundedRect(x + 3.0f * s, y + 12.0f * s, 66.0f * s, 36.0f * s,
@@ -386,14 +388,14 @@ void DrawPixelAdventureCover(D3D9Canvas& canvas, SystemKey sys, bool jungle,
         near_hill = D3DCOLOR_XRGB(0x25, 0x35, 0x72);
         brick = D3DCOLOR_XRGB(0xD3, 0x6B, 0x3D);
     }
-    else if (sys == SYS_GBA || sys == SYS_GB || sys == SYS_GBC)
+    else if (sys == SYS_GBA || sys == SYS_GB || sys == SYS_GBC || sys == SYS_NGP)
     {
         sky = D3DCOLOR_XRGB(0x53, 0xAF, 0xB8);
         far_hill = D3DCOLOR_XRGB(0x68, 0x9D, 0x77);
         near_hill = D3DCOLOR_XRGB(0x36, 0x73, 0x5A);
         brick = D3DCOLOR_XRGB(0xCB, 0x9A, 0x56);
     }
-    else if (sys == SYS_SNES)
+    else if (sys == SYS_SNES || sys == SYS_N64)
     {
         /* SFC 黄昏紫金冒险配色：与 FC/MD/GBA 明显区分。 */
         sky = D3DCOLOR_XRGB(0x5D, 0x6E, 0xD1);
@@ -482,12 +484,12 @@ void DrawPixelAdventureCover(D3D9Canvas& canvas, SystemKey sys, bool jungle,
     float hero_y = y + h * 0.49f;
     D3DCOLOR shirt = jungle ? D3DCOLOR_XRGB(0xE7, 0x73, 0x34) : D3DCOLOR_XRGB(0xD9, 0x49, 0x39);
     D3DCOLOR pants = jungle ? D3DCOLOR_XRGB(0x69, 0x4B, 0x33) : D3DCOLOR_XRGB(0x24, 0x57, 0xB4);
-    if (sys == SYS_GBA || sys == SYS_GB || sys == SYS_GBC)
+    if (sys == SYS_GBA || sys == SYS_GB || sys == SYS_GBC || sys == SYS_NGP)
     {
         shirt = D3DCOLOR_XRGB(0x79, 0x53, 0xA3);
         pants = D3DCOLOR_XRGB(0x48, 0x48, 0x66);
     }
-    else if (sys == SYS_SNES)
+    else if (sys == SYS_SNES || sys == SYS_N64)
     {
         shirt = D3DCOLOR_XRGB(0xD8, 0xA6, 0x2E);
         pants = D3DCOLOR_XRGB(0x2D, 0x4E, 0x8F);

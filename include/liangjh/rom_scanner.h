@@ -16,7 +16,9 @@ enum SystemKey
     SYS_GBC = 7,
     SYS_FBA = 8,
     SYS_MAME = 9,
-    SYS_COUNT = 10
+    SYS_NGP = 10,
+    SYS_N64 = 11,
+    SYS_COUNT = 12
 };
 
 struct RomEntry

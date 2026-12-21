@@ -270,7 +270,7 @@
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <ClCompile>
       <Optimization>Disabled</Optimization>
-      <AdditionalIncludeDirectories>..\..\..\xbox\win32;..\..\..\;..\..\..\source;..\..\..\xbox;..\..\..\xbox\compat;..\..\..\xenon\gxshim;..\..\..\..\..\libs\zlib;$(ProjectDir);$(DXSDK_DIR)Include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\..\..\xbox\win32;..\..\..\;..\..\..\source;..\..\..\xbox;..\..\..\xbox\compat;..\..\..\xenon\gxshim;..\..\..\..\..\libs\zlib;$(ProjectDir);$(DXSDK_DIR)Include;..\..\..\..\..\libs\dxsdk\build\native\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>LIBRETRO;_DEBUG;WIN32;_LIB;_CRT_SECURE_NO_WARNINGS;PPC_DYNAREC;GLN64_GX;USE_EXPANSION;NO_ASM;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
       <!-- OBLIGATORIO.  Sin esto el XDK compila TODOS los .c como C++ y el
@@ -332,7 +332,7 @@
     <ClCompile>
       <Optimization>MaxSpeed</Optimization>
       <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
-      <AdditionalIncludeDirectories>..\..\..\xbox\win32;..\..\..\;..\..\..\source;..\..\..\xbox;..\..\..\xbox\compat;..\..\..\xenon\gxshim;..\..\..\..\..\libs\zlib;$(ProjectDir);$(DXSDK_DIR)Include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\..\..\xbox\win32;..\..\..\;..\..\..\source;..\..\..\xbox;..\..\..\xbox\compat;..\..\..\xenon\gxshim;..\..\..\..\..\libs\zlib;$(ProjectDir);$(DXSDK_DIR)Include;..\..\..\..\..\libs\dxsdk\build\native\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>LIBRETRO;NDEBUG;WIN32;_LIB;_CRT_SECURE_NO_WARNINGS;PPC_DYNAREC;GLN64_GX;USE_EXPANSION;NO_ASM;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
       <CompileAs>Default</CompileAs>

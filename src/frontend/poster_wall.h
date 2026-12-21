@@ -183,6 +183,7 @@ private:
     std::set<std::string> favorites_[SYS_COUNT];
     std::string favorites_path_;
     TextureLRUCache cover_cache_;
+    IDirect3DTexture9* guide_tex_;
     GamepadInput    gamepad_;
     DirRepeater     dir_repeater_;
     UiAudio         ui_audio_;

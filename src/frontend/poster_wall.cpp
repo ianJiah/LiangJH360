@@ -2,10 +2,13 @@
 
 #include "core_identity.h"
 #include "log_util.h"
+#include "pixel_swizzle.h"
 #include "platform_launcher.h"
 #include "text_encoding.h"
+#include "xbox_logo_mask.h"
 
 #include <ctype.h>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include <algorithm>
@@ -604,6 +607,112 @@ void DrawPixelAdventureCover(D3D9Canvas& canvas, SystemKey sys, bool jungle,
     }
 }
 
+float Clamp01(float v)
+{
+    if (v < 0.0f) return 0.0f;
+    if (v > 1.0f) return 1.0f;
+    return v;
+}
+
+float SmoothStep(float e0, float e1, float x)
+{
+    float t = Clamp01((x - e0) / (e1 - e0));
+    return t * t * (3.0f - 2.0f * t);
+}
+
+/*
+ * 生成 64x64 Xbox 西瓜键纹理（白底圆盘 + 参考图对称提取的绿色四分区 X）。
+ * 无外部图片依赖，Win32 / Xenia / 真机视觉一致。
+ */
+IDirect3DTexture9* CreateXbox360GuideTexture(IDirect3DDevice9* device)
+{
+    if (device == NULL)
+        return NULL;
+
+    const int kSize = kXboxLogoSize;
+    IDirect3DTexture9* tex = NULL;
+#ifdef _XBOX
+    HRESULT hr = device->CreateTexture((UINT)kSize, (UINT)kSize, 1, 0,
+                                       D3DFMT_LIN_A8R8G8B8, D3DPOOL_DEFAULT, &tex, NULL);
+#else
+    HRESULT hr = device->CreateTexture((UINT)kSize, (UINT)kSize, 1, 0,
+                                       D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &tex, NULL);
+#endif
+    if (FAILED(hr) || tex == NULL)
+        return NULL;
+
+    D3DLOCKED_RECT locked;
+    if (FAILED(tex->LockRect(0, &locked, NULL, 0)))
+    {
+        tex->Release();
+        return NULL;
+    }
+
+    const float aa = 2.0f / (float)kSize;
+    const float gr = 0x0E / 255.0f;
+    const float gg = 0x7C / 255.0f;
+    const float gb = 0x0C / 255.0f;
+    for (int py = 0; py < kSize; ++py)
+    {
+        uint32_t* row = (uint32_t*)((unsigned char*)locked.pBits + py * locked.Pitch);
+        float ny = ((float)py + 0.5f) / (float)kSize * 2.0f - 1.0f;
+        for (int px = 0; px < kSize; ++px)
+        {
+            float nx = ((float)px + 0.5f) / (float)kSize * 2.0f - 1.0f;
+            float r = sqrtf(nx * nx + ny * ny);
+
+            /* 轻微投影 + 白色圆形底盘（让白 X 切口在米色侧栏上清晰干净） */
+            float sdy = ny - 0.03f;
+            float sr = sqrtf(nx * nx + sdy * sdy);
+            float shadow_a = (1.0f - SmoothStep(0.88f, 1.00f, sr)) * 0.14f;
+            float disc_a = 1.0f - SmoothStep(0.955f - aa, 0.955f + aa, r);
+
+            /* 采样左右对称的绿色四分区掩码（轻微内缩留白边） */
+            float mx = (float)px;
+            float my = (float)py;
+            const float pad = 0.94f;
+            float sx = ((mx + 0.5f) - kSize * 0.5f) / pad + kSize * 0.5f - 0.5f;
+            float sy = ((my + 0.5f) - kSize * 0.5f) / pad + kSize * 0.5f - 0.5f;
+            float g_mask = 0.0f;
+            if (sx >= 0.0f && sx <= (float)(kSize - 1) && sy >= 0.0f && sy <= (float)(kSize - 1))
+            {
+                int ix = (int)(sx + 0.5f);
+                int iy = (int)(sy + 0.5f);
+                if (ix >= kXboxLogoHalf)
+                    ix = kSize - 1 - ix;
+                g_mask = (float)kXboxLogoMask[iy * kXboxLogoHalf + ix] / 255.0f;
+            }
+
+            /* 内部底色为纯白，掩码处为纯 Xbox 绿 (#0E7C0C) */
+            float br = 1.0f * (1.0f - g_mask) + gr * g_mask;
+            float bg = 1.0f * (1.0f - g_mask) + gg * g_mask;
+            float bb = 1.0f * (1.0f - g_mask) + gb * g_mask;
+
+            float out_a = disc_a + shadow_a * (1.0f - disc_a);
+            float cr = 0.0f, cg = 0.0f, cb = 0.0f;
+            if (out_a > 0.0001f)
+            {
+                cr = (br * disc_a) / out_a;
+                cg = (bg * disc_a) / out_a;
+                cb = (bb * disc_a) / out_a;
+            }
+
+            unsigned char ia = (unsigned char)(Clamp01(out_a) * 255.0f + 0.5f);
+            unsigned char ir = (unsigned char)(Clamp01(cr) * 255.0f + 0.5f);
+            unsigned char ig = (unsigned char)(Clamp01(cg) * 255.0f + 0.5f);
+            unsigned char ib = (unsigned char)(Clamp01(cb) * 255.0f + 0.5f);
+#ifdef _XBOX
+            row[px] = SwizzleARGB(ia, ir, ig, ib);
+#else
+            row[px] = D3DCOLOR_ARGB(ia, ir, ig, ib);
+#endif
+        }
+    }
+
+    tex->UnlockRect(0);
+    return tex;
+}
+
 } /* namespace */
 
 PosterWall::PosterWall()
@@ -615,6 +724,7 @@ PosterWall::PosterWall()
       diagnostics_(false), input_log_(false), shape_probe_(false),
       ui_sound_enabled_(1), headless_audio_(false),
       focus_scale_(1.05f), toast_timer_(0.0f),
+      guide_tex_(NULL),
       prev_accept_(false), prev_back_(false), prev_save_(false), prev_favorite_(false),
       prev_lb_(false), prev_rb_(false), prev_lang_(false), prev_quit_(false),
       prev_refresh_(false), prev_up_(false), prev_down_(false)
@@ -691,6 +801,11 @@ void PosterWall::Shutdown()
 {
     ui_audio_.Shutdown();
     cover_cache_.Shutdown();
+    if (guide_tex_ != NULL)
+    {
+        guide_tex_->Release();
+        guide_tex_ = NULL;
+    }
     for (int i = 0; i < 3; ++i)
     {
         if (save_thumbs_[i].texture != NULL)
@@ -1960,20 +2075,33 @@ void PosterWall::RenderSidebar(D3D9Canvas& canvas)
                         kColorText, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     }
 
-    /* 底部 Xbox 入口：打开管理员设置（设计文档 3.2 隐藏高级设置）。 */
-    float xb_x = (kSidebarW - 56.0f) * 0.5f;
-    float xb_y = 640.0f;
+    /* 底部 Xbox 360 西瓜键入口：打开管理员设置（设计文档 3.2 隐藏高级设置）。 */
+    const float xb_size = 62.0f;
+    float xb_x = (kSidebarW - xb_size) * 0.5f;
+    float xb_y = 637.0f;
     bool xb_selected = in_sidebar_ && sidebar_sel_ == kCategoryCount;
     if (xb_selected)
     {
-        canvas.FillRoundedRect(xb_x - 8.0f, xb_y - 8.0f, 72.0f, 72.0f, 24.0f, kColorCard);
-        canvas.DrawRoundedRectOutline(xb_x - 8.0f, xb_y - 8.0f, 72.0f, 72.0f, 24.0f,
-                                      3.0f, kColorFocus);
+        canvas.FillRoundedRect(xb_x - 6.0f, xb_y - 6.0f, xb_size + 12.0f, xb_size + 12.0f,
+                               (xb_size + 12.0f) * 0.5f, kColorCard);
+        canvas.DrawGlowRoundedRect(xb_x - 5.0f, xb_y - 5.0f, xb_size + 10.0f, xb_size + 10.0f,
+                                   (xb_size + 10.0f) * 0.5f, 3.0f, kColorFocus, 2, 4.0f);
     }
-    canvas.FillRoundedRect(xb_x, xb_y, 56.0f, 56.0f, 28.0f, kColorFocus);
-    RECT xb_rect = { (LONG)xb_x, (LONG)xb_y, (LONG)(xb_x + 56.0f), (LONG)(xb_y + 56.0f) };
-    canvas.DrawText(30, "X", xb_rect, D3DCOLOR_XRGB(0xFF, 0xFF, 0xFF),
-                    DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    if (guide_tex_ == NULL)
+        guide_tex_ = CreateXbox360GuideTexture(canvas.Device());
+    if (guide_tex_ != NULL)
+    {
+        canvas.DrawTexture(guide_tex_, xb_x, xb_y, xb_size, xb_size,
+                           D3DCOLOR_ARGB(0xFF, 0xFF, 0xFF, 0xFF));
+    }
+    else
+    {
+        canvas.FillRoundedRect(xb_x + 3.0f, xb_y + 3.0f, xb_size - 6.0f, xb_size - 6.0f,
+                               (xb_size - 6.0f) * 0.5f, kColorFocus);
+        RECT xb_rect = { (LONG)xb_x, (LONG)xb_y, (LONG)(xb_x + xb_size), (LONG)(xb_y + xb_size) };
+        canvas.DrawText(28, "X", xb_rect, D3DCOLOR_XRGB(0xFF, 0xFF, 0xFF),
+                        DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    }
 }
 
 void PosterWall::RenderCards(D3D9Canvas& canvas)

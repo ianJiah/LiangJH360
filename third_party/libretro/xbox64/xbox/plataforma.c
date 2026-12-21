@@ -254,6 +254,40 @@ int xbox64_gfx_hilo_opcion(void) { return s_opt_gfx_hilo; }
  * hueco que documenta.  El detalle esta en Rice_GX/Config.cpp, en
  * `GenerateFrameBufferOptions`. */
 
+#if defined(_XBOX) && XBOX64_DYNAREC
+#ifndef INVALID_FILE_ATTRIBUTES
+#define INVALID_FILE_ATTRIBUTES ((DWORD)-1)
+#endif
+/* Xenia Canary cannot execute PPC dynarec code emitted into static .bss
+ * (xbox64_mem_recompcache -> crash at dyna_tramp bctr). Reuse the same
+ * game:\ attribute + write probe as SDL_xboxvideo.c to fall back to the
+ * pure interpreter on Xenia while keeping dynarec on real Xbox 360. */
+static int xbox64_is_xenia(void)
+{
+	static int s_is_xenia = -1;
+	if (s_is_xenia < 0)
+	{
+		DWORD attrs = GetFileAttributesA("game:\\");
+		if (attrs == INVALID_FILE_ATTRIBUTES)
+		{
+			s_is_xenia = 1;
+		}
+		else if (CreateDirectoryA("game:\\__xenia_probe__", NULL))
+		{
+			RemoveDirectoryA("game:\\__xenia_probe__");
+			s_is_xenia = 0;
+		}
+		else
+		{
+			s_is_xenia = 1;
+		}
+		if (s_is_xenia)
+			OutputDebugStringA("[xbox64] Xenia detected; using pure interpreter (PPC dynarec disabled).\n");
+	}
+	return s_is_xenia;
+}
+#endif
+
 void xbox64_opciones(int framebuffer, int sai2x, int dynarec, int pak, int cpo,
                      int gfx_hilo, int gamehacks)
 {
@@ -297,7 +331,11 @@ void xbox64_opciones(int framebuffer, int sai2x, int dynarec, int pak, int cpo,
 	 * ofrecer es dynarec / interprete puro, que ademas es el A/B con el
 	 * que se depuro la fase 3. */
 #if XBOX64_DYNAREC
+#if defined(_XBOX)
+	dynacore = (!xbox64_is_xenia() && s_opt_dynarec) ? DYNACORE_DYNAREC : DYNACORE_PURE_INTERP;
+#else
 	dynacore = s_opt_dynarec ? DYNACORE_DYNAREC : DYNACORE_PURE_INTERP;
+#endif
 #else
 	/* [Windows] Sin dynarec en el enlace (xbox64_fase.h): siempre el
 	 * interprete puro, diga lo que diga la opcion. */
@@ -642,7 +680,11 @@ void xbox64_init(void)
 	 * el dynarec no mueve ese numero, lo primero que hay que mirar es esta
 	 * linea, no el dynarec. */
 #if XBOX64_DYNAREC
+#if defined(_XBOX)
+	dynacore         = xbox64_is_xenia() ? DYNACORE_PURE_INTERP : DYNACORE_DYNAREC;
+#else
 	dynacore         = DYNACORE_DYNAREC;     /* lo que pone el original */
+#endif
 #else
 	dynacore         = DYNACORE_PURE_INTERP; /* fase 1 y 2 */
 #endif

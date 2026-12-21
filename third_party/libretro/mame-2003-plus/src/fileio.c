@@ -350,6 +350,10 @@ mame_file *mame_fopen_rom(const char *gamename, const char *filename, const char
 
 void mame_fclose(mame_file *file)
 {
+	/* check against null pointer (e.g. read-only game:\ on Xenia) */
+	if (!file)
+		return;
+
 #ifdef DEBUG_COOKIE
 	assert(file->debug_cookie == DEBUG_COOKIE);
 	file->debug_cookie = 0;
@@ -1220,8 +1224,11 @@ mame_file *spawn_bootstrap_nvram(unsigned char const *bootstrap_nvram, unsigned 
   log_cb(RETRO_LOG_INFO, LOGPRE "Generating bootstrap nvram for %s\n", options.romset_filename_noext);
 
   nvram_file = mame_fopen(options.romset_filename_noext, 0, FILETYPE_NVRAM, 1);
-  mame_fwrite(nvram_file, bootstrap_nvram, nvram_length);
-  mame_fclose(nvram_file);
+  if (nvram_file)
+  {
+    mame_fwrite(nvram_file, bootstrap_nvram, nvram_length);
+    mame_fclose(nvram_file);
+  }
 
   nvram_file = mame_fopen(options.romset_filename_noext, 0, FILETYPE_NVRAM, 0);
 

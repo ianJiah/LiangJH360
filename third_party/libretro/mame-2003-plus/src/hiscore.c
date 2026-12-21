@@ -251,8 +251,11 @@ void hs_open (const char *name)
 	{
 		log_cb(RETRO_LOG_INFO, LOGPRE "hiscore.dat not found: generating new hiscore.dat\n");
 		db_file = mame_fopen(NULL, db_filename, FILETYPE_HIGHSCORE_DB, 1);
-		mame_fwrite(db_file, hiscoredat_bytes, hiscoredat_length); 
-		mame_fclose(db_file);
+		if (db_file)
+		{
+			mame_fwrite(db_file, hiscoredat_bytes, hiscoredat_length);
+			mame_fclose(db_file);
+		}
 
 		db_file = mame_fopen(NULL, db_filename, FILETYPE_HIGHSCORE_DB, 0);
 		if(!db_file)

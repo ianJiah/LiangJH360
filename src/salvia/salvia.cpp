@@ -150,6 +150,9 @@ t_rom_paths romPaths;
 static bool playedFrame = false;
 #ifndef _XBOX
 static int coreTestFrame = -1;
+#ifdef LJH_BYTE_CHEATS
+#include "../../test/unit/byte_cheat_probe.h"
+#endif
 #endif
 static bool finishedSession = false;
 LaunchContext g_liangjhLaunchContext;
@@ -2740,9 +2743,6 @@ int launchGame(std::string rompath, bool tmpDelete){
 	// los savestates del shell de la BIOS no machaquen ningun juego.
 	gameMenu->setRomPaths(rompath);
 
-	// Cheats: importar el .cht del juego (formato RetroArch) y aplicarlo al core.
-	// Solo se pasan codigos que el core decodifica (retro_cheat_set). En cores que
-	// dejan esa funcion vacia (pcsxr-360, beetle-vb, 3dox/opera, dosbox...) es no-op.
 	// Cargar la lista de cheats del .cht (formato RetroArch). Arrancan TODOS
 	// desactivados y NO se aplica nada en la carga (como RetroArch con "Apply Cheats
 	// After Load" desactivado): el usuario los activa a mano desde el menu, ya con el
@@ -3229,6 +3229,10 @@ inline void updateGame() {
         ++coreTestFrame;
         if (coreTestFrame == 30 && liangjhIsArcadeCore())
             liangjhTriggerCoinPulse(gameMenu, 3);
+#ifdef LJH_BYTE_CHEATS
+        if (coreTestFrame >= 118 && getenv("LIANGJH_CHEAT_TEST"))
+            probeByteCheats(coreTestFrame);
+#endif
         if (coreTestFrame == 120) {
             struct retro_system_info info = {};
             retro_get_system_info(&info);

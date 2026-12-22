@@ -10,7 +10,7 @@ $ngp[65] = 0xfe
 foreach ($ext in 'ngp','ngc','ngpc','npc') {
     if ($ext -ne 'ngp') { $ngp[35] = 0x10 }
     [IO.File]::WriteAllBytes("$root\loop.$ext", $ngp)
-    & "$PSScriptRoot\test_arcade.ps1" -Platform ngp -Rom "$root\loop.$ext" -InstallDir $InstallDir
+    & "$PSScriptRoot\test_arcade.ps1" -Platform ngp -Rom "$root\loop.$ext" -InstallDir $InstallDir -TestCheats:($ext -eq 'ngp')
 }
 
 # MIPS program initializes the VI registers and loops with a delay slot.

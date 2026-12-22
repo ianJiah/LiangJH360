@@ -319,6 +319,14 @@ static std::string pickBestCht(const std::vector<std::string>& listing,
 // Prefiero la variante GameShark y descarto Game Buster (pcsxr-360 no la parsea). Guardo con
 // nombre de hash (cheatHashedPath) por fetchToFileSafe. Devuelve la ruta, o "" si no hay.
 static std::string downloadCheatForCurrentGame(float* progressOut){
+#ifdef LJH_BYTE_CHEATS
+	// Byte-cheat cores (FBNeo/FBA/MAME/NGP) only accept [cpu:]address:value codes,
+	// so libretro-database .cht downloads are incompatible and skipped.
+	(void)progressOut;
+	g_cheatSourceName[0] = '\0';
+	LOG_WARN("Cheats: online libretro-database download is disabled for byte-cheat cores");
+	return "";
+#else
 	const std::string RAW = "https://raw.githubusercontent.com/libretro/libretro-database/master/";
 	CurlClient dl;
 	g_cheatSourceName[0] = '\0';   // se rellena abajo solo si la descarga tiene exito
@@ -393,6 +401,7 @@ static std::string downloadCheatForCurrentGame(float* progressOut){
 	}
 
 	return "";
+#endif
 }
 
 // --- Descarga asincrona con barra de progreso ---------------------------------------
@@ -411,6 +420,11 @@ static DWORD WINAPI cheatDownloadWorker(LPVOID){
 // ~30ms hasta que el worker termina. runGameLoop queda bloqueado aqui, asi que este bucle ES el
 // render durante la descarga. Devuelve la ruta del .cht descargado, o "".
 std::string downloadCheatWithProgress(){
+#ifdef LJH_BYTE_CHEATS
+	g_cheatSourceName[0] = '\0';
+	LOG_WARN("Cheats: online libretro-database download is disabled for byte-cheat cores");
+	return "";
+#endif
 
 	g_cheatProgress  = 0.0f;
 	g_cheatResult[0] = '\0';

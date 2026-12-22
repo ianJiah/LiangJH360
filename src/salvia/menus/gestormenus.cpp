@@ -1916,9 +1916,11 @@ void GestorMenus::poblarCheats(CfgLoader *refConfig){
 	menuCheats->opciones.push_back(new OpcionExec<CfgLoader>(
 		LanguageManager::instance()->get("menu.cheats.reload"), &GestorMenus::reloadCheats, refConfig, ico_reload, this));
 
-	// Descargar de libretro-database. Siempre disponible (re-descarga / reemplaza el .cht).
+#ifndef LJH_BYTE_CHEATS
+	// Descargar de libretro-database. Solo para cores compatibles con formatos RetroArch/RDB.
 	menuCheats->opciones.push_back(new OpcionExec<CfgLoader>(
 		LanguageManager::instance()->get("menu.cheats.download"), &GestorMenus::descargarCheats, refConfig, ico_download, this));
+#endif
 
 	CheatManager* cm = CheatManager::instance();
 	std::vector<Cheat>& cheats = cm->list();

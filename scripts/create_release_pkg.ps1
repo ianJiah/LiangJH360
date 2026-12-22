@@ -79,6 +79,8 @@ LiangJH360 $Version 使用与目录存放说明
        data\cheats\<核心名>\<rom_short_name>.cht   （核心名：Nestopia / Genesis Plus GX / mgba / Snes9x / FinalBurn Neo / PCSXR-360）
        data\cheats\<core_key>\<rom_short_name>.cht （core_key：core_nes / core_sega / core_gba / core_snes / core_arcade / core_fba / core_mame / core_psx / core_ngp / core_n64）
    - 进入游戏后按 Back + Y / Esc 呼出悬浮菜单 ->【画面与辅助】->【金手指】即可逐项开关。
+   - FBNeo、FBA、MAME、NGP 支持每帧写入字节的代码，格式为 CPU编号:地址:数值 或 地址:数值（默认 CPU 0），均为十六进制。多次写入用 + 连接，最多 32 次。
+   - NGP 工作内存地址为 4000 至 7FFF。街机请核对驱动和 ROM 版本，只使用已知的 RAM 地址。关闭后停止写入，已修改的数值不会自动还原。
 
 核心许可见 licenses 目录，源码见 https://github.com/ianJiah/LiangJH360/tree/$Version
 二、真机与快捷键操作

@@ -22,8 +22,6 @@ struct Cheat {
 };
 
 // Gestor de cheats por juego (singleton, estilo Achievements::instance()).
-// En cores que dejan retro_cheat_set vacio (pcsxr-360, beetle-vb, 3dox/opera,
-// dosbox-pure, D3DQuakeX360, FBNeo/MAME) el menu carga pero activar no tiene efecto.
 class CheatManager {
 public:
 	static CheatManager* instance() {

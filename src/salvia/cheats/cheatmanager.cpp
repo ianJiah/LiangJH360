@@ -6,6 +6,10 @@
 #include <io/filelist.h>
 #include <libretro/libretro.h>
 
+#ifdef LJH_BYTE_CHEATS
+extern "C" int ljh_cheat_valid(const char *code);
+#endif
+
 // ---------------------------------------------------------------------------
 // Helpers locales
 // ---------------------------------------------------------------------------
@@ -81,6 +85,10 @@ int CheatManager::loadFromFile(const std::string& path) {
 	// y sin cheatN_code) no se pueden aplicar sin motor de poke.
 	for (std::map<int, Cheat>::iterator it = byIndex.begin(); it != byIndex.end(); ++it) {
 		if (it->second.code.empty()) continue;
+#ifdef LJH_BYTE_CHEATS
+        // Validate against the CPUs registered by the loaded game.
+        if (!ljh_cheat_valid(it->second.code.c_str())) continue;
+#endif
 		if (it->second.desc.empty()) it->second.desc = it->second.code;
 		cheats.push_back(it->second);
 	}

@@ -16,6 +16,7 @@
 #include <SDL_image.h>
 
 #include <stdio.h>
+#include <sstream>
 #include <string>
 #include <string.h>
 #include <vector>
@@ -77,9 +78,11 @@ enum OverlayKeyId
     OK_OPT_OFF,
     OK_OPT_CHEATS,
     OK_OPT_CHEATS_NONE,
+    OK_OPT_CHEATS_SKIPPED,
     OK_OPT_BACK,
     OK_CHEAT_TITLE,
     OK_CHEAT_HINT,
+    OK_CHEAT_SKIPPED,
     OK_COIN,
     OK_DISC,
     OK_DISC_TITLE,
@@ -112,9 +115,11 @@ const char* kOverlayKeys[OK_COUNT] = {
     "overlay.opt.off",
     "overlay.opt.cheats",
     "overlay.opt.cheats.none",
+    "overlay.opt.cheats.skipped",
     "overlay.opt.back",
     "overlay.cheat.title",
     "overlay.cheat.hint",
+    "overlay.cheat.skipped",
     "overlay.coin",
     "overlay.disc",
     "overlay.disc.title",
@@ -146,9 +151,11 @@ const char* kFallbackEn[OK_COUNT] = {
     "OFF",
     "Cheats",
     "No cheats",
+    "Skipped",
     "Back to Menu",
     "CHEATS",
     "A Toggle    B Back",
+    "Skipped (no code/invalid):",
     "+1 Coin",
     "Disc",
     "SELECT DISC",
@@ -237,6 +244,58 @@ void DrawTextCenteredInBox(SDL_Surface* surface, TTF_Font* font, const char* tex
     int tw = 0, th = 0;
     Fonts::getSize(font, std::string(text), tw, th);
     Fonts::drawTextTransparent(surface, font, text, cx - tw / 2, cy - th / 2, color);
+}
+
+// Truncate a UTF-8 string on character boundaries using display columns
+// (ASCII = 1 column, multibyte = 2 columns) so Chinese labels never split.
+std::string TruncateUtf8(const std::string& text, std::size_t max_cols)
+{
+    std::size_t i = 0;
+    std::size_t cols = 0;
+    std::size_t limit_cols = (max_cols > 2) ? (max_cols - 2) : max_cols;
+    std::size_t cut_pos = 0;
+    bool cut_ready = false;
+
+    while (i < text.size())
+    {
+        unsigned char c = (unsigned char)text[i];
+        std::size_t char_len = 1;
+        std::size_t char_cols = 1;
+        if ((c & 0x80) == 0)
+        {
+            char_len = 1;
+            char_cols = 1;
+        }
+        else if ((c & 0xE0) == 0xC0)
+        {
+            char_len = 2;
+            char_cols = 2;
+        }
+        else if ((c & 0xF0) == 0xE0)
+        {
+            char_len = 3;
+            char_cols = 2;
+        }
+        else if ((c & 0xF8) == 0xF0)
+        {
+            char_len = 4;
+            char_cols = 2;
+        }
+        if (i + char_len > text.size())
+            break;
+
+        if (!cut_ready && cols + char_cols > limit_cols)
+        {
+            cut_pos = i;
+            cut_ready = true;
+        }
+        if (cols + char_cols > max_cols)
+            return text.substr(0, cut_ready ? cut_pos : i) + "..";
+
+        cols += char_cols;
+        i += char_len;
+    }
+    return text;
 }
 
 void DrawTextLeftVCenter(SDL_Surface* surface, TTF_Font* font, const char* text,
@@ -512,12 +571,31 @@ void DrawOptionsPanel(SDL_Surface* surface, GameMenu* gameMenu, int opt_sel,
         scanlines_on = (ShaderRegistry::instance()->idAt(*gameMenu->current_shader) == "04-scanlines");
     #endif
 
-    std::vector<Cheat>& cheats = CheatManager::instance()->list();
-    char cheat_val[48];
+    CheatManager* cm = CheatManager::instance();
+    std::vector<Cheat>& cheats = cm->list();
+    std::string cheat_val_str;
     if (cheats.empty())
-        sprintf(cheat_val, "%s", TText(OK_OPT_CHEATS_NONE));
+    {
+        if (cm->skippedCount() > 0)
+        {
+            std::ostringstream oss;
+            oss << TText(OK_OPT_CHEATS_SKIPPED) << " " << cm->skippedCount();
+            cheat_val_str = oss.str();
+        }
+        else
+        {
+            cheat_val_str = TText(OK_OPT_CHEATS_NONE);
+        }
+    }
     else
-        sprintf(cheat_val, "%d >", (int)cheats.size());
+    {
+        std::ostringstream oss;
+        oss << cheats.size();
+        if (cm->skippedCount() > 0)
+            oss << " (-" << cm->skippedCount() << ")";
+        oss << " >";
+        cheat_val_str = oss.str();
+    }
 
     const char* labels[4] = {
         TText(OK_OPT_ASPECT),
@@ -528,7 +606,7 @@ void DrawOptionsPanel(SDL_Surface* surface, GameMenu* gameMenu, int opt_sel,
     const char* values[4] = {
         ratio_text,
         scanlines_on ? TText(OK_OPT_ON) : TText(OK_OPT_OFF),
-        cheat_val,
+        cheat_val_str.c_str(),
         ""
     };
 
@@ -573,7 +651,8 @@ void DrawCheatsPanel(SDL_Surface* surface, int cheat_sel,
     const int panel_y = 128;
     DrawRoundedCard(surface, panel_x, panel_y, panel_w, panel_h, 20, 0xF7, 0xF6, 0xF2, true);
 
-    std::vector<Cheat>& cheats = CheatManager::instance()->list();
+    CheatManager* cm = CheatManager::instance();
+    std::vector<Cheat>& cheats = cm->list();
     const int visible = 5;
     int start = 0;
     if (cheat_sel >= visible)
@@ -595,9 +674,7 @@ void DrawCheatsPanel(SDL_Surface* surface, int cheat_sel,
         else
             DrawBorderOutline(surface, rx, ry, rw, rh, 12, 0xD6, 0xD2, 0xC8);
 
-        std::string desc = cheats[idx].desc;
-        if (desc.size() > 32)
-            desc = desc.substr(0, 30) + "..";
+        std::string desc = TruncateUtf8(cheats[idx].desc, 34);
         DrawTextLeftVCenter(surface, Fonts::getFont(Fonts::FONTSMALL),
                             desc.c_str(), rx + 20, ry + rh / 2, text_color);
 
@@ -607,9 +684,21 @@ void DrawCheatsPanel(SDL_Surface* surface, int cheat_sel,
                              cheats[idx].enabled ? green_color : muted_color);
     }
 
+    if (cm->skippedCount() > 0)
+    {
+        std::ostringstream oss;
+        oss << TText(OK_CHEAT_SKIPPED) << " "
+            << cm->skippedCount() << " ("
+            << cm->skippedEmptyCount() << "/"
+            << cm->skippedInvalidCount() << ")";
+        DrawTextCenteredInBox(surface, Fonts::getFont(Fonts::FONTSMALL),
+                              oss.str().c_str(),
+                              surface->w / 2, panel_y + panel_h - 46, muted_color);
+    }
+
     DrawTextCenteredInBox(surface, Fonts::getFont(Fonts::FONTSMALL),
                           TText(OK_CHEAT_HINT),
-                          surface->w / 2, panel_y + panel_h - 24, muted_color);
+                          surface->w / 2, panel_y + panel_h - 22, muted_color);
 }
 void CloseOverlayToGame(GameMenu* gameMenu, int& mode, int& selected, bool& confirm_overwrite)
 {

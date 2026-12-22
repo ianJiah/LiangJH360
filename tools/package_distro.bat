@@ -29,7 +29,8 @@ if /I "%~1"=="--skip-build" (
 )
 
 echo [1/6] 构建双端前端 + 十核心（增量）...
-rem Build FBA and MAME with the same runtime as Salvia. Both use SolutionDir to locate sources.
+rem Build the core libraries before linking the runners.
+set "FBNEO_DIR=%ROOT%\third_party\libretro\FBNeo\projectfiles\visualstudio-2010-libretro-360"
 set "FBA_DIR=%ROOT%\third_party\libretro\fbanext\projectfiles\visualstudio-2010-libretro-360"
 set "MAME_DIR=%ROOT%\third_party\libretro\mame-2003-plus"
 set "NGP_DIR=%ROOT%\third_party\libretro\beetle-ngp-libretro"
@@ -38,6 +39,8 @@ for %%P in (Win32 "Xbox 360") do (
     "%MSBUILD%" "%NGP_DIR%\beetle-ngp-libretro.vcxproj" "/p:SolutionDir=%NGP_DIR%/" /p:Configuration=Release "/p:Platform=%%~P" /m /v:q /nologo
     if errorlevel 1 goto :fail
     "%MSBUILD%" "%N64_DIR%\xbox64.vcxproj" /p:Configuration=Release "/p:Platform=%%~P" /m /v:q /nologo
+    if errorlevel 1 goto :fail
+    "%MSBUILD%" "%FBNEO_DIR%\fba_vs2010_libretro_360.vcxproj" "/p:SolutionDir=%FBNEO_DIR%/" /p:Configuration=Release "/p:Platform=%%~P" /m /v:q /nologo
     if errorlevel 1 goto :fail
     "%MSBUILD%" "%FBA_DIR%\fba_vs2010_libretro_360.vcxproj" "/p:SolutionDir=%FBA_DIR%/" /p:Configuration=Release "/p:Platform=%%~P" /m /v:q /nologo
     if errorlevel 1 goto :fail

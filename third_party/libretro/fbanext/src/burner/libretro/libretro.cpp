@@ -578,6 +578,10 @@ static void check_variables(void)
    }
 }
 
+extern int ljh_byte_valid(unsigned cpu, unsigned address);
+extern void ljh_byte_write(unsigned cpu, unsigned address, unsigned value);
+#include "../../../../../../include/liangjh/byte_cheats.h"
+
 void retro_run()
 {
    int width, height;
@@ -593,6 +597,7 @@ void retro_run()
    nCurrentFrame++;
 
 
+   ljh_apply_cheats();
    BurnDrvFrame();
    unsigned drv_flags = BurnDrvGetFlags();
    uint32_t height_tmp = height;
@@ -685,8 +690,6 @@ bool retro_unserialize(const void *data, size_t size)
    return true;
 }
 
-void retro_cheat_reset() {}
-void retro_cheat_set(unsigned, bool, const char*) {}
 
 void retro_get_system_av_info(struct retro_system_av_info *info)
 {
@@ -878,7 +881,7 @@ bool retro_load_game(const struct retro_game_info *info)
 
 bool retro_load_game_special(unsigned, const struct retro_game_info*, size_t) { return false; }
 
-void retro_unload_game(void) {}
+void retro_unload_game(void) { retro_cheat_reset(); }
 
 unsigned retro_get_region() { return RETRO_REGION_NTSC; }
 

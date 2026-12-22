@@ -1409,6 +1409,10 @@ static void VideoBufferInit()
 		memset(pVidImage, 0, nSize);
 }
 
+extern int ljh_byte_valid(unsigned cpu, unsigned address);
+extern void ljh_byte_write(unsigned cpu, unsigned address, unsigned value);
+#include "../../../../../../include/liangjh/byte_cheats.h"
+
 void retro_run()
 {
 	bool bEnableVideo  = true;
@@ -1472,6 +1476,7 @@ void retro_run()
 	bool bSkipFrame = false;
 
 	InputMake();
+	ljh_apply_cheats();
 
 	// Check whether current frame should be skipped
 	if ((nFrameskipType > 1) && retro_audio_buff_active)
@@ -1582,8 +1587,6 @@ void retro_run()
 	}
 }
 
-void retro_cheat_reset() {}
-void retro_cheat_set(unsigned, bool, const char *) {}
 
 void retro_get_system_av_info(struct retro_system_av_info *info)
 {
@@ -2738,6 +2741,7 @@ bool retro_load_game_special(unsigned game_type, const struct retro_game_info *i
 
 void retro_unload_game(void)
 {
+    retro_cheat_reset();
 	if (nBurnDrvActive != ~0U)
 	{
 #ifdef BUILD_PGM2

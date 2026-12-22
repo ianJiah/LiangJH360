@@ -73,8 +73,26 @@ cpu_core_config *GetCpuCoreConfig(INT32 nCPU)
 	return s_ptr->cpuconfig;
 }
 
+// Use the same CPU registration order and bus callbacks as CheatApply.
+int ljh_byte_valid(unsigned cpu, unsigned address)
+{
+    if (cpu >= CHEAT_MAXCPU || cpu >= (unsigned)cheat_core_init_pointer) return 0;
+    cpu_core_config *cfg = cpus[cpu].cpuconfig;
+    return cfg && cfg->open && cfg->close && cfg->write && address < cfg->nMemorySize;
+}
+
+void ljh_byte_write(unsigned cpu, unsigned address, unsigned value)
+{
+    if (!ljh_byte_valid(cpu, address)) return;
+    cpu_core_config *cfg = cpus[cpu].cpuconfig;
+    cfg->open(cpus[cpu].nCPU);
+    cfg->write(address, (UINT8)value);
+    cfg->close();
+}
+
 void CpuCheatRegister(INT32 nCPU, cpu_core_config *config)
 {
+	if (cheat_core_init_pointer >= CHEAT_MAXCPU) return;
 	cheat_core *s_ptr = &cpus[cheat_core_init_pointer];
 
 	s_ptr->cpuconfig = config;

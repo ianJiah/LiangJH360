@@ -389,6 +389,18 @@ void mame_pause(bool pause)
 
 extern UINT8 frameskip_counter;
 
+static int ljh_byte_valid(unsigned cpu, unsigned address)
+{
+    return cpu < (unsigned)cpu_gettotalcpu() && address <= cpunum_address_mask(cpu);
+}
+
+static void ljh_byte_write(unsigned cpu, unsigned address, unsigned value)
+{
+    cpunum_write_byte(cpu, address, (data8_t)value);
+}
+
+#include "../../../../../include/liangjh/byte_cheats.h"
+
 void retro_run (void)
 {
   bool updated = false;
@@ -432,6 +444,7 @@ void retro_run (void)
       applied_cpu_clock_scale[cpunum] = scale;
     }
   }
+  ljh_apply_cheats();
   mame_frame();
   frame_run_since_load = 1;
   if(frameskip_counter <= 11)
@@ -448,6 +461,7 @@ void retro_run (void)
 
 void retro_unload_game(void)
 {
+    retro_cheat_reset();
     mame_done();
     memset(applied_cpu_clock_scale, 0, sizeof(applied_cpu_clock_scale));
     /* do we need to be freeing things here? */
@@ -694,8 +708,6 @@ unsigned retro_get_region (void) {return RETRO_REGION_NTSC;}
 void *retro_get_memory_data(unsigned type) {return 0;}
 size_t retro_get_memory_size(unsigned type) {return 0;}
 bool retro_load_game_special(unsigned game_type, const struct retro_game_info *info, size_t num_info){return false;}
-void retro_cheat_reset(void){}
-void retro_cheat_set(unsigned unused, bool unused1, const char* unused2){}
 void retro_set_video_refresh(retro_video_refresh_t cb) { video_cb = cb; }
 void retro_set_audio_sample(retro_audio_sample_t cb) { }
 void retro_set_audio_sample_batch(retro_audio_sample_batch_t cb) { audio_batch_cb = cb; }

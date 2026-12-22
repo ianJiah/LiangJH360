@@ -509,6 +509,7 @@ bool retro_load_game(const struct retro_game_info *info)
 
 void retro_unload_game(void)
 {
+    retro_cheat_reset();
    MDFN_FlushGameCheats();
 
    rom_unload(persistent_data);
@@ -558,6 +559,19 @@ static void update_input(void)
          input_buf |= (1 << i);
 }
 
+static int ljh_byte_valid(unsigned cpu, unsigned address)
+{
+    return cpu == 0 && address >= 0x4000 && address < 0x8000;
+}
+
+static void ljh_byte_write(unsigned cpu, unsigned address, unsigned value)
+{
+    (void)cpu;
+    CPUExRAM[address - 0x4000] = (uint8_t)value;
+}
+
+#include "../../../include/liangjh/byte_cheats.h"
+
 void retro_run(void)
 {
    int total = 0;
@@ -572,6 +586,7 @@ void retro_run(void)
    input_poll_cb();
 
    update_input();
+   ljh_apply_cheats();
 
    spec.surface            = surf;
    spec.VideoFormatChanged = update_video;
@@ -789,8 +804,6 @@ size_t retro_get_memory_size(unsigned type)
    return 0;
 }
 
-void retro_cheat_reset(void) { }
-void retro_cheat_set(unsigned a, bool b, const char *c) { }
 
 /* Use a simpler approach to make sure that things go right for libretro. */
 void MDFN_MakeFName(uint8_t type, char *s, size_t len,

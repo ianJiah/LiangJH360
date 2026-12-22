@@ -43,6 +43,9 @@ public:
 
 	std::vector<Cheat>& list()        { return cheats; }
 	bool                empty() const { return cheats.empty(); }
+	std::size_t         skippedEmptyCount() const   { return skippedEmpty; }
+	std::size_t         skippedInvalidCount() const { return skippedInvalid; }
+	std::size_t         skippedCount() const        { return skippedEmpty + skippedInvalid; }
 
 	// Nombre (basename) del .cht cargado actualmente; "" si no hay ninguno.
 	std::string currentFilename() const {
@@ -61,13 +64,15 @@ public:
 	}
 
 private:
-	CheatManager() {}
+	CheatManager() : skippedEmpty(0), skippedInvalid(0) {}
 	CheatManager(const CheatManager&);
 	CheatManager& operator=(const CheatManager&);
 
 	std::vector<Cheat> cheats;
 	std::string        currentPath;
 	std::string        sourceName;   // nombre real del .cht en GitHub (solo tras descarga)
+	std::size_t        skippedEmpty;
+	std::size_t        skippedInvalid;
 };
 
 #endif // CHEATS_CHEATMANAGER_H

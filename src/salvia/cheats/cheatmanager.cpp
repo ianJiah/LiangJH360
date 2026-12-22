@@ -1,10 +1,12 @@
 #include <cheats/cheatmanager.h>
 
 #include <map>
+#include <set>
 #include <cstdlib>
 
 #include <io/filelist.h>
 #include <libretro/libretro.h>
+#include <utils/logger.h>
 
 #ifdef LJH_BYTE_CHEATS
 extern "C" int ljh_cheat_valid(const char *code);
@@ -54,6 +56,8 @@ static bool parseCheatKey(const std::string& key, int& idx, std::string& field) 
 int CheatManager::loadFromFile(const std::string& path) {
 	cheats.clear();
 	currentPath = path;
+	skippedEmpty = 0;
+	skippedInvalid = 0;
 
 	std::vector<std::string> lines;
 	if (path.empty() || !FileList::cargarVector(path, lines))
@@ -62,6 +66,7 @@ int CheatManager::loadFromFile(const std::string& path) {
 	// Acumulamos por indice; solo nos interesan desc y code. El estado "enable" del
 	// fichero se ignora a proposito: todos los cheats arrancan desactivados.
 	std::map<int, Cheat> byIndex;
+	std::set<int> seenIndices;
 	for (std::size_t i = 0; i < lines.size(); ++i) {
 		std::string line = trimStr(lines[i]);
 		if (line.empty() || line[0] == '#' || line[0] == ';' || line[0] == '[') continue;
@@ -76,6 +81,7 @@ int CheatManager::loadFromFile(const std::string& path) {
 		std::string field;
 		if (!parseCheatKey(key, idx, field)) continue;   // ignora "cheats = N", basura, etc.
 
+		seenIndices.insert(idx);
 		if (field == "desc")      byIndex[idx].desc = unquote(val);
 		else if (field == "code") byIndex[idx].code = unquote(val);
 	}
@@ -83,14 +89,32 @@ int CheatManager::loadFromFile(const std::string& path) {
 	// Aplanamos ordenado por indice, descartando los cheats sin codigo: los cheats
 	// "solo memoria" del formato nuevo de RetroArch (cheatN_handler=2 con address/value
 	// y sin cheatN_code) no se pueden aplicar sin motor de poke.
-	for (std::map<int, Cheat>::iterator it = byIndex.begin(); it != byIndex.end(); ++it) {
-		if (it->second.code.empty()) continue;
+	for (std::set<int>::iterator sit = seenIndices.begin(); sit != seenIndices.end(); ++sit) {
+		const int idx = *sit;
+		std::map<int, Cheat>::iterator it = byIndex.find(idx);
+		if (it == byIndex.end() || it->second.code.empty()) {
+			++skippedEmpty;
+			continue;
+		}
 #ifdef LJH_BYTE_CHEATS
-        // Validate against the CPUs registered by the loaded game.
-        if (!ljh_cheat_valid(it->second.code.c_str())) continue;
+		// Validate against the CPUs registered by the loaded game.
+		if (!ljh_cheat_valid(it->second.code.c_str())) {
+			++skippedInvalid;
+			LOG_WARN("Cheats: skipped invalid entry #%d in %s (code: %s)",
+				idx, currentFilename().c_str(), it->second.code.c_str());
+			continue;
+		}
 #endif
 		if (it->second.desc.empty()) it->second.desc = it->second.code;
 		cheats.push_back(it->second);
+	}
+
+	if (skippedEmpty > 0 || skippedInvalid > 0) {
+		LOG_WARN("Cheats: loaded %u from %s (skipped %u without code, %u invalid)",
+			(unsigned)cheats.size(), currentFilename().c_str(),
+			(unsigned)skippedEmpty, (unsigned)skippedInvalid);
+	} else if (!cheats.empty()) {
+		LOG_INFO("Cheats: loaded %u from %s", (unsigned)cheats.size(), currentFilename().c_str());
 	}
 
 	return (int)cheats.size();
@@ -115,4 +139,6 @@ void CheatManager::clear() {
 	cheats.clear();
 	currentPath.clear();
 	sourceName.clear();
+	skippedEmpty = 0;
+	skippedInvalid = 0;
 }

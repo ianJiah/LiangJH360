@@ -1920,9 +1920,16 @@ void GestorMenus::poblarCheats(CfgLoader *refConfig){
 	menuCheats->opciones.push_back(new OpcionExec<CfgLoader>(
 		LanguageManager::instance()->get("menu.cheats.download"), &GestorMenus::descargarCheats, refConfig, ico_download, this));
 
-	std::vector<Cheat>& cheats = CheatManager::instance()->list();
+	CheatManager* cm = CheatManager::instance();
+	std::vector<Cheat>& cheats = cm->list();
 	if (cheats.empty()){
 		menuCheats->opciones.push_back(new OpcionTxt(LanguageManager::instance()->get("menu.cheats.none")));
+		if (cm->skippedCount() > 0){
+			std::ostringstream oss;
+			oss << LanguageManager::instance()->get("menu.cheats.skipped")
+				<< cm->skippedCount() << " (" << cm->skippedEmptyCount() << "/" << cm->skippedInvalidCount() << ")";
+			menuCheats->opciones.push_back(new OpcionTxt(oss.str()));
+		}
 
 		// Al cambiar de juego (o vaciar la lista) menuCheats se repuebla pero es persistente:
 		// reiniciar la seleccion para no quedar con un indice obsoleto de la lista anterior.
@@ -1938,9 +1945,15 @@ void GestorMenus::poblarCheats(CfgLoader *refConfig){
 	// Justo despues del boton de descarga: nombre del .cht cargado. Solo con cheats
 	// cargados (loadFromFile fija currentPath aunque el fichero no exista, asi que sin
 	// esta guarda se mostraria un nombre para un .cht candidato inexistente).
-	std::string chtName = CheatManager::instance()->displayFilename();
+	std::string chtName = cm->displayFilename();
 	if (!chtName.empty()){
 		menuCheats->opciones.push_back(new OpcionTxt(chtName));
+	}
+	if (cm->skippedCount() > 0){
+		std::ostringstream oss;
+		oss << LanguageManager::instance()->get("menu.cheats.skipped")
+			<< cm->skippedCount() << " (" << cm->skippedEmptyCount() << "/" << cm->skippedInvalidCount() << ")";
+		menuCheats->opciones.push_back(new OpcionTxt(oss.str()));
 	}
 
 	// El vector ya esta completo: los OpcionBool apuntan a &cheats[i].enabled, asi

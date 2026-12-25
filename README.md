@@ -68,7 +68,7 @@
 
 > **给主机上的旧游戏库追加游戏时，先备份再整理。** 建议把主机上的 `Roms/md/` 和 `assets/covers/md/` 复制到电脑安装目录的相同位置。这样工具可以识别相同内容并沿用旧文件名，保留存档关联。如果电脑上没有完整游戏库，至少先复制主机最新的 `Roms/md/games.txt`，避免回传时覆盖原有标题。
 
-1. **下载工具。** 从 [v1.6 发布页](https://github.com/ianJiah/LiangJH360/releases/tag/v1.6) 下载 `Organizer.zip`，解压后双击 `LiangJH360-Organizer.exe`。
+1. **下载工具。** 从 [v1.7 发布页](https://github.com/ianJiah/LiangJH360/releases/tag/v1.7) 下载 `Organizer.zip`，解压后双击 `LiangJH360-Organizer.exe`。
 2. **准备游戏。** 新建一个来源文件夹，把 `怒之铁拳.md` 放进去。有封面的话，把 `怒之铁拳.jpg` 也放在同一层。封面可选，支持 PNG、JPG 和 JPEG。工具只读取这一层，每次整理一个平台，不同平台的 ZIP 请分开放。
 3. **选择平台和目录。** 平台选「世嘉 MD」，「游戏来源」选刚才的文件夹，「目标目录」选电脑上的 LiangJH360 根目录，选到能看到 `Roms` 的那一层即可。
 4. **点击「开始整理」。** 查看日志中有没有跳过或失败的项目。工具会保留源文件，给新游戏副本生成英文短名，将中文名写入 `Roms/md/games.txt`，并把同名封面居中裁剪为 256×256 的 PNG。修改已有标题表前，工具会备份为 `games.txt.bak`。

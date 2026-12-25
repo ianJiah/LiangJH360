@@ -14,7 +14,7 @@
 param(
     [ValidateSet("pure", "full")]
     [string]$Mode = "pure",
-    [string]$Version = "v1.6"
+    [string]$Version = "v1.7"
 )
 
 $ErrorActionPreference = "Stop"

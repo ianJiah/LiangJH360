@@ -10,4 +10,10 @@ NGP 和 NGPC 共用 ngp 目录（.ngp、.ngc、.ngpc、.npc），N64 使用 n64 
 
 向已有库追加时，请选择完整安装根目录。FC、MD、GB、GBC、GBA、SFC、NGP 和 N64 会在当前平台按文件内容查重。相同内容沿用原文件名，保留存档关联，缺少封面时可以补图。压缩包按整个文件比较，重新打包可能被识别为新游戏。街机和 PS1 继续按集名和光盘引用规则处理。
 
+## 金手指导入
+
+- **整理游戏时顺带导入**：勾选「同时导入同名金手指 (.cht)」（默认开启），将 `魂斗罗.cht` 与游戏放在同一层，工具会自动转为 UTF-8 并写入 `data/cheats/<核心键>/<短名>.cht`。
+- **独立「导入金手指」标签页**：支持选择或直接拖入单个 `.cht`、整个 `.cht` 文件夹，或 MAME `cheat.dat`。工具会自动识别 UTF-8 / BOM / GBK 编码，按英文短名、`games.txt` 中文名和 `assets/db/games_index.dat` 匹配已导入的游戏（优先 GameShark / Game Genie，自动跳过 Game Buster），覆盖前备份为 `.cht.bak`。选择 `cheat.dat` 时仅导出 `Roms/mame/` 中已存在的街机游戏。
+- 命令行模式：`LiangJH360-Organizer.exe --import-cheats <平台或 all> <文件或目录> <LiangJH360 根目录>`。
+
 开发者可在 PowerShell 运行 tools/organizer/build.ps1 构建，再运行 tools/organizer/test.ps1 验证。

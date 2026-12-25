@@ -1,12 +1,15 @@
 #include <cheats/cheatmanager.h>
 
+#include <errno.h>
 #include <map>
 #include <set>
+#include <stdint.h>
 #include <cstdlib>
 
 #include <io/filelist.h>
 #include <libretro/libretro.h>
 #include <utils/logger.h>
+#include "text_encoding.h"
 
 #ifdef LJH_BYTE_CHEATS
 extern "C" int ljh_cheat_valid(const char *code);
@@ -23,12 +26,46 @@ static std::string trimStr(const std::string& s) {
 	return s.substr(a, b - a + 1);
 }
 
+static std::string stripUtf8Bom(const std::string& s) {
+	if (s.size() >= 3 &&
+		(unsigned char)s[0] == 0xEF &&
+		(unsigned char)s[1] == 0xBB &&
+		(unsigned char)s[2] == 0xBF) {
+		return s.substr(3);
+	}
+	return s;
+}
+
 // Quita comillas dobles envolventes si las hay.
 static std::string unquote(const std::string& s) {
 	std::string t = trimStr(s);
 	if (t.size() >= 2 && t[0] == '"' && t[t.size() - 1] == '"')
 		return t.substr(1, t.size() - 2);
 	return t;
+}
+
+static bool parseUnsigned(const std::string& raw, unsigned long& out) {
+	std::string s = unquote(raw);
+	if (s.empty()) return false;
+	if (s[0] == '-') return false;
+	int base = 10;
+	if (s.size() > 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X'))
+		base = 16;
+	errno = 0;
+	char* end = NULL;
+	unsigned long v = strtoul(s.c_str(), &end, base);
+	if (errno != 0 || end == s.c_str() || *end != '\0')
+		return false;
+	out = v;
+	return true;
+}
+
+static bool parseBoolVal(const std::string& raw) {
+	std::string s = unquote(raw);
+	for (std::size_t i = 0; i < s.size(); ++i) {
+		if (s[i] >= 'A' && s[i] <= 'Z') s[i] = (char)(s[i] + 32);
+	}
+	return (s == "true" || s == "1" || s == "yes");
 }
 
 // Descompone una clave "cheat<idx>_<field>" en su indice y su campo.
@@ -50,6 +87,33 @@ static bool parseCheatKey(const std::string& key, int& idx, std::string& field) 
 	return true;
 }
 
+struct RawCheatEntry {
+	std::string   desc;
+	std::string   code;
+	bool          hasHandler;
+	unsigned long handler;
+	bool          hasAddress;
+	unsigned long address;
+	bool          hasValue;
+	unsigned long value;
+	bool          hasSearchSize;
+	unsigned long searchSize;
+	bool          hasCheatType;
+	unsigned long cheatType;
+	bool          bigEndian;
+	bool          hasAddrMask;
+	unsigned long addrMask;
+
+	RawCheatEntry()
+		: hasHandler(false), handler(0),
+		  hasAddress(false), address(0),
+		  hasValue(false), value(0),
+		  hasSearchSize(false), searchSize(3),
+		  hasCheatType(false), cheatType(1),
+		  bigEndian(false),
+		  hasAddrMask(false), addrMask(0) {}
+};
+
 // ---------------------------------------------------------------------------
 // CheatManager
 // ---------------------------------------------------------------------------
@@ -58,17 +122,20 @@ int CheatManager::loadFromFile(const std::string& path) {
 	currentPath = path;
 	skippedEmpty = 0;
 	skippedInvalid = 0;
+	hasEnabledMemory = false;
 
 	std::vector<std::string> lines;
 	if (path.empty() || !FileList::cargarVector(path, lines))
 		return 0;
 
-	// Acumulamos por indice; solo nos interesan desc y code. El estado "enable" del
-	// fichero se ignora a proposito: todos los cheats arrancan desactivados.
-	std::map<int, Cheat> byIndex;
+	// Acumulamos por indice; soportamos codigo nativo ("code") y escritura directa
+	// en RAM de RetroArch (handler=2 + address/value/memory_search_size). El estado
+	// "enable" del fichero se ignora a proposito: todos arrancan desactivados.
+	std::map<int, RawCheatEntry> byIndex;
 	std::set<int> seenIndices;
 	for (std::size_t i = 0; i < lines.size(); ++i) {
-		std::string line = trimStr(lines[i]);
+		std::string rawLine = (i == 0) ? stripUtf8Bom(lines[i]) : lines[i];
+		std::string line = trimStr(rawLine);
 		if (line.empty() || line[0] == '#' || line[0] == ';' || line[0] == '[') continue;
 
 		std::size_t eq = line.find('=');
@@ -82,31 +149,137 @@ int CheatManager::loadFromFile(const std::string& path) {
 		if (!parseCheatKey(key, idx, field)) continue;   // ignora "cheats = N", basura, etc.
 
 		seenIndices.insert(idx);
-		if (field == "desc")      byIndex[idx].desc = unquote(val);
-		else if (field == "code") byIndex[idx].code = unquote(val);
+		RawCheatEntry& entry = byIndex[idx];
+		unsigned long num = 0;
+		if (field == "desc") {
+			entry.desc = SanitizeToUtf8(unquote(val));
+		} else if (field == "code") {
+			entry.code = unquote(val);
+		} else if (field == "handler" && parseUnsigned(val, num)) {
+			entry.hasHandler = true;
+			entry.handler = num;
+		} else if (field == "address" && parseUnsigned(val, num)) {
+			entry.hasAddress = true;
+			entry.address = num;
+		} else if (field == "value" && parseUnsigned(val, num)) {
+			entry.hasValue = true;
+			entry.value = num;
+		} else if (field == "memory_search_size" && parseUnsigned(val, num)) {
+			entry.hasSearchSize = true;
+			entry.searchSize = num;
+		} else if (field == "cheat_type" && parseUnsigned(val, num)) {
+			entry.hasCheatType = true;
+			entry.cheatType = num;
+		} else if (field == "big_endian") {
+			entry.bigEndian = parseBoolVal(val);
+		} else if (field == "address_mask" && parseUnsigned(val, num)) {
+			entry.hasAddrMask = true;
+			entry.addrMask = num;
+		}
 	}
 
-	// Aplanamos ordenado por indice, descartando los cheats sin codigo: los cheats
-	// "solo memoria" del formato nuevo de RetroArch (cheatN_handler=2 con address/value
-	// y sin cheatN_code) no se pueden aplicar sin motor de poke.
+#ifndef LJH_BYTE_CHEATS
+	const uint8_t* sysRam = (const uint8_t*)retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
+	const std::size_t sysRamSize = (sysRam != NULL) ? retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM) : 0;
+#endif
+
 	for (std::set<int>::iterator sit = seenIndices.begin(); sit != seenIndices.end(); ++sit) {
 		const int idx = *sit;
-		std::map<int, Cheat>::iterator it = byIndex.find(idx);
-		if (it == byIndex.end() || it->second.code.empty()) {
+		std::map<int, RawCheatEntry>::iterator it = byIndex.find(idx);
+		if (it == byIndex.end()) {
 			++skippedEmpty;
 			continue;
 		}
+		const RawCheatEntry& raw = it->second;
+
+		// Caso 1: cheat basado en "code" (Game Genie / PAR / GameShark / byte-cheat).
+		if (!raw.code.empty()) {
 #ifdef LJH_BYTE_CHEATS
-		// Validate against the CPUs registered by the loaded game.
-		if (!ljh_cheat_valid(it->second.code.c_str())) {
-			++skippedInvalid;
-			LOG_WARN("Cheats: skipped invalid entry #%d in %s (code: %s)",
-				idx, currentFilename().c_str(), it->second.code.c_str());
+			// Validate against the CPUs registered by the loaded game.
+			if (!ljh_cheat_valid(raw.code.c_str())) {
+				++skippedInvalid;
+				LOG_WARN("Cheats: skipped invalid entry #%d in %s (code: %s)",
+					idx, currentFilename().c_str(), raw.code.c_str());
+				continue;
+			}
+#endif
+			Cheat c;
+			c.desc = raw.desc.empty() ? raw.code : raw.desc;
+			c.code = raw.code;
+			cheats.push_back(c);
 			continue;
 		}
+
+		// Caso 2: cheat de escritura directa en RAM de RetroArch (handler=2).
+		const bool wantsMemory = (raw.hasHandler && raw.handler == 2) ||
+		                         (!raw.hasHandler && raw.hasAddress && raw.hasValue);
+		if (wantsMemory) {
+#ifdef LJH_BYTE_CHEATS
+			// Los cores de bytes (FBNeo/FBA/MAME/NGP) usan cpu:addr:val en ljh_byte_write.
+			++skippedInvalid;
+			LOG_WARN("Cheats: skipped memory-poke entry #%d in %s (unsupported on byte-cheat core)",
+				idx, currentFilename().c_str());
+			continue;
+#else
+			if (!raw.hasAddress || !raw.hasValue || (raw.hasCheatType && raw.cheatType != 1)) {
+				++skippedInvalid;
+				LOG_WARN("Cheats: skipped invalid/unsupported memory entry #%d in %s",
+					idx, currentFilename().c_str());
+				continue;
+			}
+			unsigned char width = 1;
+			if (raw.hasSearchSize) {
+				if (raw.searchSize == 3) width = 1;
+				else if (raw.searchSize == 4) width = 2;
+				else if (raw.searchSize == 5) width = 4;
+				else {
+					++skippedInvalid;
+					LOG_WARN("Cheats: skipped entry #%d in %s (unsupported search_size=%lu)",
+						idx, currentFilename().c_str(), raw.searchSize);
+					continue;
+				}
+			} else {
+				if (raw.value > 0xFFFFul) width = 4;
+				else if (raw.value > 0xFFul) width = 2;
+				else width = 1;
+			}
+			// Solo soportamos escrituras alineadas a byte sin mascara parcial.
+			if (raw.hasAddrMask && raw.addrMask != 0) {
+				unsigned long fullMask = (width == 1) ? 0xFFul : ((width == 2) ? 0xFFFFul : 0xFFFFFFFFul);
+				if ((raw.addrMask & fullMask) != fullMask) {
+					++skippedInvalid;
+					LOG_WARN("Cheats: skipped masked memory entry #%d in %s (mask=0x%lX)",
+						idx, currentFilename().c_str(), raw.addrMask);
+					continue;
+				}
+			}
+			if (sysRamSize == 0 || (std::size_t)raw.address >= sysRamSize ||
+				(std::size_t)width > sysRamSize - (std::size_t)raw.address) {
+				++skippedInvalid;
+				LOG_WARN("Cheats: skipped out-of-range memory entry #%d in %s (addr=0x%lX, width=%u, ram=%u)",
+					idx, currentFilename().c_str(), raw.address, (unsigned)width, (unsigned)sysRamSize);
+				continue;
+			}
+			Cheat c;
+			c.isMemory = true;
+			c.address = raw.address;
+			c.value = raw.value;
+			c.byteWidth = width;
+			c.bigEndian = raw.bigEndian;
+			if (!raw.desc.empty()) {
+				c.desc = raw.desc;
+			} else {
+				char buf[64];
+				_snprintf(buf, sizeof(buf) - 1, "RAM 0x%lX = %lu", raw.address, raw.value);
+				buf[sizeof(buf) - 1] = '\0';
+				c.desc = buf;
+			}
+			cheats.push_back(c);
+			continue;
 #endif
-		if (it->second.desc.empty()) it->second.desc = it->second.code;
-		cheats.push_back(it->second);
+		}
+
+		++skippedEmpty;
 	}
 
 	if (skippedEmpty > 0 || skippedInvalid > 0) {
@@ -120,17 +293,58 @@ int CheatManager::loadFromFile(const std::string& path) {
 	return (int)cheats.size();
 }
 
+std::size_t CheatManager::enabledCount() const {
+	std::size_t count = 0;
+	for (std::size_t i = 0; i < cheats.size(); ++i) {
+		if (cheats[i].enabled) ++count;
+	}
+	return count;
+}
+
 void CheatManager::applyToCore() {
 	// Misma semantica que RetroArch: reset y luego indice compactado solo de los
 	// cheats habilitados.
 	retro_cheat_reset();
+	hasEnabledMemory = false;
 	unsigned idx = 0;
 	for (std::size_t i = 0; i < cheats.size(); ++i) {
-		if (cheats[i].enabled && !cheats[i].code.empty()) {
+		if (!cheats[i].enabled) continue;
+		if (cheats[i].isMemory) {
+			hasEnabledMemory = true;
+		} else if (!cheats[i].code.empty()) {
 			retro_cheat_set(idx, true, cheats[i].code.c_str());
 			++idx;
 		}
 	}
+	applyMemoryCheats();
+}
+
+void CheatManager::applyMemoryCheats() {
+#ifndef LJH_BYTE_CHEATS
+	if (!hasEnabledMemory) return;
+	uint8_t* ram = (uint8_t*)retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
+	std::size_t ramSize = (ram != NULL) ? retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM) : 0;
+	if (ram == NULL || ramSize == 0) return;
+
+	for (std::size_t i = 0; i < cheats.size(); ++i) {
+		const Cheat& c = cheats[i];
+		if (!c.enabled || !c.isMemory) continue;
+		if ((std::size_t)c.address >= ramSize || (std::size_t)c.byteWidth > ramSize - (std::size_t)c.address)
+			continue;
+		for (unsigned char b = 0; b < c.byteWidth; ++b) {
+			unsigned int shift = c.bigEndian
+				? (unsigned int)((c.byteWidth - 1 - b) * 8)
+				: (unsigned int)(b * 8);
+			ram[c.address + b] = (uint8_t)((c.value >> shift) & 0xFFu);
+		}
+	}
+#endif
+}
+
+void CheatManager::disableAll() {
+	for (std::size_t i = 0; i < cheats.size(); ++i)
+		cheats[i].enabled = false;
+	applyToCore();
 }
 
 void CheatManager::clear() {
@@ -139,6 +353,8 @@ void CheatManager::clear() {
 	cheats.clear();
 	currentPath.clear();
 	sourceName.clear();
+	suggestedPath.clear();
 	skippedEmpty = 0;
 	skippedInvalid = 0;
+	hasEnabledMemory = false;
 }

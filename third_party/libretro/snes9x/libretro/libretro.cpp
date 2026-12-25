@@ -1245,9 +1245,10 @@ void retro_cheat_set(unsigned index, bool enabled, const char *codeline)
     char codeCopy[256];
     char* code;
 
-    if (codeline == (char *)'\0') return;
+    if (codeline == NULL || codeline[0] == '\0') return;
 
-    strcpy(codeCopy,codeline);
+    strncpy(codeCopy, codeline, sizeof(codeCopy) - 1);
+    codeCopy[sizeof(codeCopy) - 1] = '\0';
     code=strtok(codeCopy,"+,.; ");
     while (code != NULL) {
         //Convert GH RAW to PAR

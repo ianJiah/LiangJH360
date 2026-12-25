@@ -2038,7 +2038,8 @@ void retro_cheat_set(unsigned index, bool enabled, const char *code)
    char *part;
 
    if (code == NULL) return;
-   strcpy(codeCopy,code);
+   strncpy(codeCopy, code, sizeof(codeCopy) - 1);
+   codeCopy[sizeof(codeCopy) - 1] = '\0';
    part = strtok(codeCopy,"+,;._ ");
 
    while (part)

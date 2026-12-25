@@ -1,10 +1,16 @@
 param(
-    [Parameter(Mandatory=$true)][ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Game,
+    [ValidatePattern('^[A-Za-z0-9_-]*$')][string]$Game = '',
+    [switch]$All,
+    [string]$RomsDir = '',
     [string]$Database = "$PSScriptRoot\..\third_party\libretro\mame-2003-plus\metadata\cheat.dat",
     [string]$OutputDir = "$PSScriptRoot\..\build\cheats\core_mame",
     [switch]$Force
 )
 $ErrorActionPreference = 'Stop'
+
+if (!$All -and !$Game) {
+    throw "Please specify -Game <romset> or -All (optionally with -RomsDir <Roms\mame>)."
+}
 
 # Read cheat database with BOM detection, strict UTF-8, and GBK fallback.
 function Read-CheatLines {
@@ -31,11 +37,20 @@ function Read-CheatLines {
     return $text -split "`r?`n"
 }
 
-# Old MAME type 000 freezes one byte. 500 extends the preceding group.
-# Never approximate conditions, timers, ROM patches or mixed linked groups.
-$groups = [Collections.Generic.List[object]]::new()
-$current = $null
-$prefix = $Game + ':'
+$targetGames = $null
+if ($All -and $RomsDir) {
+    $targetGames = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    Get-ChildItem -LiteralPath $RomsDir -Filter '*.zip' -File | ForEach-Object {
+        [void]$targetGames.Add($_.BaseName)
+    }
+    if (!$targetGames.Count) {
+        throw "No .zip ROMs found in $RomsDir"
+    }
+}
+
+# Single pass over cheat.dat supporting both single-game and batch export.
+$groupsByGame = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::OrdinalIgnoreCase)
+$currentByGame = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::OrdinalIgnoreCase)
 $stats = [ordered]@{
     MatchedLines    = 0
     UnsupportedType = 0
@@ -46,79 +61,107 @@ $stats = [ordered]@{
 }
 $dbPath = (Get-Item -LiteralPath $Database).FullName
 foreach ($line in (Read-CheatLines -Path $dbPath)) {
-    if (!$line.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { continue }
+    if (!$line -or $line[0] -eq ';' -or $line[0] -eq '#') { continue }
+    $colon = $line.IndexOf(':')
+    if ($colon -le 0) { continue }
+    $gameName = $line.Substring(0, $colon)
+    if ($All) {
+        if ($targetGames -and !$targetGames.Contains($gameName)) { continue }
+        if ($gameName -notmatch '^[A-Za-z0-9_-]+$') { continue }
+    } elseif (![string]::Equals($gameName, $Game, [StringComparison]::OrdinalIgnoreCase)) {
+        continue
+    }
     $stats.MatchedLines++
     $fields = $line.Split(':')
     if ($fields.Count -lt 5) {
         $stats.InvalidField++
-        if ($current -and $current.Valid) {
-            $current.Valid = $false
-            $current.Reason = 'InvalidField'
+        if ($currentByGame.ContainsKey($gameName) -and $currentByGame[$gameName].Valid) {
+            $currentByGame[$gameName].Valid = $false
+            $currentByGame[$gameName].Reason = 'InvalidField'
         }
         continue
     }
     $type = $fields[4]
     if ($type -notmatch '^[56]\d\d$') {
-        $current = $null
+        [void]$currentByGame.Remove($gameName)
         if ($type -ne '000' -or $fields.Count -lt 6) {
             if ($type -ne '000') { $stats.UnsupportedType++ } else { $stats.InvalidField++ }
             continue
         }
-        $current = [pscustomobject]@{ Name = $fields[5].Trim(); Writes = @(); Valid = $true; Reason = '' }
-        $groups.Add($current)
-    } elseif (!$current) {
+        if (!$groupsByGame.ContainsKey($gameName)) {
+            $groupsByGame[$gameName] = [Collections.Generic.List[object]]::new()
+        }
+        $cur = [pscustomobject]@{ Name = $fields[5].Trim(); Writes = @(); Valid = $true; Reason = '' }
+        $groupsByGame[$gameName].Add($cur)
+        $currentByGame[$gameName] = $cur
+    } elseif (!$currentByGame.ContainsKey($gameName)) {
         $stats.UnsupportedType++
         continue
     } elseif ($type -ne '500') {
-        $current.Valid = $false
-        $current.Reason = 'MixedGroup'
+        $currentByGame[$gameName].Valid = $false
+        $currentByGame[$gameName].Reason = 'MixedGroup'
         continue
     }
-    # Support multi-digit decimal CPU numbers and convert to hex for byte_cheats.h.
+    $curEntry = $currentByGame[$gameName]
     if ($fields[1] -notmatch '^[0-9]{1,2}$' -or $fields[2] -notmatch '^[0-9a-fA-F]{1,8}$' -or
         $fields[3] -notmatch '^[0-9a-fA-F]{1,2}$') {
-        $current.Valid = $false
-        if (!$current.Reason) { $current.Reason = 'InvalidField' }
+        $curEntry.Valid = $false
+        if (!$curEntry.Reason) { $curEntry.Reason = 'InvalidField' }
         continue
     }
-    if ($current.Writes.Count -ge 32) {
-        $current.Valid = $false
-        if (!$current.Reason) { $current.Reason = 'TooManyWrites' }
+    if ($curEntry.Writes.Count -ge 32) {
+        $curEntry.Valid = $false
+        if (!$curEntry.Reason) { $curEntry.Reason = 'TooManyWrites' }
         continue
     }
     $cpuHex = '{0:X}' -f [int]$fields[1]
-    $current.Writes += "$cpuHex`:$($fields[2].ToUpperInvariant()):$($fields[3].ToUpperInvariant())"
+    $curEntry.Writes += "$cpuHex`:$($fields[2].ToUpperInvariant()):$($fields[3].ToUpperInvariant())"
 }
-$seen = @{}
-$entries = @(foreach ($entry in $groups) {
-    if (!$entry.Valid) {
-        if ($entry.Reason -and $stats.Contains($entry.Reason)) { $stats[$entry.Reason]++ }
+
+$folder = New-Item -ItemType Directory -Force -Path $OutputDir
+$exportedGames = 0
+$exportedCheats = 0
+$skippedExisting = 0
+
+foreach ($gameName in ($groupsByGame.Keys | Sort-Object)) {
+    $seen = @{}
+    $entries = @(foreach ($entry in $groupsByGame[$gameName]) {
+        if (!$entry.Valid) {
+            if ($entry.Reason -and $stats.Contains($entry.Reason)) { $stats[$entry.Reason]++ }
+            continue
+        }
+        $code = $entry.Writes -join '+'
+        if (!$seen.ContainsKey($code)) {
+            $seen[$code] = $true
+            $entry
+        } else {
+            $stats.Duplicates++
+        }
+    })
+    if (!$entries.Count) { continue }
+    $path = Join-Path $folder.FullName "$gameName.cht"
+    if ((Test-Path -LiteralPath $path) -and !$Force) {
+        $skippedExisting++
         continue
     }
-    $code = $entry.Writes -join '+'
-    if (!$seen.ContainsKey($code)) {
-        $seen[$code] = $true
-        $entry
-    } else {
-        $stats.Duplicates++
+    $lines = @("cheats = $($entries.Count)")
+    for ($i = 0; $i -lt $entries.Count; $i++) {
+        $lines += 'cheat{0}_desc = "{1}"' -f $i, $entries[$i].Name.Replace('"', "'")
+        $lines += 'cheat{0}_code = "{1}"' -f $i, ($entries[$i].Writes -join '+')
     }
-})
-$summary = "matched=$($stats.MatchedLines), exported=$($entries.Count), unsupportedType=$($stats.UnsupportedType), mixedGroup=$($stats.MixedGroup), invalidField=$($stats.InvalidField), tooManyWrites=$($stats.TooManyWrites), duplicates=$($stats.Duplicates)"
-if (!$entries.Count) {
-    throw "No supported continuous byte cheats for $Game ($summary)"
+    $fileMode = if ($Force) { [IO.FileMode]::Create } else { [IO.FileMode]::CreateNew }
+    $stream = [IO.File]::Open($path, $fileMode)
+    try {
+        $writer = [IO.StreamWriter]::new($stream, [Text.UTF8Encoding]::new($false))
+        try { foreach ($line in $lines) { $writer.WriteLine($line) } }
+        finally { $writer.Dispose() }
+    } finally { $stream.Dispose() }
+    $exportedGames++
+    $exportedCheats += $entries.Count
 }
-$lines = @("cheats = $($entries.Count)")
-for ($i = 0; $i -lt $entries.Count; $i++) {
-    $lines += 'cheat{0}_desc = "{1}"' -f $i, $entries[$i].Name.Replace('"', "'")
-    $lines += 'cheat{0}_code = "{1}"' -f $i, ($entries[$i].Writes -join '+')
+
+$summary = "games=$exportedGames, cheats=$exportedCheats, skippedExisting=$skippedExisting, matched=$($stats.MatchedLines), unsupportedType=$($stats.UnsupportedType), mixedGroup=$($stats.MixedGroup), invalidField=$($stats.InvalidField), tooManyWrites=$($stats.TooManyWrites), duplicates=$($stats.Duplicates)"
+if (!$exportedGames -and !$skippedExisting) {
+    throw "No supported continuous byte cheats exported ($summary)"
 }
-$folder = New-Item -ItemType Directory -Force -Path $OutputDir
-$path = Join-Path $folder.FullName "$Game.cht"
-$fileMode = if ($Force) { [IO.FileMode]::Create } else { [IO.FileMode]::CreateNew }
-$stream = [IO.File]::Open($path, $fileMode)
-try {
-    $writer = [IO.StreamWriter]::new($stream, [Text.UTF8Encoding]::new($false))
-    try { foreach ($line in $lines) { $writer.WriteLine($line) } }
-    finally { $writer.Dispose() }
-} finally { $stream.Dispose() }
-Write-Output "$($entries.Count) cheats -> $path ($summary)"
+Write-Output "Exported $summary -> $($folder.FullName)"

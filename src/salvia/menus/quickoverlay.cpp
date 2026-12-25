@@ -82,6 +82,12 @@ enum OverlayKeyId
     OK_CHEAT_TITLE,
     OK_CHEAT_HINT,
     OK_CHEAT_SKIPPED,
+    OK_CHEAT_EMPTY_TITLE,
+    OK_CHEAT_EMPTY_PATH,
+    OK_CHEAT_EMPTY_TIP,
+    OK_CHEAT_EMPTY_HINT,
+    OK_CHEAT_RELOAD,
+    OK_CHEAT_SUMMARY,
     OK_COIN,
     OK_DISC,
     OK_DISC_TITLE,
@@ -119,6 +125,12 @@ const char* kOverlayKeys[OK_COUNT] = {
     "overlay.cheat.title",
     "overlay.cheat.hint",
     "overlay.cheat.skipped",
+    "overlay.cheat.empty.title",
+    "overlay.cheat.empty.path",
+    "overlay.cheat.empty.tip",
+    "overlay.cheat.empty.hint",
+    "overlay.cheat.reload",
+    "overlay.cheat.summary",
     "overlay.coin",
     "overlay.disc",
     "overlay.disc.title",
@@ -153,8 +165,14 @@ const char* kFallbackEn[OK_COUNT] = {
     "Skipped",
     "Back to Menu",
     "CHEATS",
-    "A Toggle    B Back",
+    "A Toggle    X Off All    Y Reload    B Back",
     "Skipped (no code/invalid):",
+    "No usable cheats found",
+    "Drop file at:",
+    "Also works beside the ROM, or import via Organizer tool.",
+    "A/Y Reload    B Back",
+    "Reload Cheats",
+    "ON %u / %u",
     "+1 Coin",
     "Disc",
     "SELECT DISC",
@@ -963,17 +981,20 @@ void DrawOptionsPanel(SDL_Surface* surface, GameMenu* gameMenu, int opt_sel,
         if (cm->skippedCount() > 0)
         {
             std::ostringstream oss;
-            oss << TText(OK_OPT_CHEATS_SKIPPED) << " " << cm->skippedCount();
+            oss << TText(OK_OPT_CHEATS_SKIPPED) << " " << cm->skippedCount() << " >";
             cheat_val_str = oss.str();
         }
         else
         {
-            cheat_val_str = TText(OK_OPT_CHEATS_NONE);
+            cheat_val_str = std::string(TText(OK_OPT_CHEATS_NONE)) + " >";
         }
     }
     else
     {
         std::ostringstream oss;
+        std::size_t enabled = cm->enabledCount();
+        if (enabled > 0)
+            oss << enabled << "/";
         oss << cheats.size();
         if (cm->skippedCount() > 0)
             oss << " (-" << cm->skippedCount() << ")";
@@ -1027,16 +1048,93 @@ void DrawOptionsPanel(SDL_Surface* surface, GameMenu* gameMenu, int opt_sel,
 void DrawCheatsPanel(SDL_Surface* surface, int cheat_sel,
                      SDL_Color text_color, SDL_Color muted_color, SDL_Color green_color)
 {
-    DrawTopPill(surface, TText(OK_CHEAT_TITLE), text_color);
-
-    const int panel_w = 760;
-    const int panel_h = 430;
-    const int panel_x = (surface->w - panel_w) / 2;
-    const int panel_y = 128;
-    DrawRoundedCard(surface, panel_x, panel_y, panel_w, panel_h, 20, 0xF7, 0xF6, 0xF2, true);
-
     CheatManager* cm = CheatManager::instance();
     std::vector<Cheat>& cheats = cm->list();
+
+    char title_buf[128];
+    if (cheats.empty())
+    {
+        _snprintf(title_buf, sizeof(title_buf) - 1, "%s", TText(OK_CHEAT_TITLE));
+        title_buf[sizeof(title_buf) - 1] = '\0';
+    }
+    else
+    {
+        char sum_buf[64];
+        _snprintf(sum_buf, sizeof(sum_buf) - 1, TText(OK_CHEAT_SUMMARY),
+                  (unsigned)cm->enabledCount(), (unsigned)cheats.size());
+        sum_buf[sizeof(sum_buf) - 1] = '\0';
+        _snprintf(title_buf, sizeof(title_buf) - 1, "%s (%s)", TText(OK_CHEAT_TITLE), sum_buf);
+        title_buf[sizeof(title_buf) - 1] = '\0';
+    }
+    DrawTopPill(surface, title_buf, text_color);
+
+    const int panel_w = 780;
+    const int panel_h = 468;
+    const int panel_x = (surface->w - panel_w) / 2;
+    const int panel_y = 112;
+    DrawRoundedCard(surface, panel_x, panel_y, panel_w, panel_h, 20, 0xF7, 0xF6, 0xF2, true);
+
+    if (cheats.empty())
+    {
+        DrawTextCenteredInBox(surface, Fonts::getFont(Fonts::FONTBIG),
+                              TText(OK_CHEAT_EMPTY_TITLE),
+                              surface->w / 2, panel_y + 84, text_color);
+
+        std::string hint_path = cm->getSuggestedPath();
+        if (hint_path.empty())
+            hint_path = cm->displayFilename();
+        if (!hint_path.empty())
+        {
+            std::string path_line = std::string(TText(OK_CHEAT_EMPTY_PATH)) + " " + hint_path;
+            DrawTextCenteredInBox(surface, Fonts::getFont(Fonts::FONTSMALL),
+                                  path_line.c_str(),
+                                  surface->w / 2, panel_y + 136, green_color);
+        }
+
+        DrawTextCenteredInBox(surface, Fonts::getFont(Fonts::FONTSMALL),
+                              TText(OK_CHEAT_EMPTY_TIP),
+                              surface->w / 2, panel_y + 178, muted_color);
+
+        if (cm->skippedCount() > 0)
+        {
+            std::ostringstream oss;
+            oss << TText(OK_CHEAT_SKIPPED) << " "
+                << cm->skippedCount() << " ("
+                << cm->skippedEmptyCount() << "/"
+                << cm->skippedInvalidCount() << ")";
+            DrawTextCenteredInBox(surface, Fonts::getFont(Fonts::FONTSMALL),
+                                  oss.str().c_str(),
+                                  surface->w / 2, panel_y + 220, muted_color);
+        }
+
+        const int bw = 300;
+        const int bh = 58;
+        const int bx = (surface->w - bw) / 2;
+        const int by = panel_y + 278;
+        DrawRoundedCard(surface, bx, by, bw, bh, 14, 0xFF, 0xFF, 0xFF, true);
+        DrawFocusOutline(surface, bx, by, bw, bh, 14);
+        DrawTextCenteredInBox(surface, Fonts::getFont(Fonts::FONTBIG),
+                              TText(OK_CHEAT_RELOAD),
+                              surface->w / 2, by + bh / 2, text_color);
+
+        DrawTextCenteredInBox(surface, Fonts::getFont(Fonts::FONTSMALL),
+                              TText(OK_CHEAT_EMPTY_HINT),
+                              surface->w / 2, panel_y + panel_h - 24, muted_color);
+        return;
+    }
+
+    std::string fname = TruncateUtf8(cm->displayFilename(), 36);
+    if (!fname.empty())
+    {
+        DrawTextLeftVCenter(surface, Fonts::getFont(Fonts::FONTSMALL),
+                            fname.c_str(), panel_x + 30, panel_y + 26, muted_color);
+    }
+    char pos_buf[32];
+    _snprintf(pos_buf, sizeof(pos_buf) - 1, "%d / %u", cheat_sel + 1, (unsigned)cheats.size());
+    pos_buf[sizeof(pos_buf) - 1] = '\0';
+    DrawTextRightVCenter(surface, Fonts::getFont(Fonts::FONTSMALL),
+                         pos_buf, panel_x + panel_w - 30, panel_y + 26, muted_color);
+
     const int visible = 5;
     int start = 0;
     if (cheat_sel >= visible)
@@ -1046,7 +1144,7 @@ void DrawCheatsPanel(SDL_Surface* surface, int cheat_sel,
     {
         int idx = start + row;
         int rx = panel_x + 28;
-        int ry = panel_y + 24 + row * 70;
+        int ry = panel_y + 48 + row * 68;
         int rw = panel_w - 56;
         int rh = 56;
         bool sel = (idx == cheat_sel);
@@ -1058,7 +1156,7 @@ void DrawCheatsPanel(SDL_Surface* surface, int cheat_sel,
         else
             DrawBorderOutline(surface, rx, ry, rw, rh, 12, 0xD6, 0xD2, 0xC8);
 
-        std::string desc = TruncateUtf8(cheats[idx].desc, 34);
+        std::string desc = TruncateUtf8(cheats[idx].desc, 36);
         DrawTextLeftVCenter(surface, Fonts::getFont(Fonts::FONTSMALL),
                             desc.c_str(), rx + 20, ry + rh / 2, text_color);
 
@@ -1077,7 +1175,7 @@ void DrawCheatsPanel(SDL_Surface* surface, int cheat_sel,
             << cm->skippedInvalidCount() << ")";
         DrawTextCenteredInBox(surface, Fonts::getFont(Fonts::FONTSMALL),
                               oss.str().c_str(),
-                              surface->w / 2, panel_y + panel_h - 46, muted_color);
+                              surface->w / 2, panel_y + panel_h - 48, muted_color);
     }
 
     DrawTextCenteredInBox(surface, Fonts::getFont(Fonts::FONTSMALL),
@@ -1208,6 +1306,8 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
                     AnyPlayerPressed(inputs, JOY_BUTTON_B) ||
                     AnyPlayerPressed(inputs, JOY_BUTTON_SELECT);
     bool act_accept = key_a || AnyPlayerPressed(inputs, JOY_BUTTON_A);
+    bool act_disable_all = ConsumeKey(inputs, RETROK_v) || AnyPlayerPressed(inputs, JOY_BUTTON_X);
+    bool act_reload = ConsumeKey(inputs, RETROK_c) || AnyPlayerPressed(inputs, JOY_BUTTON_Y);
     bool act_left = key_left || g_dir_repeat[0].update(
         AnyPlayerHeld(inputs, JOY_BUTTON_LEFT), AnyPlayerPressed(inputs, JOY_BUTTON_LEFT), now_ms);
     bool act_right = key_right || g_dir_repeat[1].update(
@@ -1371,11 +1471,9 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
             }
             else if (opt_selected == 2)
             {
-                if (!CheatManager::instance()->empty())
-                {
-                    cheat_selected = 0;
-                    mode = MODE_CHEATS;
-                }
+                cheat_selected = 0;
+                mode = MODE_CHEATS;
+                g_overlay_dirty = true;
             }
             else if (opt_selected == 3)
             {
@@ -1385,21 +1483,33 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
     }
     else if (mode == MODE_CHEATS)
     {
-        std::vector<Cheat>& cheats = CheatManager::instance()->list();
-        if (cheats.empty())
+        CheatManager* cm = CheatManager::instance();
+        std::vector<Cheat>& cheats = cm->list();
+        if (act_reload || (cheats.empty() && act_accept))
         {
-            mode = MODE_OPTIONS;
+            liangjhReloadCheats();
+            cheat_selected = 0;
+            g_overlay_dirty = true;
         }
-        else
+        else if (!cheats.empty())
         {
-            if (act_up && cheat_selected > 0)
-                cheat_selected -= 1;
-            if (act_down && cheat_selected + 1 < (int)cheats.size())
-                cheat_selected += 1;
-            if (act_accept)
+            if (act_disable_all)
             {
-                cheats[cheat_selected].enabled = !cheats[cheat_selected].enabled;
-                CheatManager::instance()->applyToCore();
+                cm->disableAll();
+                g_overlay_dirty = true;
+            }
+            else
+            {
+                if (act_up && cheat_selected > 0)
+                    cheat_selected -= 1;
+                if (act_down && cheat_selected + 1 < (int)cheats.size())
+                    cheat_selected += 1;
+                if (act_accept)
+                {
+                    cheats[cheat_selected].enabled = !cheats[cheat_selected].enabled;
+                    cm->applyToCore();
+                    g_overlay_dirty = true;
+                }
             }
         }
     }

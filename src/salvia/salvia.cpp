@@ -2748,6 +2748,7 @@ int launchGame(std::string rompath, bool tmpDelete){
 	// After Load" desactivado): el usuario los activa a mano desde el menu, ya con el
 	// juego arrancado, y se aplican al instante (sApplyCheats). Asi no se parchea la
 	// ROM antes de su checksum de arranque, que colgaba a juegos como Sonic 1.
+	CheatManager::instance()->setSuggestedPath(buildSuggestedCheatPath(romPaths.cht));
 	CheatManager::instance()->loadFromFile(resolveCheatPath(romPaths.cht));
 	gameMenu->configMenus->poblarCheats(gameMenu->getCfgLoader());
 
@@ -3066,6 +3067,17 @@ static bool liangjhHasPsxBios()
 	return found;
 }
 
+int liangjhReloadCheats()
+{
+	CheatManager* cm = CheatManager::instance();
+	cm->clear();
+	cm->setSuggestedPath(buildSuggestedCheatPath(romPaths.cht));
+	int loaded = cm->loadFromFile(resolveCheatPath(romPaths.cht));
+	if (gameMenu != NULL && gameMenu->configMenus != NULL && gameMenu->getCfgLoader() != NULL)
+		gameMenu->configMenus->poblarCheats(gameMenu->getCfgLoader());
+	return loaded;
+}
+
 bool liangjhIsArcadeCore()
 {
 	const std::string key = liangjhCurrentCoreKey();
@@ -3221,6 +3233,7 @@ inline void updateGame() {
 			}
 		}
 	}
+	CheatManager::instance()->applyMemoryCheats();
 	retro_run();
 	playedFrame = true;
 #ifndef _XBOX

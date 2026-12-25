@@ -18,6 +18,9 @@ void liangjhReturnToFrontend();
 /* 判断当前核心是否为街机核心（FBNeo / FBA / MAME）。 */
 bool liangjhIsArcadeCore();
 
+/* 重新探测并加载当前游戏的 .cht 金手指文件（返回有效条目数）。 */
+int liangjhReloadCheats();
+
 /* 向街机核心注入短暂投币（SELECT）脉冲并弹出轻提示。 */
 void liangjhTriggerCoinPulse(GameMenu* gameMenu, int frames);
 

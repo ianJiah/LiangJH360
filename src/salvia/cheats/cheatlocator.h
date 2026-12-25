@@ -148,25 +148,64 @@ static bool fetchToFileSafe(CurlClient& dl, const std::string& url, const std::s
 	return true;
 }
 
-/* LiangJH 兼容兜底：优先使用默认核心目录 .cht，未命中时再探测 data\cheats\<core_key>\<rom>.cht */
+static std::string extractRomPlatformDir(const std::string& romPath){
+	if (romPath.empty()) return "";
+	std::size_t slash = romPath.find_last_of("\\/");
+	if (slash == std::string::npos || slash == 0) return "";
+	std::size_t parentStart = romPath.find_last_of("\\/", slash - 1);
+	std::string parent = (parentStart == std::string::npos)
+		? romPath.substr(0, slash)
+		: romPath.substr(parentStart + 1, slash - parentStart - 1);
+	if (parent.empty() || parent.find(':') != std::string::npos) return "";
+	return parent;
+}
+
+static bool cheatFileExists(const std::string& path){
+	if (path.empty()) return false;
+	FILE* f = fopen(path.c_str(), "rb");
+	if (f == NULL) return false;
+	fclose(f);
+	return true;
+}
+
+/* LiangJH 兼容兜底：依次探测默认核心目录、core_key 目录、平台目录（如 data\cheats\nes\）与 ROM 同级目录。 */
 static std::string resolveCoreKeyCheatFallback(const std::string& fallbackByName){
-	FILE* fFallback = fopen(fallbackByName.c_str(), "rb");
-	if (fFallback != NULL) {
-		fclose(fFallback);
+	if (cheatFileExists(fallbackByName))
 		return fallbackByName;
-	}
+
+	dirutil dir;
+	const std::string fileName = dir.getFileName(fallbackByName);
 	const std::string coreKey = CoreIdentity::ResolveCoreKey(Constant::getAppExecutable());
-	if (!coreKey.empty()) {
-		dirutil dir;
-		std::string byCoreKey = cheatsDataDir(coreKey.c_str()) + Constant::getFileSep() +
-		                        dir.getFileName(fallbackByName);
-		FILE* fCoreKey = fopen(byCoreKey.c_str(), "rb");
-		if (fCoreKey != NULL) {
-			fclose(fCoreKey);
+	if (!coreKey.empty() && !fileName.empty()) {
+		std::string byCoreKey = cheatsDataDir(coreKey.c_str()) + Constant::getFileSep() + fileName;
+		if (cheatFileExists(byCoreKey))
 			return byCoreKey;
-		}
 	}
+
+	const std::string platDir = extractRomPlatformDir(romPaths.rompath);
+	if (!platDir.empty() && !fileName.empty()) {
+		std::string byPlatform = cheatsDataDir(platDir.c_str()) + Constant::getFileSep() + fileName;
+		if (cheatFileExists(byPlatform))
+			return byPlatform;
+	}
+
+	if (!romPaths.rompath.empty() && !fileName.empty()) {
+		std::string bySidecar = dir.getFolder(romPaths.rompath) + Constant::getFileSep() + fileName;
+		if (cheatFileExists(bySidecar))
+			return bySidecar;
+	}
+
 	return fallbackByName;
+}
+
+static std::string buildSuggestedCheatPath(const std::string& fallbackByName){
+	dirutil dir;
+	std::string fileName = dir.getFileName(fallbackByName);
+	if (fileName.empty()) return "";
+	std::string coreKey = CoreIdentity::ResolveCoreKey(Constant::getAppExecutable());
+	if (!coreKey.empty())
+		return std::string("data\\cheats\\") + coreKey + "\\" + fileName;
+	return std::string("data\\cheats\\") + fileName;
 }
 
 // Resuelve la ruta del .cht al cargar el juego: primero el descargado con nombre de hash

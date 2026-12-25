@@ -149,7 +149,8 @@ private:
                                       int* out_tex_width, int* out_tex_height);
     void DrawTexturedQuadXbox(IDirect3DTexture9* texture,
                               float x, float y, float w, float h,
-                              int tex_width = 0, int tex_height = 0);
+                              int tex_width = 0, int tex_height = 0,
+                              bool linear_filter = false);
 
     TTF_Font* fonts_[5];
     IDirect3DVertexShader9* text_vs_;

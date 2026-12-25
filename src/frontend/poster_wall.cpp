@@ -5,7 +5,6 @@
 #include "pixel_swizzle.h"
 #include "platform_launcher.h"
 #include "text_encoding.h"
-#include "xbox_logo_mask.h"
 
 #include <ctype.h>
 #include <math.h>
@@ -42,9 +41,10 @@ static const D3DCOLOR kColorText        = D3DCOLOR_XRGB(0x1A, 0x1A, 0x1A);
 static const D3DCOLOR kColorTextMuted   = D3DCOLOR_XRGB(0x77, 0x77, 0x77);
 static const D3DCOLOR kColorFocus       = D3DCOLOR_XRGB(0x10, 0x7C, 0x10);
 static const D3DCOLOR kColorFocusGlow   = D3DCOLOR_XRGB(0x22, 0xC5, 0x5E);
-static const D3DCOLOR kColorButtonA     = D3DCOLOR_XRGB(0x10, 0x7C, 0x10);
-static const D3DCOLOR kColorButtonY     = D3DCOLOR_XRGB(0xF2, 0xB3, 0x0B);
-static const D3DCOLOR kColorButtonB     = D3DCOLOR_XRGB(0xD1, 0x34, 0x38);
+static const D3DCOLOR kColorXboxGuide   = D3DCOLOR_XRGB(0x44, 0x96, 0x29);
+static const D3DCOLOR kColorButtonA     = D3DCOLOR_XRGB(0xE0, 0x1F, 0x36);
+static const D3DCOLOR kColorButtonY     = D3DCOLOR_XRGB(0xE0, 0xC1, 0x1F);
+static const D3DCOLOR kColorButtonB     = D3DCOLOR_XRGB(0xD1, 0x28, 0x19);
 
 /*
  * 统一平台配置表（Phase 2 新增超级任天堂 SFC）。
@@ -52,18 +52,18 @@ static const D3DCOLOR kColorButtonB     = D3DCOLOR_XRGB(0xD1, 0x34, 0x38);
  */
 static const SystemPlatformSpec kPlatforms[] =
 {
-    { SYS_NES,  "nes",  "core_nes",  "红白机", "NES",  "红白机 · FC / NES",            "Famicom · NES" },
-    { SYS_SEGA, "md",   "core_sega", "世嘉",   "SEGA", "世嘉 MD · Mega Drive",         "SEGA Mega Drive" },
-    { SYS_GBA,  "gba",  "core_gba",  "GBA",    "GBA",  "GBA 掌机 · Game Boy Advance", "Game Boy Advance" },
-    { SYS_SNES,   "snes",   "core_snes",   "超任",   "SFC",    "超级任天堂 · SFC / SNES",     "Super Famicom · SNES" },
-    { SYS_ARCADE, "arcade", "core_arcade", "FBNeo", "FBNeo", "街机 · FBNeo", "Arcade · FBNeo" },
-    { SYS_FBA,    "fba",    "core_fba",    "FBA",   "FBA",   "街机 · FinalBurn Alpha", "Arcade · FinalBurn Alpha" },
-    { SYS_MAME,   "mame",   "core_mame",   "MAME",  "MAME",  "街机 · MAME 2003-Plus", "Arcade · MAME 2003-Plus" },
-    { SYS_PSX,    "psx",    "core_psx",    "PS1",    "PS1",    "PS1 · PlayStation",           "PlayStation · PS1" },
-    { SYS_GB,  "gb",  "core_gba", "GB",  "GB",  "GB 掌机 · Game Boy",       "Game Boy" },
-    { SYS_GBC, "gbc", "core_gba", "GBC", "GBC", "GBC 掌机 · Game Boy Color", "Game Boy Color" },
-    { SYS_NGP, "ngp", "core_ngp", "NGP", "NGP", "NGP / NGPC 掌机", "Neo Geo Pocket / Color" },
-    { SYS_N64, "n64", "core_n64", "N64", "N64", "任天堂 64", "Nintendo 64" }
+    { SYS_NES,    "nes",    "core_nes",    "assets\\ui\\platform_nes.png",    "红白机", "NES",   "红白机 · FC / NES",            "Famicom · NES" },
+    { SYS_SEGA,   "md",     "core_sega",   "assets\\ui\\platform_md.png",     "世嘉",   "SEGA",  "世嘉 MD · Mega Drive",         "SEGA Mega Drive" },
+    { SYS_GBA,    "gba",    "core_gba",    "assets\\ui\\platform_gba.png",    "GBA",    "GBA",   "GBA 掌机 · Game Boy Advance", "Game Boy Advance" },
+    { SYS_SNES,   "snes",   "core_snes",   "assets\\ui\\platform_snes.png",   "超任",   "SFC",   "超级任天堂 · SFC / SNES",     "Super Famicom · SNES" },
+    { SYS_ARCADE, "arcade", "core_arcade", "assets\\ui\\platform_arcade.png", "FBNeo",  "FBNeo", "街机 · FBNeo",                "Arcade · FBNeo" },
+    { SYS_FBA,    "fba",    "core_fba",    "assets\\ui\\platform_fba.png",    "FBA",    "FBA",   "街机 · FinalBurn Alpha",      "Arcade · FinalBurn Alpha" },
+    { SYS_MAME,   "mame",   "core_mame",   "assets\\ui\\platform_mame.png",   "MAME",   "MAME",  "街机 · MAME 2003-Plus",       "Arcade · MAME 2003-Plus" },
+    { SYS_PSX,    "psx",    "core_psx",    "assets\\ui\\platform_psx.png",    "PS1",    "PS1",   "PS1 · PlayStation",           "PlayStation · PS1" },
+    { SYS_GB,     "gb",     "core_gba",    "assets\\ui\\platform_gb.png",     "GB",     "GB",    "GB 掌机 · Game Boy",          "Game Boy" },
+    { SYS_GBC,    "gbc",    "core_gba",    "assets\\ui\\platform_gbc.png",    "GBC",    "GBC",   "GBC 掌机 · Game Boy Color",   "Game Boy Color" },
+    { SYS_NGP,    "ngp",    "core_ngp",    "assets\\ui\\platform_ngp.png",    "NGP",    "NGP",   "NGP / NGPC 掌机",             "Neo Geo Pocket / Color" },
+    { SYS_N64,    "n64",    "core_n64",    "assets\\ui\\platform_n64.png",    "N64",    "N64",   "任天堂 64",                   "Nintendo 64" }
 };
 static const int kPlatformCount = (int)(sizeof(kPlatforms) / sizeof(kPlatforms[0]));
 static const int kCatRecent = kPlatformCount;
@@ -614,102 +614,66 @@ float Clamp01(float v)
     return v;
 }
 
-float SmoothStep(float e0, float e1, float x)
-{
-    float t = Clamp01((x - e0) / (e1 - e0));
-    return t * t * (3.0f - 2.0f * t);
-}
-
 /*
- * 生成 64x64 Xbox 西瓜键纹理（白底圆盘 + 参考图对称提取的绿色四分区 X）。
- * 无外部图片依赖，Win32 / Xenia / 真机视觉一致。
+ * 从外部 PNG 资源加载 UI 图标纹理（Xbox 引导键、底部 A/Y/B 按钮等）。
+ * 使用完整 mipmap 链（失败时回退单层），配合三线性过滤确保缩小绘制依然圆润丝滑。
  */
-IDirect3DTexture9* CreateXbox360GuideTexture(IDirect3DDevice9* device)
+IDirect3DTexture9* LoadUiIconTexture(IDirect3DDevice9* device, const std::string& asset_dir,
+                                     const char* rel_path)
 {
-    if (device == NULL)
+    if (device == NULL || rel_path == NULL || rel_path[0] == '\0')
         return NULL;
 
-    const int kSize = kXboxLogoSize;
+    std::string path = asset_dir + rel_path;
+    FILE* fp = fopen(path.c_str(), "rb");
+    if (fp == NULL)
+    {
+        LJLog(LOG_LEVEL_WARN, "ui icon missing", "%s", path.c_str());
+        return NULL;
+    }
+
+    fseek(fp, 0, SEEK_END);
+    long file_size = ftell(fp);
+    fseek(fp, 0, SEEK_SET);
+    if (file_size <= 0)
+    {
+        fclose(fp);
+        return NULL;
+    }
+
+    std::vector<unsigned char> data((size_t)file_size);
+    size_t read_len = fread(&data[0], 1, (size_t)file_size, fp);
+    fclose(fp);
+    if ((long)read_len != file_size)
+        return NULL;
+
     IDirect3DTexture9* tex = NULL;
-#ifdef _XBOX
-    HRESULT hr = device->CreateTexture((UINT)kSize, (UINT)kSize, 1, 0,
-                                       D3DFMT_LIN_A8R8G8B8, D3DPOOL_DEFAULT, &tex, NULL);
-#else
-    HRESULT hr = device->CreateTexture((UINT)kSize, (UINT)kSize, 1, 0,
-                                       D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &tex, NULL);
-#endif
+    HRESULT hr = D3DXCreateTextureFromFileInMemoryEx(
+        device, &data[0], (UINT)read_len,
+        D3DX_DEFAULT, D3DX_DEFAULT, 0, 0,
+        D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT,
+        D3DX_FILTER_TRIANGLE | D3DX_FILTER_DITHER,
+        D3DX_FILTER_BOX,
+        0, NULL, NULL, &tex);
+
     if (FAILED(hr) || tex == NULL)
-        return NULL;
-
-    D3DLOCKED_RECT locked;
-    if (FAILED(tex->LockRect(0, &locked, NULL, 0)))
     {
-        tex->Release();
-        return NULL;
+        tex = NULL;
+        hr = D3DXCreateTextureFromFileInMemoryEx(
+            device, &data[0], (UINT)read_len,
+            D3DX_DEFAULT, D3DX_DEFAULT, 1, 0,
+            D3DFMT_UNKNOWN, D3DPOOL_DEFAULT,
+            D3DX_FILTER_TRIANGLE,
+            D3DX_FILTER_TRIANGLE,
+            0, NULL, NULL, &tex);
     }
 
-    const float aa = 2.0f / (float)kSize;
-    const float gr = 0x0E / 255.0f;
-    const float gg = 0x7C / 255.0f;
-    const float gb = 0x0C / 255.0f;
-    for (int py = 0; py < kSize; ++py)
+    if (FAILED(hr) || tex == NULL)
     {
-        uint32_t* row = (uint32_t*)((unsigned char*)locked.pBits + py * locked.Pitch);
-        float ny = ((float)py + 0.5f) / (float)kSize * 2.0f - 1.0f;
-        for (int px = 0; px < kSize; ++px)
-        {
-            float nx = ((float)px + 0.5f) / (float)kSize * 2.0f - 1.0f;
-            float r = sqrtf(nx * nx + ny * ny);
-
-            /* 轻微投影 + 白色圆形底盘（让白 X 切口在米色侧栏上清晰干净） */
-            float sdy = ny - 0.03f;
-            float sr = sqrtf(nx * nx + sdy * sdy);
-            float shadow_a = (1.0f - SmoothStep(0.88f, 1.00f, sr)) * 0.14f;
-            float disc_a = 1.0f - SmoothStep(0.955f - aa, 0.955f + aa, r);
-
-            /* 采样左右对称的绿色四分区掩码（轻微内缩留白边） */
-            float mx = (float)px;
-            float my = (float)py;
-            const float pad = 0.94f;
-            float sx = ((mx + 0.5f) - kSize * 0.5f) / pad + kSize * 0.5f - 0.5f;
-            float sy = ((my + 0.5f) - kSize * 0.5f) / pad + kSize * 0.5f - 0.5f;
-            float g_mask = 0.0f;
-            if (sx >= 0.0f && sx <= (float)(kSize - 1) && sy >= 0.0f && sy <= (float)(kSize - 1))
-            {
-                int ix = (int)(sx + 0.5f);
-                int iy = (int)(sy + 0.5f);
-                if (ix >= kXboxLogoHalf)
-                    ix = kSize - 1 - ix;
-                g_mask = (float)kXboxLogoMask[iy * kXboxLogoHalf + ix] / 255.0f;
-            }
-
-            /* 内部底色为纯白，掩码处为纯 Xbox 绿 (#0E7C0C) */
-            float br = 1.0f * (1.0f - g_mask) + gr * g_mask;
-            float bg = 1.0f * (1.0f - g_mask) + gg * g_mask;
-            float bb = 1.0f * (1.0f - g_mask) + gb * g_mask;
-
-            float out_a = disc_a + shadow_a * (1.0f - disc_a);
-            float cr = 0.0f, cg = 0.0f, cb = 0.0f;
-            if (out_a > 0.0001f)
-            {
-                cr = (br * disc_a) / out_a;
-                cg = (bg * disc_a) / out_a;
-                cb = (bb * disc_a) / out_a;
-            }
-
-            unsigned char ia = (unsigned char)(Clamp01(out_a) * 255.0f + 0.5f);
-            unsigned char ir = (unsigned char)(Clamp01(cr) * 255.0f + 0.5f);
-            unsigned char ig = (unsigned char)(Clamp01(cg) * 255.0f + 0.5f);
-            unsigned char ib = (unsigned char)(Clamp01(cb) * 255.0f + 0.5f);
-#ifdef _XBOX
-            row[px] = SwizzleARGB(ia, ir, ig, ib);
-#else
-            row[px] = D3DCOLOR_ARGB(ia, ir, ig, ib);
-#endif
-        }
+        LJLog(LOG_LEVEL_WARN, "ui icon load failed", "%s (hr=0x%08X)",
+              path.c_str(), (unsigned int)hr);
+        return NULL;
     }
-
-    tex->UnlockRect(0);
     return tex;
 }
 
@@ -724,18 +688,25 @@ PosterWall::PosterWall()
       diagnostics_(false), input_log_(false), shape_probe_(false),
       ui_sound_enabled_(1), headless_audio_(false),
       focus_scale_(1.05f), toast_timer_(0.0f),
-      guide_tex_(NULL),
+      guide_tex_(NULL), guide_tex_attempted_(false),
       prev_accept_(false), prev_back_(false), prev_save_(false), prev_favorite_(false),
       prev_lb_(false), prev_rb_(false), prev_lang_(false), prev_quit_(false),
       prev_refresh_(false), prev_up_(false), prev_down_(false)
 {
     for (int i = 0; i < 3; ++i)
     {
+        btn_tex_[i] = NULL;
+        btn_tex_attempted_[i] = false;
         save_thumbs_[i].texture = NULL;
         save_thumbs_[i].width = 0;
         save_thumbs_[i].height = 0;
         save_thumb_ok_[i] = false;
         save_slot_exists_[i] = false;
+    }
+    for (int i = 0; i < SYS_COUNT; ++i)
+    {
+        platform_tex_[i] = NULL;
+        platform_tex_attempted_[i] = false;
     }
 }
 
@@ -771,11 +742,18 @@ void PosterWall::Init(IDirect3DDevice9* device, int category, int page,
     prev_down_ = false;
     for (int i = 0; i < 3; ++i)
     {
+        btn_tex_[i] = NULL;
+        btn_tex_attempted_[i] = false;
         save_thumbs_[i].texture = NULL;
         save_thumbs_[i].width = 0;
         save_thumbs_[i].height = 0;
         save_thumb_ok_[i] = false;
         save_slot_exists_[i] = false;
+    }
+    for (int i = 0; i < SYS_COUNT; ++i)
+    {
+        platform_tex_[i] = NULL;
+        platform_tex_attempted_[i] = false;
     }
 
     app_dir_ = ExeDirectory();
@@ -805,6 +783,25 @@ void PosterWall::Shutdown()
     {
         guide_tex_->Release();
         guide_tex_ = NULL;
+    }
+    guide_tex_attempted_ = false;
+    for (int i = 0; i < 3; ++i)
+    {
+        if (btn_tex_[i] != NULL)
+        {
+            btn_tex_[i]->Release();
+            btn_tex_[i] = NULL;
+        }
+        btn_tex_attempted_[i] = false;
+    }
+    for (int i = 0; i < SYS_COUNT; ++i)
+    {
+        if (platform_tex_[i] != NULL)
+        {
+            platform_tex_[i]->Release();
+            platform_tex_[i] = NULL;
+        }
+        platform_tex_attempted_[i] = false;
     }
     for (int i = 0; i < 3; ++i)
     {
@@ -2056,7 +2053,27 @@ void PosterWall::RenderSidebar(D3D9Canvas& canvas)
         if (i < kPlatformCount)
         {
             const SystemPlatformSpec& spec = kPlatforms[i];
-            DrawCategoryIcon(canvas, spec.sys, 16.0f, item_y + icon_y_off, icon_color, icon_scale);
+            const int sys_idx = (int)spec.sys;
+            const float icon_size = 36.0f;
+            const float icon_x = 15.0f;
+            const float icon_y = item_y + (item_h - icon_size) * 0.5f;
+            if (sys_idx >= 0 && sys_idx < SYS_COUNT &&
+                platform_tex_[sys_idx] == NULL && !platform_tex_attempted_[sys_idx])
+            {
+                platform_tex_attempted_[sys_idx] = true;
+                platform_tex_[sys_idx] = LoadUiIconTexture(canvas.Device(), asset_dir_, spec.icon_path);
+            }
+            if (sys_idx >= 0 && sys_idx < SYS_COUNT && platform_tex_[sys_idx] != NULL)
+            {
+                D3DCOLOR tint = selected ? D3DCOLOR_ARGB(0xFF, 0xFF, 0xFF, 0xFF)
+                                         : D3DCOLOR_ARGB(0xC8, 0xFF, 0xFF, 0xFF);
+                canvas.DrawTexture(platform_tex_[sys_idx], icon_x, icon_y,
+                                   icon_size, icon_size, tint);
+            }
+            else
+            {
+                DrawCategoryIcon(canvas, spec.sys, 16.0f, item_y + icon_y_off, icon_color, icon_scale);
+            }
             label = T(spec.name_zh, spec.name_en);
         }
         else if (i == kCatFavorites)
@@ -2085,10 +2102,14 @@ void PosterWall::RenderSidebar(D3D9Canvas& canvas)
         canvas.FillRoundedRect(xb_x - 6.0f, xb_y - 6.0f, xb_size + 12.0f, xb_size + 12.0f,
                                (xb_size + 12.0f) * 0.5f, kColorCard);
         canvas.DrawGlowRoundedRect(xb_x - 5.0f, xb_y - 5.0f, xb_size + 10.0f, xb_size + 10.0f,
-                                   (xb_size + 10.0f) * 0.5f, 3.0f, kColorFocus, 2, 4.0f);
+                                   (xb_size + 10.0f) * 0.5f, 3.0f, kColorXboxGuide, 2, 4.0f);
     }
-    if (guide_tex_ == NULL)
-        guide_tex_ = CreateXbox360GuideTexture(canvas.Device());
+    if (guide_tex_ == NULL && !guide_tex_attempted_)
+    {
+        guide_tex_attempted_ = true;
+        guide_tex_ = LoadUiIconTexture(canvas.Device(), asset_dir_,
+                                       "assets\\ui\\xbox_settings_icon.png");
+    }
     if (guide_tex_ != NULL)
     {
         canvas.DrawTexture(guide_tex_, xb_x, xb_y, xb_size, xb_size,
@@ -2097,7 +2118,7 @@ void PosterWall::RenderSidebar(D3D9Canvas& canvas)
     else
     {
         canvas.FillRoundedRect(xb_x + 3.0f, xb_y + 3.0f, xb_size - 6.0f, xb_size - 6.0f,
-                               (xb_size - 6.0f) * 0.5f, kColorFocus);
+                               (xb_size - 6.0f) * 0.5f, kColorXboxGuide);
         RECT xb_rect = { (LONG)xb_x, (LONG)xb_y, (LONG)(xb_x + xb_size), (LONG)(xb_y + xb_size) };
         canvas.DrawText(28, "X", xb_rect, D3DCOLOR_XRGB(0xFF, 0xFF, 0xFF),
                         DT_CENTER | DT_VCENTER | DT_SINGLELINE);
@@ -2241,13 +2262,18 @@ void PosterWall::RenderHints(D3D9Canvas& canvas)
                            D3DCOLOR_ARGB(20, 0, 0, 0));
     canvas.FillRoundedRect(panel_x, panel_y, panel_w, panel_h, 30.0f, kColorCard);
 
-    struct Hint { float cx; D3DCOLOR color; const char* key; const char* zh; const char* en; };
+    static const char* kBtnPaths[3] = {
+        "assets\\ui\\btn_a.png",
+        "assets\\ui\\btn_y.png",
+        "assets\\ui\\btn_b.png"
+    };
+    struct Hint { float cx; int tex_idx; D3DCOLOR color; const char* key; const char* zh; const char* en; };
     Hint hints[3];
-    hints[0].cx = panel_x + 34.0f; hints[0].color = kColorButtonA; hints[0].key = "A";
+    hints[0].cx = panel_x + 34.0f; hints[0].tex_idx = 0; hints[0].color = kColorButtonA; hints[0].key = "A";
     hints[0].zh = "开始游戏"; hints[0].en = "Start";
-    hints[1].cx = panel_x + 192.0f; hints[1].color = kColorButtonY; hints[1].key = "Y";
+    hints[1].cx = panel_x + 192.0f; hints[1].tex_idx = 1; hints[1].color = kColorButtonY; hints[1].key = "Y";
     hints[1].zh = "读档"; hints[1].en = "Load";
-    hints[2].cx = panel_x + 334.0f; hints[2].color = kColorButtonB; hints[2].key = "B";
+    hints[2].cx = panel_x + 334.0f; hints[2].tex_idx = 2; hints[2].color = kColorButtonB; hints[2].key = "B";
     hints[2].zh = "返回"; hints[2].en = "Back";
     if (in_sidebar_)
     {
@@ -2259,19 +2285,33 @@ void PosterWall::RenderHints(D3D9Canvas& canvas)
 
     for (int i = 0; i < 3; ++i)
     {
-        float key_size = 36.0f;
+        float key_size = 38.0f;
         float key_y = panel_y + (panel_h - key_size) * 0.5f;
         if (in_sidebar_ && i == 2) break;
-        canvas.FillRoundedRect(hints[i].cx - key_size * 0.5f, key_y,
-                               key_size, key_size, key_size * 0.5f, hints[i].color);
-        RECT key_rect = { (LONG)(hints[i].cx - key_size * 0.5f), (LONG)key_y,
-                          (LONG)(hints[i].cx + key_size * 0.5f), (LONG)(key_y + key_size) };
-        canvas.DrawText(20, hints[i].key, key_rect, D3DCOLOR_XRGB(0xFF, 0xFF, 0xFF),
-                        DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        int tid = hints[i].tex_idx;
+        if (btn_tex_[tid] == NULL && !btn_tex_attempted_[tid])
+        {
+            btn_tex_attempted_[tid] = true;
+            btn_tex_[tid] = LoadUiIconTexture(canvas.Device(), asset_dir_, kBtnPaths[tid]);
+        }
+        if (btn_tex_[tid] != NULL)
+        {
+            canvas.DrawTexture(btn_tex_[tid], hints[i].cx - key_size * 0.5f, key_y,
+                               key_size, key_size, D3DCOLOR_ARGB(0xFF, 0xFF, 0xFF, 0xFF));
+        }
+        else
+        {
+            canvas.FillRoundedRect(hints[i].cx - key_size * 0.5f, key_y,
+                                   key_size, key_size, key_size * 0.5f, hints[i].color);
+            RECT key_rect = { (LONG)(hints[i].cx - key_size * 0.5f), (LONG)key_y,
+                              (LONG)(hints[i].cx + key_size * 0.5f), (LONG)(key_y + key_size) };
+            canvas.DrawText(20, hints[i].key, key_rect, D3DCOLOR_XRGB(0xFF, 0xFF, 0xFF),
+                            DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        }
 
         float label_w = (i == 0) ? 112.0f : ((i == 1) ? 68.0f : 88.0f);
-        RECT label_rect = { (LONG)(hints[i].cx + 20.0f), (LONG)panel_y + 8,
-                            (LONG)(hints[i].cx + 20.0f + label_w), (LONG)(panel_y + panel_h - 8.0f) };
+        RECT label_rect = { (LONG)(hints[i].cx + 22.0f), (LONG)panel_y + 8,
+                            (LONG)(hints[i].cx + 22.0f + label_w), (LONG)(panel_y + panel_h - 8.0f) };
         canvas.DrawText(24, T(hints[i].zh, hints[i].en), label_rect, kColorText,
                         DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     }

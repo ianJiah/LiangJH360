@@ -37,6 +37,7 @@ struct SystemPlatformSpec
     SystemKey   sys;       /* 对应的 RomScanner 机种枚举 */
     const char* sys_dir;   /* Roms\<sys_dir> 与 covers\<sys_dir> 子目录名 */
     const char* core_key;  /* 核心规范名（core_nes / core_sega / core_gba / core_snes） */
+    const char* icon_path; /* 左侧分类栏独立图标资源路径（相对程序根目录） */
     const char* name_zh;   /* 左侧分类栏中文名称 */
     const char* name_en;   /* 左侧分类栏英文名称 */
     const char* header_zh; /* 顶部标题栏中文名称 */
@@ -184,6 +185,11 @@ private:
     std::string favorites_path_;
     TextureLRUCache cover_cache_;
     IDirect3DTexture9* guide_tex_;
+    bool               guide_tex_attempted_;
+    IDirect3DTexture9* btn_tex_[3];           /* 0=A, 1=Y, 2=B */
+    bool               btn_tex_attempted_[3];
+    IDirect3DTexture9* platform_tex_[SYS_COUNT];
+    bool               platform_tex_attempted_[SYS_COUNT];
     GamepadInput    gamepad_;
     DirRepeater     dir_repeater_;
     UiAudio         ui_audio_;

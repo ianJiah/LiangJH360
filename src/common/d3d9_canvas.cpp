@@ -613,7 +613,7 @@ void D3D9Canvas::DrawTexture(IDirect3DTexture9* texture, float x, float y,
 #ifdef _XBOX
     if (texture == NULL || w <= 0.0f || h <= 0.0f)
         return;
-    DrawTexturedQuadXbox(texture, x, y, w, h);
+    DrawTexturedQuadXbox(texture, x, y, w, h, 0, 0, true);
 #else
     if (device_ == NULL || texture == NULL || w <= 0.0f || h <= 0.0f)
         return;
@@ -665,10 +665,19 @@ void D3D9Canvas::DrawTexture(IDirect3DTexture9* texture, float x, float y,
     verts[3].x = x;         verts[3].y = y + h;     verts[3].z = 0.0f; verts[3].rhw = 1.0f;
     verts[3].color = tint;  verts[3].u = u0;        verts[3].v = v1;
 
+    device_->SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+    device_->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+    device_->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+    device_->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+    device_->SetSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR);
+
     device_->DrawPrimitiveUP(D3DPT_TRIANGLEFAN, 2, verts, sizeof(TextureVertex));
     device_->SetTexture(0, NULL);
 
-    /* 恢复为纯色绘制状态，避免影响后续 FillRoundedRect。 */
+    /* 恢复默认采样与纯色绘制状态，避免影响后续绘制。 */
+    device_->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_POINT);
+    device_->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_POINT);
+    device_->SetSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
     device_->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
     device_->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_DIFFUSE);
     device_->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
@@ -1103,7 +1112,8 @@ IDirect3DTexture9* D3D9Canvas::GetTextTexture(int size, const char* text,
 
 void D3D9Canvas::DrawTexturedQuadXbox(IDirect3DTexture9* texture,
                                       float x, float y, float w, float h,
-                                      int tex_width, int tex_height)
+                                      int tex_width, int tex_height,
+                                      bool linear_filter)
 {
     if (tex_width <= 0) tex_width = (int)w;
     if (tex_height <= 0) tex_height = (int)h;
@@ -1134,8 +1144,10 @@ void D3D9Canvas::DrawTexturedQuadXbox(IDirect3DTexture9* texture,
     device_->SetTexture(0, texture);
     device_->SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
     device_->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
-    device_->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_POINT);
-    device_->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_POINT);
+    DWORD filter = linear_filter ? D3DTEXF_LINEAR : D3DTEXF_POINT;
+    device_->SetSamplerState(0, D3DSAMP_MINFILTER, filter);
+    device_->SetSamplerState(0, D3DSAMP_MAGFILTER, filter);
+    device_->SetSamplerState(0, D3DSAMP_MIPFILTER, linear_filter ? D3DTEXF_LINEAR : D3DTEXF_NONE);
     device_->SetRenderState(D3DRS_ZENABLE, FALSE);
     device_->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
     device_->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);

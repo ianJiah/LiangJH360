@@ -116,7 +116,7 @@ function Export-CleanPackage([string]$SrcDir, [string]$DstDir, [string]$Platform
         Copy-Item -LiteralPath (Join-Path $SrcDir $name) -Destination $DstDir
     }
     $assets = New-Item -ItemType Directory -Path (Join-Path $DstDir 'assets')
-    foreach ($sub in 'db','fonts','shaders','extra','i18n') {
+    foreach ($sub in 'db','fonts','shaders','extra','i18n','ui') {
         Copy-Item -LiteralPath (Join-Path $Root "assets\$sub") -Destination $assets.FullName -Recurse
     }
     Copy-Item -LiteralPath (Join-Path $Root 'LICENSE') -Destination $DstDir
@@ -202,16 +202,25 @@ if (Test-Path $auroraSrc) {
     New-Item -ItemType Directory -Path $auroraDst -Force | Out-Null
     Copy-Item -Path (Join-Path $auroraSrc "*.png") -Destination $auroraDst -Force
     $auroraReadme = @"
-Aurora CoverFlow 封面导入说明
-=============================
+Xbox 360 封面导入说明（Aurora CoverFlow / 原生桌面 GOD 快捷方式）
+=================================================================
 1. default.xex 已内嵌 TitleID (FF4C0360)、应用名称 (LiangJH360) 与 64x64 图标。
    将 Xbox360 运行目录改名为 LiangJH360 放入 Hdd1:\LiangJH360\ 后，Aurora 根目录扫描只会收录 default.xex 一项。
-2. 如需在 Aurora 主页 3D 封面流显示完整盒装封面（Aurora 本身不读取游戏目录内的散装图片），请使用 PC 工具 Aurora Asset Editor 通过 FTP 连接主机，针对 TitleID FF4C0360 导入本目录图片：
-   - Boxart (3D 盒装全封面 900x600): aurora_boxart_900x600.png
-   - Front Cover (仅正面封面 600x840): aurora_front_600x840.png
-   - Background (详情背景 1280x720): aurora_bg_1280x720.png
-   - Banner (横幅 420x95): aurora_banner_420x95.png
-   - Icon (图标 64x64): aurora_icon_64.png
+   * 注意：自制软件 TitleID 不在 Xbox Unity 库内，且 Aurora 不直接读取游戏目录内的散装图片，因此未导入封面时会显示黑/空白占位图。
+
+2. 方式 A：Aurora 主界面导入（推荐，支持两种做法）
+   - 免电脑（U 盘直导）：将本目录 PNG 拷入 U 盘，在 Aurora 中选中 LiangJH360 按 Y → Artwork → 从 U 盘选择对应图片。
+   - PC 批量导入：使用 Aurora Asset Editor 通过 FTP 连接主机，针对 TitleID FF4C0360 导入：
+     * Boxart (3D 盒装全封面 900x600): aurora_boxart_900x600.png
+     * Front Cover (仅正面封面 600x840): aurora_front_600x840.png
+     * Background (详情背景 1280x720): aurora_bg_1280x720.png
+     * Banner (横幅 420x95): aurora_banner_420x95.png
+     * Icon (图标 64x64): aurora_icon_64.png
+
+3. 方式 B：原生 Xbox 360 桌面（类似 GOD 磁贴封面）
+   - 使用 PC 工具 QuickBoot 或 Shortcut360，创建指向 Hdd1:\LiangJH360\default.xex 的 CON 快捷启动容器，
+     将封面图片选为 xbox_cover_256.png（或 aurora_front_600x840.png），输出拷贝至：
+     Hdd1:\Content\0000000000000000\FF4C0360\
 "@
     [System.IO.File]::WriteAllText((Join-Path $auroraDst "README_Aurora封面导入.txt"), $auroraReadme, $utf8NoBom)
 }

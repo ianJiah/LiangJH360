@@ -820,6 +820,13 @@ struct t_joy_state {
     bool axis_last_state[MAX_PLAYERS][MAX_SDL_AXIS_DIRS];
     bool hats_last_state[MAX_PLAYERS][MAX_SDL_HAT_VALUES];
 
+	// Flancos de pulsacion acumulados en el frame actual (se limpian al final
+	// del frame en updateLastState), para no perder toques rapidos en menus
+	// cuando un frame tarda mas que la pulsacion.
+    bool btn_pressed[MAX_PLAYERS][MAX_SDL_BUTTONS];
+    bool axis_pressed[MAX_PLAYERS][MAX_SDL_AXIS_DIRS];
+    bool hats_pressed[MAX_PLAYERS][MAX_SDL_HAT_VALUES];
+
 	// Manejadores de repeticion
     t_repeat_handler btn_repeat[MAX_PLAYERS][MAX_SDL_BUTTONS];
     t_repeat_handler hat_repeat[MAX_PLAYERS][MAX_SDL_HAT_VALUES];
@@ -856,6 +863,9 @@ struct t_joy_state {
 		clear(btn_last_state);
 		clear(axis_last_state);
 		clear(hats_last_state);
+		clear(btn_pressed);
+		clear(axis_pressed);
+		clear(hats_pressed);
 		clear(axisSimBtn);
 		clear(axisSimHat);
 		clear(g_analog_state, 0);
@@ -887,6 +897,9 @@ struct t_joy_state {
 		clear(btn_last_state);
 		clear(axis_last_state);
 		clear(hats_last_state);
+		clear(btn_pressed);
+		clear(axis_pressed);
+		clear(hats_pressed);
 		clear(axisSimBtn);
 		clear(axisSimHat);
 		clear(g_analog_state, 0);
@@ -900,6 +913,9 @@ struct t_joy_state {
         memcpy(btn_last_state, btn_state, sizeof(btn_state));
         memcpy(axis_last_state, axis_state, sizeof(axis_state));
         memcpy(hats_last_state, hats_state, sizeof(hats_state));
+        clear(btn_pressed);
+        clear(axis_pressed);
+        clear(hats_pressed);
     }
 	
 	/* OR con axisSim*: una direccion de stick convertida en boton/cruceta es
@@ -1047,6 +1063,38 @@ struct t_joy_state {
     bool getAnyReleased(unsigned int p, unsigned int i) {
         return getBtnReleased(p, i) || getHatReleased(p, i) || getAxisReleased(p, i);
     }
+
+	bool getBtnPressed(unsigned int p, unsigned int b) {
+		int sdlIndex = mapperFrontend.getSdlBtn(p, b);
+		return (p < MAX_PLAYERS && sdlIndex >= 0 && sdlIndex < MAX_SDL_BUTTONS) && btn_pressed[p][sdlIndex];
+	}
+
+	bool getHatPressed(unsigned int p, unsigned int h) {
+		int sdlIndex = mapperFrontend.getSdlHat(p, h);
+		return (p < MAX_PLAYERS && sdlIndex >= 0 && sdlIndex < MAX_SDL_HAT_VALUES) && hats_pressed[p][sdlIndex];
+	}
+
+	bool getAxisPressed(unsigned int p, unsigned int a) {
+		int sdlIndex = mapperFrontend.getSdlAxis(p, a);
+		return (p < MAX_PLAYERS && sdlIndex >= 0 && sdlIndex < MAX_SDL_AXIS_DIRS) && axis_pressed[p][sdlIndex];
+	}
+
+	bool getAnyPressed(unsigned int p, unsigned int i) {
+		return getBtnPressed(p, i) || getHatPressed(p, i) || getAxisPressed(p, i);
+	}
+
+	bool getAnyHeld(unsigned int p, unsigned int i) {
+		int sdlBtn = mapperFrontend.getSdlBtn(p, i);
+		if (p < MAX_PLAYERS && sdlBtn >= 0 && sdlBtn < MAX_SDL_BUTTONS && btn_state[p][sdlBtn])
+			return true;
+		int sdlHat = mapperFrontend.getSdlHat(p, i);
+		if (p < MAX_PLAYERS && sdlHat >= 0 && sdlHat < MAX_SDL_HAT_VALUES && hats_state[p][sdlHat])
+			return true;
+		int sdlAxis = mapperFrontend.getSdlAxis(p, i);
+		if (p < MAX_PLAYERS && sdlAxis >= 0 && sdlAxis < MAX_SDL_AXIS_DIRS && axis_state[p][sdlAxis])
+			return true;
+		return false;
+	}
 
 	// Metodo generico para detectar el "Tap" con auto-repeat
     template<size_t N, size_t M>

@@ -6,7 +6,6 @@
 #include <const/constant.h>
 #include <const/menuconst.h>
 #include <font/fonts.h>
-#include <gfx/SDL_gfxPrimitives.h>
 #include <cheats/cheatmanager.h>
 #include <video/shaderpreset.h>
 #include "locale_manager.h" /* 公共库单例：$(LJHRootDir)include\liangjh 已在包含路径 */
@@ -166,6 +165,171 @@ const char* kFallbackEn[OK_COUNT] = {
 
 std::string g_overlay_texts[OK_COUNT];
 std::string g_overlay_loaded_lang;
+bool g_overlay_dirty = true;
+
+struct OverlayDirRepeat
+{
+    bool   held;
+    Uint32 next_repeat_ms;
+    OverlayDirRepeat() : held(false), next_repeat_ms(0) {}
+    void reset() { held = false; next_repeat_ms = 0; }
+    bool update(bool is_held, bool was_pressed, Uint32 now_ms)
+    {
+        if (was_pressed)
+        {
+            held = is_held;
+            next_repeat_ms = now_ms + 350;
+            return true;
+        }
+        if (!is_held)
+        {
+            held = false;
+            return false;
+        }
+        if (!held)
+        {
+            held = true;
+            next_repeat_ms = now_ms + 350;
+            return true;
+        }
+        if ((Sint32)(now_ms - next_repeat_ms) >= 0)
+        {
+            next_repeat_ms = now_ms + 120;
+            return true;
+        }
+        return false;
+    }
+};
+
+OverlayDirRepeat g_dir_repeat[4]; /* 0=left, 1=right, 2=up, 3=down */
+
+void ResetDirRepeaters()
+{
+    for (int i = 0; i < 4; ++i)
+        g_dir_repeat[i].reset();
+}
+
+struct CachedTextEntry
+{
+    TTF_Font*    font;
+    Uint32       color_key;
+    std::string  text;
+    SDL_Surface* surface;
+};
+
+struct OverlayTextCache
+{
+    std::vector<CachedTextEntry> entries;
+
+    void clear()
+    {
+        for (std::size_t i = 0; i < entries.size(); ++i)
+        {
+            if (entries[i].surface != NULL)
+                SDL_FreeSurface(entries[i].surface);
+        }
+        entries.clear();
+    }
+
+    SDL_Surface* get(TTF_Font* font, const char* text, SDL_Color color)
+    {
+        if (font == NULL || text == NULL || text[0] == '\0')
+            return NULL;
+
+        Uint32 color_key = ((Uint32)color.r << 16) | ((Uint32)color.g << 8) | (Uint32)color.b;
+        for (std::size_t i = 0; i < entries.size(); ++i)
+        {
+            if (entries[i].font == font &&
+                entries[i].color_key == color_key &&
+                entries[i].text == text)
+            {
+                return entries[i].surface;
+            }
+        }
+
+        if (entries.size() >= 96)
+            clear();
+
+        SDL_Surface* rendered = CfgLoader::configMain[cfg::smoothFonts].valueBool
+            ? Fonts::renderUtf8Blended(font, text, color)
+            : Fonts::renderUtf8Solid(font, text, color);
+        if (rendered == NULL)
+            return NULL;
+
+        CachedTextEntry entry;
+        entry.font = font;
+        entry.color_key = color_key;
+        entry.text = text;
+        entry.surface = rendered;
+        entries.push_back(entry);
+        return rendered;
+    }
+};
+
+OverlayTextCache g_text_cache;
+
+struct OverlayRenderState
+{
+    bool         valid;
+    SDL_Surface* surface;
+    void*        surface_pixels;
+    int          surface_w;
+    int          surface_h;
+    SDL_Surface* bg_screenshot;
+    int          mode;
+    int          selected;
+    int          slot_selected;
+    int          opt_selected;
+    int          cheat_selected;
+    int          disc_selected;
+    bool         confirm_overwrite;
+    int          button_count;
+    int          ratio;
+    int          shader;
+    unsigned     disc_cur;
+    unsigned     disc_total;
+    std::size_t  cheat_count;
+    std::size_t  cheat_skipped;
+    Uint32       cheat_enabled_hash;
+    std::string  lang;
+
+    OverlayRenderState()
+        : valid(false), surface(NULL), surface_pixels(NULL), surface_w(0), surface_h(0),
+          bg_screenshot(NULL), mode(0), selected(0), slot_selected(0), opt_selected(0),
+          cheat_selected(0), disc_selected(0), confirm_overwrite(false), button_count(0),
+          ratio(0), shader(0), disc_cur(0), disc_total(0), cheat_count(0), cheat_skipped(0),
+          cheat_enabled_hash(0)
+    {
+    }
+
+    bool equals(const OverlayRenderState& o) const
+    {
+        return valid && o.valid &&
+               surface == o.surface &&
+               surface_pixels == o.surface_pixels &&
+               surface_w == o.surface_w &&
+               surface_h == o.surface_h &&
+               bg_screenshot == o.bg_screenshot &&
+               mode == o.mode &&
+               selected == o.selected &&
+               slot_selected == o.slot_selected &&
+               opt_selected == o.opt_selected &&
+               cheat_selected == o.cheat_selected &&
+               disc_selected == o.disc_selected &&
+               confirm_overwrite == o.confirm_overwrite &&
+               button_count == o.button_count &&
+               ratio == o.ratio &&
+               shader == o.shader &&
+               disc_cur == o.disc_cur &&
+               disc_total == o.disc_total &&
+               cheat_count == o.cheat_count &&
+               cheat_skipped == o.cheat_skipped &&
+               cheat_enabled_hash == o.cheat_enabled_hash &&
+               lang == o.lang;
+    }
+};
+
+OverlayRenderState g_last_render_state;
 
 void LoadOverlayLocale(const char* lang_code)
 {
@@ -187,6 +351,8 @@ void LoadOverlayLocale(const char* lang_code)
         g_overlay_texts[i] = val;
     }
     g_overlay_loaded_lang = lang;
+    g_text_cache.clear();
+    g_overlay_dirty = true;
 }
 
 const char* TText(int index)
@@ -196,54 +362,254 @@ const char* TText(int index)
     return g_overlay_texts[index].c_str();
 }
 
+static const int kMaxCornerRadius = 63;
+
+void ComputeCornerDx(int rad, int* out_dx)
+{
+    int dx = rad;
+    for (int dy = 0; dy <= rad; ++dy)
+    {
+        while (dx > 0 && dx * dx + dy * dy > rad * rad)
+            --dx;
+        out_dx[dy] = dx;
+    }
+}
+
+void FillSpanOpaque(SDL_Surface* surface, int x0, int x1, int y0, int y1, Uint32 mapped)
+{
+    if (x0 > x1 || y0 > y1)
+        return;
+    SDL_Rect rc;
+    rc.x = (Sint16)x0;
+    rc.y = (Sint16)y0;
+    rc.w = (Uint16)(x1 - x0 + 1);
+    rc.h = (Uint16)(y1 - y0 + 1);
+    SDL_FillRect(surface, &rc, mapped);
+}
+
+void BlendSpan32(SDL_Surface* surface, int x0, int x1, int y,
+                 Uint8 r, Uint8 g, Uint8 b, Uint8 a, bool already_locked)
+{
+    const int clip_x0 = (int)surface->clip_rect.x;
+    const int clip_y0 = (int)surface->clip_rect.y;
+    const int clip_x1 = clip_x0 + (int)surface->clip_rect.w - 1;
+    const int clip_y1 = clip_y0 + (int)surface->clip_rect.h - 1;
+    if (y < clip_y0 || y > clip_y1)
+        return;
+    if (x0 < clip_x0) x0 = clip_x0;
+    if (x1 > clip_x1) x1 = clip_x1;
+    if (x0 > x1)
+        return;
+
+    (void)already_locked;
+    const SDL_PixelFormat* fmt = surface->format;
+    const Uint32 rmask = fmt->Rmask, gmask = fmt->Gmask, bmask = fmt->Bmask, amask = fmt->Amask;
+    const Uint32 rshift = fmt->Rshift, gshift = fmt->Gshift, bshift = fmt->Bshift;
+    const Uint32 inv_a = (Uint32)(255 - a);
+    Uint32* row = (Uint32*)((Uint8*)surface->pixels + y * surface->pitch);
+    if (r == 0 && g == 0 && b == 0)
+    {
+        for (int x = x0; x <= x1; ++x)
+        {
+            Uint32 dc = row[x];
+            Uint32 rr = (((dc & rmask) >> rshift) * inv_a) >> 8;
+            Uint32 rg = (((dc & gmask) >> gshift) * inv_a) >> 8;
+            Uint32 rb = (((dc & bmask) >> bshift) * inv_a) >> 8;
+            row[x] = (rr << rshift) | (rg << gshift) | (rb << bshift) | amask;
+        }
+    }
+    else
+    {
+        const Uint32 sr = (Uint32)r * a;
+        const Uint32 sg = (Uint32)g * a;
+        const Uint32 sb = (Uint32)b * a;
+        for (int x = x0; x <= x1; ++x)
+        {
+            Uint32 dc = row[x];
+            Uint32 rr = ((((dc & rmask) >> rshift) * inv_a) + sr) >> 8;
+            Uint32 rg = ((((dc & gmask) >> gshift) * inv_a) + sg) >> 8;
+            Uint32 rb = ((((dc & bmask) >> bshift) * inv_a) + sb) >> 8;
+            row[x] = (rr << rshift) | (rg << gshift) | (rb << bshift) | amask;
+        }
+    }
+}
+
+int ClampRadius(int rad, int w, int h)
+{
+    if (rad < 0) rad = 0;
+    if (rad * 2 > w - 1) rad = (w - 1) / 2;
+    if (rad * 2 > h - 1) rad = (h - 1) / 2;
+    if (rad > kMaxCornerRadius) rad = kMaxCornerRadius;
+    return rad;
+}
+
+int RoundedRowInset(int row_rel, int h, int rad, const int* dx_table)
+{
+    if (rad <= 0)
+        return 0;
+    if (row_rel < rad)
+        return rad - dx_table[rad - row_rel];
+    int bottom_rel = (h - 1) - row_rel;
+    if (bottom_rel < rad)
+        return rad - dx_table[rad - bottom_rel];
+    return 0;
+}
+
+void FillRoundedBox(SDL_Surface* surface, int x, int y, int w, int h, int rad,
+                    Uint8 r, Uint8 g, Uint8 b, Uint8 a)
+{
+    if (surface == NULL || w <= 0 || h <= 0 || a == 0)
+        return;
+
+    rad = ClampRadius(rad, w, h);
+    int dx_table[kMaxCornerRadius + 1];
+    ComputeCornerDx(rad, dx_table);
+
+    if (a == 255)
+    {
+        Uint32 mapped = SDL_MapRGBA(surface->format, r, g, b, 255);
+        for (int row = 0; row < rad; ++row)
+        {
+            int inset = rad - dx_table[rad - row];
+            FillSpanOpaque(surface, x + inset, x + w - 1 - inset, y + row, y + row, mapped);
+            int by = y + h - 1 - row;
+            FillSpanOpaque(surface, x + inset, x + w - 1 - inset, by, by, mapped);
+        }
+        int mid_y0 = y + rad;
+        int mid_y1 = y + h - 1 - rad;
+        if (mid_y0 <= mid_y1)
+            FillSpanOpaque(surface, x, x + w - 1, mid_y0, mid_y1, mapped);
+        return;
+    }
+
+    if (surface->format == NULL || surface->format->BytesPerPixel != 4)
+        return;
+    bool need_lock = SDL_MUSTLOCK(surface) != 0;
+    if (need_lock && SDL_LockSurface(surface) != 0)
+        return;
+    for (int row = 0; row < h; ++row)
+    {
+        int inset = RoundedRowInset(row, h, rad, dx_table);
+        BlendSpan32(surface, x + inset, x + w - 1 - inset, y + row, r, g, b, a, true);
+    }
+    if (need_lock)
+        SDL_UnlockSurface(surface);
+}
+
+void DrawRoundedRing(SDL_Surface* surface, int x, int y, int w, int h, int rad,
+                     int thickness, Uint8 r, Uint8 g, Uint8 b, Uint8 a)
+{
+    if (surface == NULL || w <= 0 || h <= 0 || thickness <= 0 || a == 0)
+        return;
+    if (thickness * 2 >= w || thickness * 2 >= h)
+    {
+        FillRoundedBox(surface, x, y, w, h, rad, r, g, b, a);
+        return;
+    }
+
+    rad = ClampRadius(rad, w, h);
+    int iw = w - thickness * 2;
+    int ih = h - thickness * 2;
+    int irad = ClampRadius(rad - thickness, iw, ih);
+
+    int outer_dx[kMaxCornerRadius + 1];
+    int inner_dx[kMaxCornerRadius + 1];
+    ComputeCornerDx(rad, outer_dx);
+    ComputeCornerDx(irad, inner_dx);
+
+    const bool opaque = (a == 255);
+    Uint32 mapped = opaque ? SDL_MapRGBA(surface->format, r, g, b, 255) : 0;
+    bool need_lock = false;
+    if (!opaque)
+    {
+        if (surface->format == NULL || surface->format->BytesPerPixel != 4)
+            return;
+        need_lock = SDL_MUSTLOCK(surface) != 0;
+        if (need_lock && SDL_LockSurface(surface) != 0)
+            return;
+    }
+
+    for (int row = 0; row < h; ++row)
+    {
+        int py = y + row;
+        int o_inset = RoundedRowInset(row, h, rad, outer_dx);
+        int ox0 = x + o_inset;
+        int ox1 = x + w - 1 - o_inset;
+
+        if (row < thickness || row >= h - thickness)
+        {
+            if (opaque)
+                FillSpanOpaque(surface, ox0, ox1, py, py, mapped);
+            else
+                BlendSpan32(surface, ox0, ox1, py, r, g, b, a, true);
+        }
+        else
+        {
+            int i_inset = RoundedRowInset(row - thickness, ih, irad, inner_dx);
+            int ix0 = x + thickness + i_inset;
+            int ix1 = x + w - 1 - thickness - i_inset;
+            if (ix0 > ox0)
+            {
+                if (opaque)
+                    FillSpanOpaque(surface, ox0, ix0 - 1, py, py, mapped);
+                else
+                    BlendSpan32(surface, ox0, ix0 - 1, py, r, g, b, a, true);
+            }
+            if (ox1 > ix1)
+            {
+                if (opaque)
+                    FillSpanOpaque(surface, ix1 + 1, ox1, py, py, mapped);
+                else
+                    BlendSpan32(surface, ix1 + 1, ox1, py, r, g, b, a, true);
+            }
+        }
+    }
+
+    if (need_lock)
+        SDL_UnlockSurface(surface);
+}
+
 void DrawRoundedCard(SDL_Surface* surface, int x, int y, int w, int h, int rad,
                      Uint8 r, Uint8 g, Uint8 b, bool shadow)
 {
     if (shadow)
     {
-        roundedBoxRGBA(surface,
-                       (Sint16)(x + 4), (Sint16)(y + 6),
-                       (Sint16)(x + w + 3), (Sint16)(y + h + 5),
-                       (Sint16)rad, 0, 0, 0, 48);
+        FillRoundedBox(surface, x + 4, y + 6, w, h, rad, 0, 0, 0, 48);
     }
-    roundedBoxRGBA(surface,
-                   (Sint16)x, (Sint16)y,
-                   (Sint16)(x + w - 1), (Sint16)(y + h - 1),
-                   (Sint16)rad, r, g, b, 255);
+    FillRoundedBox(surface, x, y, w, h, rad, r, g, b, 255);
 }
 
 void DrawFocusOutline(SDL_Surface* surface, int x, int y, int w, int h, int rad)
 {
-    roundedRectangleRGBA(surface,
-                         (Sint16)(x - 3), (Sint16)(y - 3),
-                         (Sint16)(x + w + 2), (Sint16)(y + h + 2),
-                         (Sint16)(rad + 2), 0x22, 0xC5, 0x5E, 140);
-    for (int t = 0; t < 3; ++t)
-    {
-        roundedRectangleRGBA(surface,
-                             (Sint16)(x - t), (Sint16)(y - t),
-                             (Sint16)(x + w - 1 + t), (Sint16)(y + h - 1 + t),
-                             (Sint16)(rad + t), 0x10, 0x7C, 0x10, 255);
-    }
+    DrawRoundedRing(surface, x - 3, y - 3, w + 6, h + 6, rad + 2, 2, 0x22, 0xC5, 0x5E, 140);
+    DrawRoundedRing(surface, x - 2, y - 2, w + 4, h + 4, rad + 2, 3, 0x10, 0x7C, 0x10, 255);
 }
 
 void DrawBorderOutline(SDL_Surface* surface, int x, int y, int w, int h, int rad,
                        Uint8 r, Uint8 g, Uint8 b)
 {
-    roundedRectangleRGBA(surface,
-                         (Sint16)x, (Sint16)y,
-                         (Sint16)(x + w - 1), (Sint16)(y + h - 1),
-                         (Sint16)rad, r, g, b, 255);
+    DrawRoundedRing(surface, x, y, w, h, rad, 1, r, g, b, 255);
+}
+
+void BlitCachedText(SDL_Surface* surface, SDL_Surface* text_surf, int x, int y)
+{
+    if (surface == NULL || text_surf == NULL)
+        return;
+    SDL_Rect dst;
+    dst.x = (Sint16)x;
+    dst.y = (Sint16)y;
+    dst.w = (Uint16)text_surf->w;
+    dst.h = (Uint16)text_surf->h;
+    SDL_BlitSurface(text_surf, NULL, surface, &dst);
 }
 
 void DrawTextCenteredInBox(SDL_Surface* surface, TTF_Font* font, const char* text,
                            int cx, int cy, SDL_Color color)
 {
-    if (!font || !surface || text == NULL || text[0] == '\0')
+    SDL_Surface* surf = g_text_cache.get(font, text, color);
+    if (surf == NULL || surface == NULL)
         return;
-    int tw = 0, th = 0;
-    Fonts::getSize(font, std::string(text), tw, th);
-    Fonts::drawTextTransparent(surface, font, text, cx - tw / 2, cy - th / 2, color);
+    BlitCachedText(surface, surf, cx - surf->w / 2, cy - surf->h / 2);
 }
 
 // Truncate a UTF-8 string on character boundaries using display columns
@@ -301,21 +667,39 @@ std::string TruncateUtf8(const std::string& text, std::size_t max_cols)
 void DrawTextLeftVCenter(SDL_Surface* surface, TTF_Font* font, const char* text,
                          int x, int cy, SDL_Color color)
 {
-    if (!font || !surface || text == NULL || text[0] == '\0')
+    SDL_Surface* surf = g_text_cache.get(font, text, color);
+    if (surf == NULL || surface == NULL)
         return;
-    int tw = 0, th = 0;
-    Fonts::getSize(font, std::string(text), tw, th);
-    Fonts::drawTextTransparent(surface, font, text, x, cy - th / 2, color);
+    BlitCachedText(surface, surf, x, cy - surf->h / 2);
 }
 
 void DrawTextRightVCenter(SDL_Surface* surface, TTF_Font* font, const char* text,
                           int right_x, int cy, SDL_Color color)
 {
-    if (!font || !surface || text == NULL || text[0] == '\0')
+    SDL_Surface* surf = g_text_cache.get(font, text, color);
+    if (surf == NULL || surface == NULL)
         return;
-    int tw = 0, th = 0;
-    Fonts::getSize(font, std::string(text), tw, th);
-    Fonts::drawTextTransparent(surface, font, text, right_x - tw, cy - th / 2, color);
+    BlitCachedText(surface, surf, right_x - surf->w, cy - surf->h / 2);
+}
+
+bool AnyPlayerPressed(t_joy_state& inputs, unsigned int button)
+{
+    for (unsigned int p = 0; p < MAX_PLAYERS; ++p)
+    {
+        if (inputs.getAnyPressed(p, button))
+            return true;
+    }
+    return false;
+}
+
+bool AnyPlayerHeld(t_joy_state& inputs, unsigned int button)
+{
+    for (unsigned int p = 0; p < MAX_PLAYERS; ++p)
+    {
+        if (inputs.getAnyHeld(p, button))
+            return true;
+    }
+    return false;
 }
 
 bool ConsumeKey(t_joy_state& inputs, int key)
@@ -354,10 +738,9 @@ bool SlotStateExists(int slot)
 
 void DrawTopPill(SDL_Surface* surface, const char* title, SDL_Color text_color)
 {
-    int tw = 0, th = 0;
     TTF_Font* font = Fonts::getFont(Fonts::FONTBIG);
-    if (font != NULL)
-        Fonts::getSize(font, std::string(title), tw, th);
+    SDL_Surface* title_surf = g_text_cache.get(font, title, text_color);
+    int tw = (title_surf != NULL) ? title_surf->w : 0;
     int pill_w = tw + 80;
     if (pill_w < 280) pill_w = 280;
     if (pill_w > 640) pill_w = 640;
@@ -367,8 +750,10 @@ void DrawTopPill(SDL_Surface* surface, const char* title, SDL_Color text_color)
 
     DrawRoundedCard(surface, pill_x, pill_y, pill_w, pill_h, 27, 0xF7, 0xF6, 0xF2, true);
     DrawBorderOutline(surface, pill_x, pill_y, pill_w, pill_h, 27, 0xDD, 0xDA, 0xD2);
-    DrawTextCenteredInBox(surface, font, title,
-                          pill_x + pill_w / 2, pill_y + pill_h / 2, text_color);
+    if (title_surf != NULL)
+        BlitCachedText(surface, title_surf,
+                       pill_x + (pill_w - title_surf->w) / 2,
+                       pill_y + (pill_h - title_surf->h) / 2);
 }
 
 // 纯 C++ 32 位软件最近邻缩放绘制：避免 Win32 旧版 SDL.dll 中 SDL_SoftStretch 的
@@ -494,10 +879,9 @@ void DrawSlotSelector(SDL_Surface* surface, int selected, bool confirm_overwrite
             SDL_BlitSurface(previews.pixels[slot], NULL, surface, &thumb_rect);
         else
         {
-            roundedBoxRGBA(surface,
+            FillRoundedBox(surface,
                            thumb_rect.x, thumb_rect.y,
-                           (Sint16)(thumb_rect.x + thumb_rect.w - 1),
-                           (Sint16)(thumb_rect.y + thumb_rect.h - 1),
+                           thumb_rect.w, thumb_rect.h,
                            8, 0xE2, 0xDF, 0xD7, 255);
             DrawTextCenteredInBox(surface, Fonts::getFont(Fonts::FONTSMALL),
                                   TText(OK_SLOT_EMPTY),
@@ -703,6 +1087,10 @@ void DrawCheatsPanel(SDL_Surface* surface, int cheat_sel,
 void CloseOverlayToGame(GameMenu* gameMenu, int& mode, int& selected, bool& confirm_overwrite)
 {
     previews.clear();
+    g_text_cache.clear();
+    ResetDirRepeaters();
+    g_overlay_dirty = true;
+    g_last_render_state.valid = false;
     mode = MODE_MAIN;
     selected = 0;
     confirm_overwrite = false;
@@ -763,6 +1151,13 @@ void DrawDiscSelectorPanel(SDL_Surface* surface, int disc_sel, unsigned total_di
 }
 } /* namespace */
 
+void liangjhQuickOverlayInvalidate()
+{
+    ResetDirRepeaters();
+    g_overlay_dirty = true;
+    g_last_render_state.valid = false;
+}
+
 bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
 {
     if (gameMenu == NULL || gameMenu->getEmuStatus() != EMU_MENU_OVERLAY)
@@ -784,17 +1179,22 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
     {
         mode = MODE_SAVE_SLOTS;
         g_liangjhSlotTest = false;
+        g_overlay_dirty = true;
     }
 
     gameMenu->joystick->pollKeys(gameMenu->getEmuStatus());
     if (gameMenu->joystick->evento.quit)
     {
         previews.clear();
+        g_text_cache.clear();
+        g_last_render_state.valid = false;
+        g_overlay_dirty = true;
         gameMenu->running = false;
         return true;
     }
 
     t_joy_state& inputs = gameMenu->joystick->inputs;
+    const Uint32 now_ms = SDL_GetTicks();
 
     bool key_esc = ConsumeKey(inputs, RETROK_ESCAPE);
     bool key_b = ConsumeKey(inputs, RETROK_z);
@@ -805,13 +1205,17 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
     bool key_down = ConsumeKey(inputs, RETROK_DOWN) || ConsumeKey(inputs, RETROK_s);
 
     bool act_back = key_esc || key_b ||
-                    inputs.getAnyReleased(0, JOY_BUTTON_B) ||
-                    inputs.getAnyReleased(0, JOY_BUTTON_SELECT);
-    bool act_accept = key_a || inputs.getAnyReleased(0, JOY_BUTTON_A);
-    bool act_left = key_left || inputs.getAnyReleased(0, JOY_BUTTON_LEFT);
-    bool act_right = key_right || inputs.getAnyReleased(0, JOY_BUTTON_RIGHT);
-    bool act_up = key_up || inputs.getAnyReleased(0, JOY_BUTTON_UP);
-    bool act_down = key_down || inputs.getAnyReleased(0, JOY_BUTTON_DOWN);
+                    AnyPlayerPressed(inputs, JOY_BUTTON_B) ||
+                    AnyPlayerPressed(inputs, JOY_BUTTON_SELECT);
+    bool act_accept = key_a || AnyPlayerPressed(inputs, JOY_BUTTON_A);
+    bool act_left = key_left || g_dir_repeat[0].update(
+        AnyPlayerHeld(inputs, JOY_BUTTON_LEFT), AnyPlayerPressed(inputs, JOY_BUTTON_LEFT), now_ms);
+    bool act_right = key_right || g_dir_repeat[1].update(
+        AnyPlayerHeld(inputs, JOY_BUTTON_RIGHT), AnyPlayerPressed(inputs, JOY_BUTTON_RIGHT), now_ms);
+    bool act_up = key_up || g_dir_repeat[2].update(
+        AnyPlayerHeld(inputs, JOY_BUTTON_UP), AnyPlayerPressed(inputs, JOY_BUTTON_UP), now_ms);
+    bool act_down = key_down || g_dir_repeat[3].update(
+        AnyPlayerHeld(inputs, JOY_BUTTON_DOWN), AnyPlayerPressed(inputs, JOY_BUTTON_DOWN), now_ms);
 
     /* 提前加载 i18n，确保动态按钮文本（如“换盘 (1/2)”）在首帧即本地化。 */
     LoadOverlayLocale(liangjhLanguageCode());
@@ -856,24 +1260,23 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
         if (confirm_overwrite)
         {
             confirm_overwrite = false;
-            return true;
         }
-        if (mode == MODE_CHEATS)
+        else if (mode == MODE_CHEATS)
         {
             mode = MODE_OPTIONS;
-            return true;
         }
-        if (mode != MODE_MAIN)
+        else if (mode != MODE_MAIN)
         {
             previews.clear();
             mode = MODE_MAIN;
+        }
+        else
+        {
+            CloseOverlayToGame(gameMenu, mode, selected, confirm_overwrite);
             return true;
         }
-        CloseOverlayToGame(gameMenu, mode, selected, confirm_overwrite);
-        return true;
     }
-
-    if (mode == MODE_SAVE_SLOTS || mode == MODE_LOAD_SLOTS)
+    else if (mode == MODE_SAVE_SLOTS || mode == MODE_LOAD_SLOTS)
     {
         if (confirm_overwrite)
         {
@@ -1062,6 +1465,11 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
                     opt_selected = 0;
                     break;
                 case ACT_CHANGE:
+                    previews.clear();
+                    g_text_cache.clear();
+                    ResetDirRepeaters();
+                    g_overlay_dirty = true;
+                    g_last_render_state.valid = false;
                     mode = MODE_MAIN;
                     liangjhReturnToFrontend();
                     return true;
@@ -1069,19 +1477,54 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
         }
     }
 
-    /* 背景：有冻结游戏帧时叠一层微暗遮罩；否则用暖白底。 */
+    /* 仅在画面状态实际变化时重绘叠加层，静止帧直接跳过所有 CPU 绘图与文字光栅化。 */
+    OverlayRenderState cur_state;
+    cur_state.valid = true;
+    cur_state.surface = surface;
+    cur_state.surface_pixels = surface->pixels;
+    cur_state.surface_w = surface->w;
+    cur_state.surface_h = surface->h;
+    cur_state.bg_screenshot = gameMenu->bg_screenshot;
+    cur_state.mode = mode;
+    cur_state.selected = selected;
+    cur_state.slot_selected = slot_selected;
+    cur_state.opt_selected = opt_selected;
+    cur_state.cheat_selected = cheat_selected;
+    cur_state.disc_selected = disc_selected;
+    cur_state.confirm_overwrite = confirm_overwrite;
+    cur_state.button_count = button_count;
+    cur_state.ratio = (gameMenu->current_ratio != NULL) ? *gameMenu->current_ratio : RATIO_4_3;
+    cur_state.shader = (gameMenu->current_shader != NULL) ? *gameMenu->current_shader : 0;
+    cur_state.disc_cur = disc_cur;
+    cur_state.disc_total = disc_total;
+    {
+        CheatManager* cm = CheatManager::instance();
+        std::vector<Cheat>& cheats = cm->list();
+        cur_state.cheat_count = cheats.size();
+        cur_state.cheat_skipped = cm->skippedCount();
+        Uint32 hash = 2166136261u;
+        for (std::size_t i = 0; i < cheats.size(); ++i)
+        {
+            hash ^= cheats[i].enabled ? 1u : 0u;
+            hash *= 16777619u;
+        }
+        cur_state.cheat_enabled_hash = hash;
+    }
+    cur_state.lang = g_overlay_loaded_lang;
+
+    if (!g_overlay_dirty && !g_liangjhCaptureOverlay && cur_state.equals(g_last_render_state))
+        return true;
+
+    /* 背景：clonarPantalla 已完成一次性压暗，这里直接拷贝不再逐帧软件混合全屏阴影；否则用暖白底。 */
     if (gameMenu->bg_screenshot != NULL)
     {
         SDL_BlitSurface(gameMenu->bg_screenshot, NULL, surface, NULL);
-        boxRGBA(surface, 0, 0, (Sint16)(surface->w - 1), (Sint16)(surface->h - 1),
-                0, 0, 0, 96);
     }
     else
     {
-        SDL_FillRect(surface, NULL, SDL_MapRGB(surface->format, 0xE6, 0xE3, 0xDC));
+        SDL_FillRect(surface, NULL, SDL_MapRGBA(surface->format, 0xE6, 0xE3, 0xDC, 255));
     }
 
-    LoadOverlayLocale(liangjhLanguageCode());
     SDL_Color text_color = { 0x1A, 0x1A, 0x1A, 255 };
     SDL_Color muted_color = { 0x66, 0x66, 0x66, 255 };
     SDL_Color green_color = { 0x10, 0x7C, 0x10, 255 };
@@ -1132,23 +1575,23 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
                 DrawBorderOutline(surface, bx, kButtonY, btn_w, kButtonH, 14, 0xD6, 0xD2, 0xC8);
 
             const char* btn_text = main_labels[i].c_str();
-            TTF_Font* label_font = Fonts::getFont(Fonts::FONTBIG);
-            if (label_font != NULL)
-            {
-                int tw = 0, th = 0;
-                Fonts::getSize(label_font, std::string(btn_text), tw, th);
-                if (tw > btn_w - 14 && Fonts::getFont(Fonts::FONTSMALL) != NULL)
-                    label_font = Fonts::getFont(Fonts::FONTSMALL);
-            }
-            DrawTextCenteredInBox(surface, label_font,
-                                  btn_text, bx + btn_w / 2, kButtonY + kButtonH / 2,
-                                  text_color);
+            TTF_Font* big_font = Fonts::getFont(Fonts::FONTBIG);
+            SDL_Surface* label_surf = g_text_cache.get(big_font, btn_text, text_color);
+            if (label_surf != NULL && label_surf->w > btn_w - 14 && Fonts::getFont(Fonts::FONTSMALL) != NULL)
+                label_surf = g_text_cache.get(Fonts::getFont(Fonts::FONTSMALL), btn_text, text_color);
+            if (label_surf != NULL)
+                BlitCachedText(surface, label_surf,
+                               bx + (btn_w - label_surf->w) / 2,
+                               kButtonY + (kButtonH - label_surf->h) / 2);
         }
 
         DrawTextCenteredInBox(surface, Fonts::getFont(Fonts::FONTSMALL),
                               TText(OK_SLOT_HINT),
                               surface->w / 2, kPanelY + kPanelH - 22, muted_color);
     }
+
+    g_last_render_state = cur_state;
+    g_overlay_dirty = false;
 
     if (g_liangjhCaptureOverlay)
     {

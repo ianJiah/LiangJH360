@@ -6,6 +6,9 @@ class GameMenu;
    返回 true 表示当前状态是 EMU_MENU_OVERLAY，已由本模块处理完毕。 */
 bool liangjhQuickOverlayUpdate(GameMenu* gameMenu);
 
+/* 标记悬浮菜单需要重绘（例如重新打开菜单或背景快照更新时调用）。 */
+void liangjhQuickOverlayInvalidate();
+
 /* 当前核心执行器启动时收到的语言代码（zh_CN / en_US）。 */
 const char* liangjhLanguageCode();
 

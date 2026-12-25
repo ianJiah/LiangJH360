@@ -944,7 +944,10 @@ bool Joystick::pollKeys(int gameStatus){
                 const unsigned int btn = (unsigned int)event.jbutton.button;
                 if (btn < MAX_SDL_BUTTONS) {
                     const bool isDown = (event.type == SDL_JOYBUTTONDOWN);
+                    const bool wasDown = inputs.btn_state[p][btn];
 					inputs.btn_state[p][btn] = isDown;
+                    if (isDown && !wasDown)
+                        inputs.btn_pressed[p][btn] = true;
                     
                     #ifdef _XBOX
                     // Solo entramos si el botón pulsado es el mapeado como START. Esto lo hacemos
@@ -981,10 +984,15 @@ bool Joystick::pollKeys(int gameStatus){
                 const Uint8 val = event.jhat.value;
                 // Branchless: convertimos los bits del hat directamente a bool
                 bool* hState = inputs.hats_state[p];
-                hState[SDL_HAT_UP]    = (val & SDL_HAT_UP) != 0;
-                hState[SDL_HAT_DOWN]  = (val & SDL_HAT_DOWN) != 0;
-                hState[SDL_HAT_LEFT]  = (val & SDL_HAT_LEFT) != 0;
-                hState[SDL_HAT_RIGHT] = (val & SDL_HAT_RIGHT) != 0;
+                bool* hPressed = inputs.hats_pressed[p];
+                const Uint8 hatBits[4] = { SDL_HAT_UP, SDL_HAT_DOWN, SDL_HAT_LEFT, SDL_HAT_RIGHT };
+                for (int hi = 0; hi < 4; ++hi) {
+                    const Uint8 bit = hatBits[hi];
+                    const bool isDown = (val & bit) != 0;
+                    if (isDown && !hState[bit])
+                        hPressed[bit] = true;
+                    hState[bit] = isDown;
+                }
                 break;
             }
 
@@ -1018,7 +1026,8 @@ bool Joystick::pollKeys(int gameStatus){
 				 * FRONTEND_BTN_VAL) y sin esto no llegaban a axis_state con "Analog pad"
 				 * apagado, que es el caso normal. En la 360 combinedAxis es siempre false
 				 * (alli los gatillos son botones), asi que no cambia nada. */
-				const bool isPadInput = combinedAxis || (gameStatus != EMU_STARTED && inputs.frontAxisAsPad);
+				const bool isPadInput = combinedAxis || (gameStatus == EMU_MENU_OVERLAY) ||
+				                        (gameStatus != EMU_STARTED && inputs.frontAxisAsPad);
 
                 {
 					int32_t raw = event.jaxis.value;
@@ -1049,13 +1058,19 @@ bool Joystick::pollKeys(int gameStatus){
                         const int idxNeg = axis << 1;      // axis * 2
                         const int idxPos = idxNeg | 1;     // axis * 2 + 1
                         const Sint16 val = event.jaxis.value;
+                        const int padDeadzone = (gameStatus == EMU_MENU_OVERLAY && deadzone < 8000) ? 8000 : deadzone;
                         bool* axisState = inputs.axis_state[p];
                         const bool wasPos = axisState[idxPos];
                         const bool wasNeg = axisState[idxNeg];
+                        const bool newPos = (val >  padDeadzone);
+                        const bool newNeg = (val < -padDeadzone);
+
+                        if (newPos && !wasPos) inputs.axis_pressed[p][idxPos] = true;
+                        if (newNeg && !wasNeg) inputs.axis_pressed[p][idxNeg] = true;
 
                         // Usamos una lógica más plana para el compilador
-                        axisState[idxPos] = (val >  deadzone);
-                        axisState[idxNeg] = (val < -deadzone);
+                        axisState[idxPos] = newPos;
+                        axisState[idxNeg] = newNeg;
 
                         /* Solo en las TRANSICIONES, para no inundar el log. */
                         if (axisState[idxPos] != wasPos || axisState[idxNeg] != wasNeg) {

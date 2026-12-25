@@ -15,6 +15,7 @@
 #include "rhash/md5.h" // To generate a filename hash
 #include <video/shaderpreset.h>
 #include <io/progress_bar.h>
+#include <menus/quickoverlay.h>
 #include <core_identity.h>
 
 /* Definida en salvia.cpp devuelve los descriptores de memoria que el core
@@ -1817,7 +1818,8 @@ void GameMenu::processHotkeys(HOTKEYS_LIST hotkey){
 			}
 
 			if (getEmuStatus() == EMU_MENU_OVERLAY && overlay){
-				clonarPantallaOrTextura(gameScreen, 180);
+				clonarPantallaOrTextura(gameScreen, 96);
+				liangjhQuickOverlayInvalidate();
 				
 				//Si hay mensajes de logros en curso, mostramos el menu de logros
 				if (!messagesAchievement.empty() && messagesAchievement.get_at(0)->type == ACH_UNLOCKED){
@@ -1981,6 +1983,20 @@ SDL_Surface* GameMenu::clonarPantalla(SDL_Surface* src, int transparency) {
 		copia = SDL_ConvertSurface(tmp, overlay->format, overlay->flags);
 		//copia = SDL_DisplayFormat(tmp);
 		SDL_FreeSurface(tmp);
+	}
+	// 确保叠加层背景快照的 Alpha 通道完全不透明（避免外部纹理源 A=0 时透黑）
+	if (copia != NULL && copia->format != NULL &&
+		copia->format->BytesPerPixel == 4 && copia->format->Amask != 0) {
+		const Uint32 amask = copia->format->Amask;
+		const bool needLock = SDL_MUSTLOCK(copia) != 0;
+		if (!needLock || SDL_LockSurface(copia) == 0) {
+			for (int y = 0; y < copia->h; ++y) {
+				Uint32* row = (Uint32*)((Uint8*)copia->pixels + y * copia->pitch);
+				for (int x = 0; x < copia->w; ++x)
+					row[x] |= amask;
+			}
+			if (needLock) SDL_UnlockSurface(copia);
+		}
 	}
 	// Imagen plana sin transparencias
 	SDL_SetAlpha(copia, SDL_RLEACCEL, 0xFF);

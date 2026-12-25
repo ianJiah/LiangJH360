@@ -153,6 +153,7 @@ xcopy /E /Y /I /Q "%ROOT%\assets\db" "%DEPLOY_XBOX%\assets\db" >nul
 xcopy /E /Y /I /Q "%ROOT%\assets\i18n" "%DEPLOY_XBOX%\assets\i18n" >nul
 xcopy /E /Y /I /Q "%ROOT%\assets\shaders" "%DEPLOY_XBOX%\assets\shaders" >nul
 xcopy /E /Y /I /Q "%ROOT%\assets\extra" "%DEPLOY_XBOX%\assets\extra" >nul
+xcopy /E /Y /I /Q "%ROOT%\assets\ui" "%DEPLOY_XBOX%\assets\ui" >nul
 if exist "%ROOT%\assets\fonts\NotoSansSC-Regular.ttf" (
     xcopy /E /Y /I /Q "%ROOT%\assets\fonts" "%DEPLOY_XBOX%\assets\fonts" >nul
 ) else (
@@ -163,6 +164,7 @@ xcopy /E /Y /I /Q "%ROOT%\assets\db" "%DEPLOY_WIN%\assets\db" >nul
 xcopy /E /Y /I /Q "%ROOT%\assets\i18n" "%DEPLOY_WIN%\assets\i18n" >nul
 xcopy /E /Y /I /Q "%ROOT%\assets\shaders" "%DEPLOY_WIN%\assets\shaders" >nul
 xcopy /E /Y /I /Q "%ROOT%\assets\extra" "%DEPLOY_WIN%\assets\extra" >nul
+xcopy /E /Y /I /Q "%ROOT%\assets\ui" "%DEPLOY_WIN%\assets\ui" >nul
 if exist "%ROOT%\assets\fonts\NotoSansSC-Regular.ttf" (
     xcopy /E /Y /I /Q "%ROOT%\assets\fonts" "%DEPLOY_WIN%\assets\fonts" >nul
 )

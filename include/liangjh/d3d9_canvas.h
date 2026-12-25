@@ -61,11 +61,16 @@ public:
     void EndFrame();
 
     void FillRoundedRect(float x, float y, float w, float h, float radius, D3DCOLOR color);
+    void FillSoftShadowRect(float x, float y, float w, float h, float radius,
+                            float spread, D3DCOLOR color);
     void DrawRoundedRectOutline(float x, float y, float w, float h, float radius,
                                 float thickness, D3DCOLOR color);
     void DrawGlowRoundedRect(float x, float y, float w, float h, float radius,
                              float thickness, D3DCOLOR color,
                              int glow_layers, float glow_spread);
+    /* 用背景色抗锯齿楔形遮罩圆化矩形四角（适合给封面纹理加圆角）。 */
+    void DrawRoundedCornerCutout(float x, float y, float w, float h, float radius,
+                                 D3DCOLOR fill_color);
 
     /*
      * size 取 20/24/26/34/64 附近；text 优先视为 UTF-8。

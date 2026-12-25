@@ -27,10 +27,10 @@
 /* 基准分辨率：1280x720（设计文档 3.1）。 */
 static const float kScreenW  = 1280.0f;
 static const float kScreenH  = 720.0f;
-static const float kSidebarW = 148.0f;
-static const float kCardW    = 236.0f;
-static const float kCardH    = 276.0f;
-static const float kGapX     = 32.0f;
+static const float kSidebarW = 220.0f;
+static const float kCardW    = 232.0f;
+static const float kCardH    = 272.0f;
+static const float kGapX     = 28.0f;
 static const float kGapY     = 32.0f;
 static const float kGridX    = kSidebarW + 24.0f;
 static const float kGridY    = 48.0f;
@@ -42,7 +42,8 @@ static const D3DCOLOR kColorTextMuted   = D3DCOLOR_XRGB(0x77, 0x77, 0x77);
 static const D3DCOLOR kColorFocus       = D3DCOLOR_XRGB(0x10, 0x7C, 0x10);
 static const D3DCOLOR kColorFocusGlow   = D3DCOLOR_XRGB(0x22, 0xC5, 0x5E);
 static const D3DCOLOR kColorXboxGuide   = D3DCOLOR_XRGB(0x44, 0x96, 0x29);
-static const D3DCOLOR kColorButtonA     = D3DCOLOR_XRGB(0xE0, 0x1F, 0x36);
+static const D3DCOLOR kColorButtonA     = D3DCOLOR_XRGB(0x10, 0x7C, 0x10);
+static const D3DCOLOR kColorButtonX     = D3DCOLOR_XRGB(0x1F, 0x36, 0xE0);
 static const D3DCOLOR kColorButtonY     = D3DCOLOR_XRGB(0xE0, 0xC1, 0x1F);
 static const D3DCOLOR kColorButtonB     = D3DCOLOR_XRGB(0xD1, 0x28, 0x19);
 
@@ -689,14 +690,20 @@ PosterWall::PosterWall()
       ui_sound_enabled_(1), headless_audio_(false),
       focus_scale_(1.05f), toast_timer_(0.0f),
       guide_tex_(NULL), guide_tex_attempted_(false),
+      fav_tex_(NULL), fav_tex_attempted_(false),
+      recent_tex_(NULL), recent_tex_attempted_(false),
+      fav_badge_tex_(NULL), fav_badge_tex_attempted_(false),
       prev_accept_(false), prev_back_(false), prev_save_(false), prev_favorite_(false),
       prev_lb_(false), prev_rb_(false), prev_lang_(false), prev_quit_(false),
       prev_refresh_(false), prev_up_(false), prev_down_(false)
 {
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < 4; ++i)
     {
         btn_tex_[i] = NULL;
         btn_tex_attempted_[i] = false;
+    }
+    for (int i = 0; i < 3; ++i)
+    {
         save_thumbs_[i].texture = NULL;
         save_thumbs_[i].width = 0;
         save_thumbs_[i].height = 0;
@@ -740,10 +747,13 @@ void PosterWall::Init(IDirect3DDevice9* device, int category, int page,
     prev_refresh_ = false;
     prev_up_ = false;
     prev_down_ = false;
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < 4; ++i)
     {
         btn_tex_[i] = NULL;
         btn_tex_attempted_[i] = false;
+    }
+    for (int i = 0; i < 3; ++i)
+    {
         save_thumbs_[i].texture = NULL;
         save_thumbs_[i].width = 0;
         save_thumbs_[i].height = 0;
@@ -755,6 +765,12 @@ void PosterWall::Init(IDirect3DDevice9* device, int category, int page,
         platform_tex_[i] = NULL;
         platform_tex_attempted_[i] = false;
     }
+    fav_tex_ = NULL;
+    fav_tex_attempted_ = false;
+    recent_tex_ = NULL;
+    recent_tex_attempted_ = false;
+    fav_badge_tex_ = NULL;
+    fav_badge_tex_attempted_ = false;
 
     app_dir_ = ExeDirectory();
     cover_cache_.Init(device, 24);
@@ -785,7 +801,7 @@ void PosterWall::Shutdown()
         guide_tex_ = NULL;
     }
     guide_tex_attempted_ = false;
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < 4; ++i)
     {
         if (btn_tex_[i] != NULL)
         {
@@ -803,6 +819,24 @@ void PosterWall::Shutdown()
         }
         platform_tex_attempted_[i] = false;
     }
+    if (fav_tex_ != NULL)
+    {
+        fav_tex_->Release();
+        fav_tex_ = NULL;
+    }
+    fav_tex_attempted_ = false;
+    if (recent_tex_ != NULL)
+    {
+        recent_tex_->Release();
+        recent_tex_ = NULL;
+    }
+    recent_tex_attempted_ = false;
+    if (fav_badge_tex_ != NULL)
+    {
+        fav_badge_tex_->Release();
+        fav_badge_tex_ = NULL;
+    }
+    fav_badge_tex_attempted_ = false;
     for (int i = 0; i < 3; ++i)
     {
         if (save_thumbs_[i].texture != NULL)
@@ -2010,21 +2044,64 @@ void PosterWall::RenderSidebar(D3D9Canvas& canvas)
                            D3DCOLOR_XRGB(0xE5, 0xE2, 0xDC));
 
     /* 高亮对象：卡片区显示当前分类，侧栏内显示光标选择。
-     * 固定十行，设置入口不参与列表滚动。 */
+     * 侧栏最多显示 5 行，超出部分通过右侧 scrollbar 滚动展示；底部设置入口不参与滚动。 */
     int highlight = in_sidebar_ ? sidebar_sel_ : category_;
-    const float top_y = 24.0f;
-    const int rows = 10;
-    const float item_step = 608.0f / rows;
+    const int rows = 5;
+    const float top_y = kGridY; /* 48px，与右侧游戏卡片顶部对齐 */
+    const float item_h = 76.0f;
+    const float item_gap = 34.0f;
+    const float item_step = item_h + item_gap;
+    const float list_h = rows * item_h + (rows - 1) * item_gap; /* 516px */
+    const float pill_x = 16.0f;
+    const float pill_w = kSidebarW - pill_x * 2.0f; /* 188x76 (2.47:1)，侧栏内左右对称居中 */
+
     int anchor = highlight < kCategoryCount ? highlight : kCategoryCount - 1;
     if (anchor < sidebar_first_) sidebar_first_ = anchor;
     if (anchor >= sidebar_first_ + rows) sidebar_first_ = anchor - rows + 1;
+    int max_first = kCategoryCount - rows;
+    if (max_first < 0) max_first = 0;
+    if (sidebar_first_ > max_first) sidebar_first_ = max_first;
+    if (sidebar_first_ < 0) sidebar_first_ = 0;
+
     if (kCategoryCount > rows)
     {
-        const float unit = 608.0f / kCategoryCount;
-        canvas.FillRoundedRect(144.0f, top_y + sidebar_first_ * unit, 3.0f,
-                               rows * unit, 1.5f, D3DCOLOR_ARGB(80, 0x55, 0x58, 0x55));
+        /* 仅在焦点进入侧栏时显示无底轨的极细悬浮进度指示条，平时完全隐藏以保持界面纯粹一致。 */
+        if (in_sidebar_)
+        {
+            const float thumb_x = kSidebarW - 9.0f;
+            const float thumb_w = 3.0f;
+            const float thumb_r = 1.5f;
+            float ratio = (float)rows / (float)kCategoryCount;
+            float thumb_h = list_h * ratio;
+            if (thumb_h < 32.0f) thumb_h = 32.0f;
+            float progress = (max_first > 0) ? ((float)sidebar_first_ / (float)max_first) : 0.0f;
+            float thumb_y = top_y + (list_h - thumb_h) * progress;
+            canvas.FillRoundedRect(thumb_x, thumb_y, thumb_w, thumb_h, thumb_r,
+                                   D3DCOLOR_ARGB(105, 0x30, 0x36, 0x32));
+        }
+
+        /* 上下可滚动提示三角箭头（居中于胶囊列上方/下方，保持简洁方向提示）。 */
+        const float arrow_cx = pill_x + pill_w * 0.5f;
+        const float arrow_hw = 6.0f;
+        const float arrow_h = 6.5f;
+        D3DCOLOR arrow_color = in_sidebar_ ? D3DCOLOR_ARGB(145, 0x30, 0x36, 0x32)
+                                           : D3DCOLOR_ARGB(90, 0x55, 0x58, 0x55);
+        if (sidebar_first_ > 0)
+        {
+            float ay = top_y - 16.0f;
+            canvas.FillTriangle(arrow_cx, ay - arrow_h,
+                                arrow_cx - arrow_hw, ay,
+                                arrow_cx + arrow_hw, ay, arrow_color);
+        }
+        if (sidebar_first_ < max_first)
+        {
+            float ay = top_y + list_h + 16.0f;
+            canvas.FillTriangle(arrow_cx - arrow_hw, ay,
+                                arrow_cx + arrow_hw, ay,
+                                arrow_cx, ay + arrow_h, arrow_color);
+        }
     }
-    const float item_h = item_step - 6.0f;
+
     const float icon_scale = 0.50f;
     const float icon_y_off = (item_h - 54.0f * icon_scale) * 0.5f;
 
@@ -2036,14 +2113,14 @@ void PosterWall::RenderSidebar(D3D9Canvas& canvas)
         if (selected)
         {
             /* 柔和投影 + 纯白胶囊：当前选中分类。 */
-            canvas.FillRoundedRect(11.0f, item_y + 3.0f, 132.0f, item_h, 16.0f,
-                                   D3DCOLOR_ARGB(20, 0, 0, 0));
-            canvas.FillRoundedRect(8.0f, item_y, 132.0f, item_h, 16.0f, kColorCard);
+            canvas.FillSoftShadowRect(pill_x + 1.0f, item_y + 3.0f, pill_w - 2.0f, item_h - 2.0f,
+                                      16.0f, 5.0f, D3DCOLOR_ARGB(24, 0, 0, 0));
+            canvas.FillRoundedRect(pill_x, item_y, pill_w, item_h, 16.0f, kColorCard);
         }
         else
         {
             /* 未选中：淡白横条卡片，与暖米色背景形成层次。 */
-            canvas.FillRoundedRect(8.0f, item_y, 132.0f, item_h, 16.0f,
+            canvas.FillRoundedRect(pill_x, item_y, pill_w, item_h, 16.0f,
                                    D3DCOLOR_ARGB(70, 0xFF, 0xFF, 0xFF));
         }
 
@@ -2054,8 +2131,8 @@ void PosterWall::RenderSidebar(D3D9Canvas& canvas)
         {
             const SystemPlatformSpec& spec = kPlatforms[i];
             const int sys_idx = (int)spec.sys;
-            const float icon_size = 36.0f;
-            const float icon_x = 15.0f;
+            const float icon_size = 40.0f;
+            const float icon_x = pill_x + 16.0f;
             const float icon_y = item_y + (item_h - icon_size) * 0.5f;
             if (sys_idx >= 0 && sys_idx < SYS_COUNT &&
                 platform_tex_[sys_idx] == NULL && !platform_tex_attempted_[sys_idx])
@@ -2078,16 +2155,52 @@ void PosterWall::RenderSidebar(D3D9Canvas& canvas)
         }
         else if (i == kCatFavorites)
         {
-            DrawFavoriteIcon(canvas, 32.0f, item_y + item_h * 0.5f, 13.0f, icon_color);
+            const float icon_size = 40.0f;
+            const float icon_x = pill_x + 16.0f;
+            const float icon_y = item_y + (item_h - icon_size) * 0.5f;
+            if (fav_tex_ == NULL && !fav_tex_attempted_)
+            {
+                fav_tex_attempted_ = true;
+                fav_tex_ = LoadUiIconTexture(canvas.Device(), asset_dir_,
+                                             "assets\\ui\\icon_favorites.png");
+            }
+            if (fav_tex_ != NULL)
+            {
+                D3DCOLOR tint = selected ? D3DCOLOR_ARGB(0xFF, 0xFF, 0xFF, 0xFF)
+                                         : D3DCOLOR_ARGB(0xC8, 0xFF, 0xFF, 0xFF);
+                canvas.DrawTexture(fav_tex_, icon_x, icon_y, icon_size, icon_size, tint);
+            }
+            else
+            {
+                DrawFavoriteIcon(canvas, 32.0f, item_y + item_h * 0.5f, 13.0f, icon_color);
+            }
             label = T("收藏", "Favs");
         }
         else
         {
-            DrawRecentIcon(canvas, 14.0f, item_y + icon_y_off, icon_color, icon_scale);
+            const float icon_size = 40.0f;
+            const float icon_x = pill_x + 16.0f;
+            const float icon_y = item_y + (item_h - icon_size) * 0.5f;
+            if (recent_tex_ == NULL && !recent_tex_attempted_)
+            {
+                recent_tex_attempted_ = true;
+                recent_tex_ = LoadUiIconTexture(canvas.Device(), asset_dir_,
+                                                "assets\\ui\\icon_recent.png");
+            }
+            if (recent_tex_ != NULL)
+            {
+                D3DCOLOR tint = selected ? D3DCOLOR_ARGB(0xFF, 0xFF, 0xFF, 0xFF)
+                                         : D3DCOLOR_ARGB(0xC8, 0xFF, 0xFF, 0xFF);
+                canvas.DrawTexture(recent_tex_, icon_x, icon_y, icon_size, icon_size, tint);
+            }
+            else
+            {
+                DrawRecentIcon(canvas, 14.0f, item_y + icon_y_off, icon_color, icon_scale);
+            }
             label = T("最近", "Recent");
         }
 
-        RECT name_rect = { 54, (LONG)item_y, (LONG)(kSidebarW - 6), (LONG)(item_y + item_h) };
+        RECT name_rect = { (LONG)(pill_x + 60.0f), (LONG)item_y, (LONG)(pill_x + pill_w - 10.0f), (LONG)(item_y + item_h) };
         canvas.DrawText(22, label, name_rect,
                         kColorText, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     }
@@ -2156,9 +2269,9 @@ void PosterWall::RenderCards(D3D9Canvas& canvas)
 
         DisplayCard& card = cards_[i];
 
-        /* 柔和的双层投影，让卡片从暖白背景中自然浮起。 */
-        canvas.FillRoundedRect(x + 5.0f, y + 7.0f, w, h, 18.0f, D3DCOLOR_ARGB(18, 0, 0, 0));
-        canvas.FillRoundedRect(x + 2.0f, y + 4.0f, w, h, 18.0f, D3DCOLOR_ARGB(22, 0, 0, 0));
+        /* 柔和的连续渐隐投影，让卡片从暖白背景中自然浮起且无阶梯边缘。 */
+        canvas.FillSoftShadowRect(x + 2.0f, y + 6.0f, w - 4.0f, h - 4.0f,
+                                  16.0f, 11.0f, D3DCOLOR_ARGB(34, 0, 0, 0));
         /* 卡片主体 */
         canvas.FillRoundedRect(x, y, w, h, 16.0f, kColorCard);
 
@@ -2196,12 +2309,28 @@ void PosterWall::RenderCards(D3D9Canvas& canvas)
             DrawPixelAdventureCover(canvas, card.sys, jungle_style,
                                     x + pad, y + pad, cover_w, cover_h);
         }
+        /* 用白色抗锯齿圆角遮罩柔化封面四角，与卡片外圆角（16 - 8 ≈ 8~9px）保持同心过渡。 */
+        canvas.DrawRoundedCornerCutout(x + pad, y + pad, cover_w, cover_h, 9.0f, kColorCard);
 
         if (card.favorite)
         {
             float cx = x + pad + 20.0f, cy = y + pad + 20.0f;
             canvas.FillRoundedRect(cx-14, cy-14, 28, 28, 14, kColorCard);
-            DrawFavoriteIcon(canvas, cx, cy, 9.0f, D3DCOLOR_XRGB(0xCF, 0x39, 0x45));
+            if (fav_badge_tex_ == NULL && !fav_badge_tex_attempted_)
+            {
+                fav_badge_tex_attempted_ = true;
+                fav_badge_tex_ = LoadUiIconTexture(canvas.Device(), asset_dir_,
+                                                   "assets\\ui\\icon_fav_badge.png");
+            }
+            if (fav_badge_tex_ != NULL)
+            {
+                canvas.DrawTexture(fav_badge_tex_, cx - 10.0f, cy - 10.0f, 20.0f, 20.0f,
+                                   D3DCOLOR_ARGB(0xFF, 0xFF, 0xFF, 0xFF));
+            }
+            else
+            {
+                DrawFavoriteIcon(canvas, cx, cy, 9.0f, D3DCOLOR_XRGB(0xCF, 0x39, 0x45));
+            }
         }
         if (card.has_save)
         {
@@ -2244,16 +2373,17 @@ void PosterWall::RenderCards(D3D9Canvas& canvas)
         if (focused)
         {
             canvas.DrawGlowRoundedRect(x - 2.0f, y - 2.0f, w + 4.0f, h + 4.0f, 18.0f,
-                                       4.0f, kColorFocusGlow, 4, 2.0f);
+                                       0.0f, D3DCOLOR_ARGB(150, 0x22, 0xC5, 0x5E), 4, 2.5f);
             canvas.DrawRoundedRectOutline(x - 2.0f, y - 2.0f, w + 4.0f, h + 4.0f, 18.0f,
-                                          4.0f, kColorFocus);
+                                          3.5f, kColorFocus);
         }
     }
 }
 
 void PosterWall::RenderHints(D3D9Canvas& canvas)
 {
-    float panel_w = 460.0f;
+    const bool en_ui = (language_ != 0);
+    float panel_w = in_sidebar_ ? 460.0f : (en_ui ? 490.0f : 550.0f);
     float panel_h = 64.0f;
     float panel_x = kScreenW - 24.0f - panel_w;
     float panel_y = kScreenH - 14.0f - panel_h;
@@ -2262,32 +2392,37 @@ void PosterWall::RenderHints(D3D9Canvas& canvas)
                            D3DCOLOR_ARGB(20, 0, 0, 0));
     canvas.FillRoundedRect(panel_x, panel_y, panel_w, panel_h, 30.0f, kColorCard);
 
-    static const char* kBtnPaths[3] = {
+    static const char* kBtnPaths[4] = {
         "assets\\ui\\btn_a.png",
+        "assets\\ui\\btn_x.png",
         "assets\\ui\\btn_y.png",
         "assets\\ui\\btn_b.png"
     };
-    struct Hint { float cx; int tex_idx; D3DCOLOR color; const char* key; const char* zh; const char* en; };
-    Hint hints[3];
-    hints[0].cx = panel_x + 34.0f; hints[0].tex_idx = 0; hints[0].color = kColorButtonA; hints[0].key = "A";
-    hints[0].zh = "开始游戏"; hints[0].en = "Start";
-    hints[1].cx = panel_x + 192.0f; hints[1].tex_idx = 1; hints[1].color = kColorButtonY; hints[1].key = "Y";
-    hints[1].zh = "读档"; hints[1].en = "Load";
-    hints[2].cx = panel_x + 334.0f; hints[2].tex_idx = 2; hints[2].color = kColorButtonB; hints[2].key = "B";
-    hints[2].zh = "返回"; hints[2].en = "Back";
+    struct Hint { float cx; int tex_idx; D3DCOLOR color; const char* key; const char* zh; const char* en; float label_w; };
+    Hint hints[4];
+    hints[0].cx = panel_x + (en_ui ? 39.0f : 40.0f);   hints[0].tex_idx = 0; hints[0].color = kColorButtonA; hints[0].key = "A";
+    hints[0].zh = "开始游戏"; hints[0].en = "Start"; hints[0].label_w = en_ui ? 64.0f : 104.0f;
+    hints[1].cx = panel_x + (en_ui ? 162.0f : 211.0f); hints[1].tex_idx = 1; hints[1].color = kColorButtonX; hints[1].key = "X";
+    hints[1].zh = "收藏";     hints[1].en = "Fav";   hints[1].label_w = en_ui ? 48.0f : 64.0f;
+    hints[2].cx = panel_x + (en_ui ? 267.0f : 334.0f); hints[2].tex_idx = 2; hints[2].color = kColorButtonY; hints[2].key = "Y";
+    hints[2].zh = "读档";     hints[2].en = "Load";  hints[2].label_w = 64.0f;
+    hints[3].cx = panel_x + (en_ui ? 388.0f : 457.0f); hints[3].tex_idx = 3; hints[3].color = kColorButtonB; hints[3].key = "B";
+    hints[3].zh = "返回";     hints[3].en = "Back";  hints[3].label_w = 64.0f;
+    int hint_count = 4;
     if (in_sidebar_)
     {
-        hints[0].zh = "确认"; hints[0].en = "Select";
-        hints[2].zh = "退出"; hints[2].en = "Exit";
-        hints[1] = hints[2];
+        hints[0].cx = panel_x + 34.0f;
+        hints[0].zh = "确认"; hints[0].en = "Select"; hints[0].label_w = 112.0f;
+        hints[1] = hints[3];
         hints[1].cx = panel_x + 192.0f;
+        hints[1].zh = "退出"; hints[1].en = "Exit";   hints[1].label_w = 68.0f;
+        hint_count = 2;
     }
 
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < hint_count; ++i)
     {
         float key_size = 38.0f;
         float key_y = panel_y + (panel_h - key_size) * 0.5f;
-        if (in_sidebar_ && i == 2) break;
         int tid = hints[i].tex_idx;
         if (btn_tex_[tid] == NULL && !btn_tex_attempted_[tid])
         {
@@ -2309,16 +2444,15 @@ void PosterWall::RenderHints(D3D9Canvas& canvas)
                             DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         }
 
-        float label_w = (i == 0) ? 112.0f : ((i == 1) ? 68.0f : 88.0f);
-        RECT label_rect = { (LONG)(hints[i].cx + 22.0f), (LONG)panel_y + 8,
-                            (LONG)(hints[i].cx + 22.0f + label_w), (LONG)(panel_y + panel_h - 8.0f) };
+        RECT label_rect = { (LONG)(hints[i].cx + 24.0f), (LONG)panel_y + 8,
+                            (LONG)(hints[i].cx + 24.0f + hints[i].label_w), (LONG)(panel_y + panel_h - 8.0f) };
         canvas.DrawText(24, T(hints[i].zh, hints[i].en), label_rect, kColorText,
                         DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     }
 
-    const char* status_text = T("X 收藏/取消   LB/RB 分类   LB+RB 刷新   Back+Y 菜单",
-                                "X Favorite   LB/RB System   LB+RB Refresh   Back+Y Menu");
-    RECT status_rect = { 172, 656, 760, 700 };
+    const char* status_text = T("LB/RB 分类   LB+RB 刷新",
+                                "LB/RB System   LB+RB Refresh");
+    RECT status_rect = { (LONG)kGridX, 656, (LONG)(panel_x - 16.0f), 700 };
     canvas.DrawText(20, status_text, status_rect, kColorTextMuted,
                     DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 }

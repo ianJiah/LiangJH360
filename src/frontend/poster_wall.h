@@ -145,7 +145,7 @@ private:
     int         scanlines_enabled_; /* 0 = 关, 1 = 开 */
     int         ui_sound_enabled_;  /* 0 = 关, 1 = 开 */
     int         sidebar_sel_;       /* 侧栏光标：机种、最近、收藏、Xbox 设置入口 */
-    int         sidebar_first_;   /* 保留原有十行高度，随光标滚动 */
+    int         sidebar_first_;   /* 左侧栏最多显示五行，随光标滚动 */
     bool        settings_open_;   /* 管理员设置页（设计文档 3.2 隐藏高级设置） */
     int         settings_sel_;    /* 设置页菜单项 0~5 */
     bool        save_panel_;      /* Y 键存档缩略图预览面板 */
@@ -186,10 +186,16 @@ private:
     TextureLRUCache cover_cache_;
     IDirect3DTexture9* guide_tex_;
     bool               guide_tex_attempted_;
-    IDirect3DTexture9* btn_tex_[3];           /* 0=A, 1=Y, 2=B */
-    bool               btn_tex_attempted_[3];
+    IDirect3DTexture9* btn_tex_[4];           /* 0=A, 1=X, 2=Y, 3=B */
+    bool               btn_tex_attempted_[4];
     IDirect3DTexture9* platform_tex_[SYS_COUNT];
     bool               platform_tex_attempted_[SYS_COUNT];
+    IDirect3DTexture9* fav_tex_;
+    bool               fav_tex_attempted_;
+    IDirect3DTexture9* recent_tex_;
+    bool               recent_tex_attempted_;
+    IDirect3DTexture9* fav_badge_tex_;
+    bool               fav_badge_tex_attempted_;
     GamepadInput    gamepad_;
     DirRepeater     dir_repeater_;
     UiAudio         ui_audio_;

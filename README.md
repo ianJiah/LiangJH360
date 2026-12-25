@@ -34,27 +34,27 @@
 
 ​	首先是前端主界面：
 
-![主页海报墙与主机分类](docs/images/v12-home.png)
+![主页海报墙与主机分类](docs/images/v17-home.png)
 
 ​	我的收藏：
 
-![收藏游戏列表](docs/images/v12-favorites.png)
+![收藏游戏列表](docs/images/v17-favorites.png)
 
 ​	系统设置：
 
-![语言、画面与音效设置](docs/images/v12-settings.png)
+![语言、画面与音效设置](docs/images/v17-settings.png)
 
 ​	游戏内菜单：
 
-![游戏内悬浮菜单](docs/images/v12-overlay.png)
+![游戏内悬浮菜单](docs/images/v17-overlay.png)
 
 ​	游戏内存档：
 
-![游戏内三个即时存档槽位](docs/images/v12-slot.png)
+![游戏内三个即时存档槽位](docs/images/v17-slot.png)
 
 ​	主界面存档预览：在主页选中游戏后按 **Y** 可以预览三个槽位。选中已有存档的槽位，按 **A** 即可从该进度继续游戏。
 
-![主页存档预览面板](docs/images/v12-saves.png)
+![主页存档预览面板](docs/images/v17-saves.png)
 
 # 游戏添加教程
 

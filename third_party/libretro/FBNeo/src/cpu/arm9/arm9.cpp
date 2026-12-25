@@ -19,16 +19,123 @@
 #include "arm9_intf.h"
 
 // ---------------------------------------------------------------------------
-// Redirect ARM7 memory I/O to ARM9 equivalents BEFORE including arm7core.c
+// Inline fast-path ARM9 memory access (avoids cross-TU calls on every fetch/load/store)
 // ---------------------------------------------------------------------------
-#define Arm7WriteByte         Arm9WriteByte
-#define Arm7WriteWord         Arm9WriteWord
-#define Arm7WriteLong         Arm9WriteLong
-#define Arm7ReadByte          Arm9ReadByte
-#define Arm7ReadWord          Arm9ReadWord
-#define Arm7ReadLong          Arm9ReadLong
-#define Arm7FetchWord         Arm9FetchWord
-#define Arm7FetchLong         Arm9FetchLong
+extern UINT8 **Arm9Membase[3];
+extern void (*Arm9WriteLongHandler)(UINT32, UINT32);
+extern void (*Arm9WriteWordHandler)(UINT32, UINT16);
+extern void (*Arm9WriteByteHandler)(UINT32, UINT8 );
+extern UINT16 (*Arm9ReadWordHandler)(UINT32);
+extern UINT32 (*Arm9ReadLongHandler)(UINT32);
+extern UINT8  (*Arm9ReadByteHandler)(UINT32);
+extern UINT32 Arm9IdleLoopAddr;
+
+#define ARM9_MEM_MASK   0x7FFFFFFFu
+#define ARM9_PAGE_SHIFT 12
+#define ARM9_BYTE_AND   0x00FFFu
+#define ARM9_WORD_AND   0x00FFEu
+#define ARM9_LONG_AND   0x00FFCu
+
+static __inline void Arm9FastWriteByte(UINT32 addr, UINT8 data)
+{
+	addr &= ARM9_MEM_MASK;
+	UINT8 *page = Arm9Membase[1][addr >> ARM9_PAGE_SHIFT];
+	if (page != NULL) {
+		page[addr & ARM9_BYTE_AND] = data;
+		return;
+	}
+	if (Arm9WriteByteHandler) Arm9WriteByteHandler(addr, data);
+}
+
+static __inline void Arm9FastWriteWord(UINT32 addr, UINT16 data)
+{
+	addr &= ARM9_MEM_MASK;
+	UINT8 *page = Arm9Membase[1][addr >> ARM9_PAGE_SHIFT];
+	if (page != NULL) {
+		*((UINT16*)(page + (addr & ARM9_WORD_AND))) = BURN_ENDIAN_SWAP_INT16(data);
+		return;
+	}
+	if (Arm9WriteWordHandler) Arm9WriteWordHandler(addr, data);
+}
+
+static __inline void Arm9FastWriteLong(UINT32 addr, UINT32 data)
+{
+	addr &= ARM9_MEM_MASK;
+	UINT8 *page = Arm9Membase[1][addr >> ARM9_PAGE_SHIFT];
+	if (page != NULL) {
+		*((UINT32*)(page + (addr & ARM9_LONG_AND))) = BURN_ENDIAN_SWAP_INT32(data);
+		return;
+	}
+	if (Arm9WriteLongHandler) Arm9WriteLongHandler(addr, data);
+}
+
+static __inline UINT8 Arm9FastReadByte(UINT32 addr)
+{
+	addr &= ARM9_MEM_MASK;
+	UINT8 *page = Arm9Membase[0][addr >> ARM9_PAGE_SHIFT];
+	if (page != NULL) {
+		return page[addr & ARM9_BYTE_AND];
+	}
+	return Arm9ReadByteHandler ? Arm9ReadByteHandler(addr) : 0;
+}
+
+static __inline UINT16 Arm9FastReadWord(UINT32 addr)
+{
+	addr &= ARM9_MEM_MASK;
+	UINT8 *page = Arm9Membase[0][addr >> ARM9_PAGE_SHIFT];
+	if (page != NULL) {
+		return BURN_ENDIAN_SWAP_INT16(*((UINT16*)(page + (addr & ARM9_WORD_AND))));
+	}
+	return Arm9ReadWordHandler ? Arm9ReadWordHandler(addr) : 0;
+}
+
+static __inline UINT32 Arm9FastReadLong(UINT32 addr)
+{
+	addr &= ARM9_MEM_MASK;
+	UINT8 *page = Arm9Membase[0][addr >> ARM9_PAGE_SHIFT];
+	if (page != NULL) {
+		return BURN_ENDIAN_SWAP_INT32(*((UINT32*)(page + (addr & ARM9_LONG_AND))));
+	}
+	return Arm9ReadLongHandler ? Arm9ReadLongHandler(addr) : 0;
+}
+
+static __inline UINT16 Arm9FastFetchWord(UINT32 addr)
+{
+	addr &= ARM9_MEM_MASK;
+	if (addr == Arm9IdleLoopAddr) {
+		Arm9RunEndEatCycles();
+	}
+	UINT8 *page = Arm9Membase[2][addr >> ARM9_PAGE_SHIFT];
+	if (page != NULL) {
+		return BURN_ENDIAN_SWAP_INT16(*((UINT16*)(page + (addr & ARM9_WORD_AND))));
+	}
+	return Arm9ReadWordHandler ? Arm9ReadWordHandler(addr) : 0;
+}
+
+static __inline UINT32 Arm9FastFetchLong(UINT32 addr)
+{
+	addr &= ARM9_MEM_MASK;
+	if (addr == Arm9IdleLoopAddr) {
+		Arm9RunEndEatCycles();
+	}
+	UINT8 *page = Arm9Membase[2][addr >> ARM9_PAGE_SHIFT];
+	if (page != NULL) {
+		return BURN_ENDIAN_SWAP_INT32(*((UINT32*)(page + (addr & ARM9_LONG_AND))));
+	}
+	return Arm9ReadLongHandler ? Arm9ReadLongHandler(addr) : 0;
+}
+
+// ---------------------------------------------------------------------------
+// Redirect ARM7 memory I/O to inline ARM9 fast paths BEFORE including arm7core.c
+// ---------------------------------------------------------------------------
+#define Arm7WriteByte         Arm9FastWriteByte
+#define Arm7WriteWord         Arm9FastWriteWord
+#define Arm7WriteLong         Arm9FastWriteLong
+#define Arm7ReadByte          Arm9FastReadByte
+#define Arm7ReadWord          Arm9FastReadWord
+#define Arm7ReadLong          Arm9FastReadLong
+#define Arm7FetchWord         Arm9FastFetchWord
+#define Arm7FetchLong         Arm9FastFetchLong
 #define Arm7RunEndEatCycles   Arm9RunEndEatCycles
 
 // ---------------------------------------------------------------------------

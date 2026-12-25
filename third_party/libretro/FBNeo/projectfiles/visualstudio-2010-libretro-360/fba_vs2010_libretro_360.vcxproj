@@ -6789,7 +6789,7 @@
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <TrapIntegerDividesOptimization>true</TrapIntegerDividesOptimization>
       <InlineAssemblyOptimization>true</InlineAssemblyOptimization>
-      <InlineFunctionExpansion>Default</InlineFunctionExpansion>
+      <InlineFunctionExpansion>AnySuitable</InlineFunctionExpansion>
       <EnableFiberSafeOptimizations>false</EnableFiberSafeOptimizations>
       <WholeProgramOptimization>false</WholeProgramOptimization>
     </ClCompile>

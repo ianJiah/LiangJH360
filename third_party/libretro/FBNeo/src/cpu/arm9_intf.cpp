@@ -19,17 +19,26 @@
 #define WRITE	1
 #define FETCH	2
 
-static UINT8 **membase[3];
+UINT8 **Arm9Membase[3] = { NULL, NULL, NULL };
 
-static void (*pWriteLongHandler)(UINT32, UINT32) = NULL;
-static void (*pWriteWordHandler)(UINT32, UINT16) = NULL;
-static void (*pWriteByteHandler)(UINT32, UINT8 ) = NULL;
+void (*Arm9WriteLongHandler)(UINT32, UINT32) = NULL;
+void (*Arm9WriteWordHandler)(UINT32, UINT16) = NULL;
+void (*Arm9WriteByteHandler)(UINT32, UINT8 ) = NULL;
 
-static UINT16 (*pReadWordHandler)(UINT32) = NULL;
-static UINT32 (*pReadLongHandler)(UINT32) = NULL;
-static UINT8  (*pReadByteHandler)(UINT32) = NULL;
+UINT16 (*Arm9ReadWordHandler)(UINT32) = NULL;
+UINT32 (*Arm9ReadLongHandler)(UINT32) = NULL;
+UINT8  (*Arm9ReadByteHandler)(UINT32) = NULL;
 
-static UINT32 Arm9IdleLoop = ~0;
+UINT32 Arm9IdleLoopAddr = ~0;
+
+#define membase Arm9Membase
+#define pWriteLongHandler Arm9WriteLongHandler
+#define pWriteWordHandler Arm9WriteWordHandler
+#define pWriteByteHandler Arm9WriteByteHandler
+#define pReadWordHandler Arm9ReadWordHandler
+#define pReadLongHandler Arm9ReadLongHandler
+#define pReadByteHandler Arm9ReadByteHandler
+#define Arm9IdleLoop Arm9IdleLoopAddr
 
 extern void arm9_set_irq_line(INT32 irqline, INT32 state);
 

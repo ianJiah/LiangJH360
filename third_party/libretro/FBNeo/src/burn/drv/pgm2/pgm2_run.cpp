@@ -1247,6 +1247,18 @@ static inline UINT32 pgm2ReadLongDirect(UINT32 addr)
 {
     addr &= 0x7FFFFFFF; // IGS036 uses 31-bit address bus; mask bit 31
 
+    // Main RAM 0x20000000-0x2007FFFF (checked first: speedhack page hits here frequently)
+    if (addr >= 0x20000000 && addr <= 0x2007FFFF) {
+        UINT32 v = BURN_ENDIAN_SWAP_INT32(*(UINT32*)(Pgm2ArmRAM + (addr - 0x20000000)));
+        UINT32 aligned = addr & ~3;
+        if ((Pgm2SpeedHackAddr[0] && aligned == Pgm2SpeedHackAddr[0]) ||
+            (Pgm2SpeedHackAddr[1] && aligned == Pgm2SpeedHackAddr[1]))
+        {
+            checkSpeedhack(addr, v);
+        }
+        return v;
+    }
+
     // External Flash ROM 0x10000000-0x10FFFFFF (pgm2_rom_map)
     if (addr >= 0x10000000 && addr <= 0x10FFFFFF) {
         UINT32 off = addr - 0x10000000;
@@ -1256,13 +1268,6 @@ static inline UINT32 pgm2ReadLongDirect(UINT32 addr)
         UINT32 b3 = (off + 3 < (UINT32)Pgm2ArmROMLen) ? Pgm2ArmROM[off + 3] : 0;
         
         return b0 | (b1 << 8) | (b2 << 16) | (b3 << 24);
-    }
-
-    // Main RAM 0x20000000-0x2007FFFF
-    if (addr >= 0x20000000 && addr <= 0x2007FFFF) {
-        UINT32 v = BURN_ENDIAN_SWAP_INT32(*(UINT32*)(Pgm2ArmRAM + (addr - 0x20000000)));
-		checkSpeedhack(addr, v);
-		return v;
     }
 
     // Sprite OAM 0x30000000-0x30001FFF (8KB, matches MAME pgm2_map)

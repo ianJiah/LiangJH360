@@ -115,6 +115,7 @@ LiangJH360 $Version 使用与目录存放说明
    - PS1 虚拟记忆卡：统一保存于 data\saves\core_psx\Memcard1.mcd 与 Memcard2.mcd，多碟游戏共用同一套记忆卡存档。
 
 5. 金手指导入说明（data\cheats\）
+   - 中英双语字段（兼容 RetroArch）：支持在同一 .cht 内同时保存 cheatN_desc（标准/英文原文）、可选 cheatN_desc_zh（简体中文）与可选 cheatN_desc_en（英文覆盖）；游戏内悬浮菜单按当前界面语言自动切换，缺失时自动回退到 cheatN_desc。
    - 推荐直接打开 Windows 工具 LiangJH360-Organizer.exe，切到「导入金手指」标签页，拖入单个 .cht、整个金手指文件夹或 MAME cheat.dat，工具会自动按英文短名、games.txt 中文名与内置索引匹配、转为 UTF-8，并默认将英文描述翻译为中文（覆盖前自动备份 .cht.bak）；整理游戏时也可同时导入同名 .cht。
    - 支持 RetroArch 标准 .cht 文本格式（同时兼容 cheatN_code 与 handler=2 内存直写条目 cheatN_address / cheatN_value，自动识别 UTF-8 BOM 及 Windows / Xbox 端 GBK 编码中文描述）。
    - 手动放置路径（按以下优先级自动探测，文件名与 ROM 短名一致；GB / GBC 建议放在各自平台目录，避免与共用 core_gba 的同名游戏冲突）：

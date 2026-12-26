@@ -56,7 +56,7 @@ public:
     GamepadInput();
     InputSnapshot Poll(bool* connected);
 
-    static const int kDeadZone; /* 8000 */
+    static const int kDeadZone; /* 10000 */
 };
 
 /*

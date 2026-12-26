@@ -221,6 +221,16 @@ PS1 镜像压缩：`powershell -ExecutionPolicy Bypass -File tools/convert_psx_t
   - GBA（可选）：`system/gba_bios.bin`（缺失时自动使用内置 HLE）
 - **速查卡入口**：在前端「设置」页或游戏内悬浮菜单「画面与辅助」中打开「手柄速查」，可随时查看 6 组大字高频操作。
 
+# 分支约定与文档导航
+
+- **分支策略**：
+  - `main`：稳定发布主线，与远端 `origin/main` 严格对齐，仅合入经验证的提交与版本 Tag（历史旧分叉提交 `a03fe0ce` 已永久留存于备份 Tag `backup/local-main-pre-v2`）。
+  - `test`：日常开发与回归验证分支，确认通过后快进推送至 `origin/main` 并同步对齐本地 `main`。
+- **常用文档与发布记录**：
+  - [使用说明](docs/使用说明.md) ｜ [游戏添加教程](docs/游戏添加教程.md) ｜ [v2.0.0 开发与发布计划](docs/liangjh360_v2_0_0.md)
+  - 历史发布记录：[v1.5](docs/发布记录/v1.5.md) ｜ [v1.6](docs/发布记录/v1.6.md) ｜ [v1.7](docs/发布记录/v1.7.md) ｜ [v1.8](docs/发布记录/v1.8.md) ｜ [v1.9](docs/发布记录/v1.9.md)
+  - *早期设计文档、开发进度文档与迁移指南已于文首标注「历史文档，已归档」，仅用于历史追溯。*
+
 # 许可
 
 - 前端与共享启动器采用 **AGPL-3.0**（与上游 [Salvia](https://github.com/danibiker/Salvia) 一致），详见根目录 [LICENSE](LICENSE)。

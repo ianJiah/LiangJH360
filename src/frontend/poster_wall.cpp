@@ -2893,7 +2893,7 @@ void PosterWall::RenderSettings(D3D9Canvas& canvas)
     item_texts[6] = T("返回海报墙", "Back to poster wall");
 
     const char* item_values[7];
-    item_values[0] = (language_ == 0) ? T("简体中文", "English") : T("English", "简体中文");
+    item_values[0] = (language_ == 0) ? "简体中文" : "English";
     item_values[1] = AspectModeLabel(aspect_ratio_, language_);
     item_values[2] = (scanlines_enabled_ == 1) ? T("开启", "ON") : T("关闭", "OFF");
     item_values[3] = (ui_sound_enabled_ == 1) ? T("开启", "ON") : T("关闭", "OFF");

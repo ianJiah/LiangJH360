@@ -68,7 +68,7 @@
 
 > **给主机上的旧游戏库追加游戏时，先备份再整理。** 建议把主机上的 `Roms/md/` 和 `assets/covers/md/` 复制到电脑安装目录的相同位置。这样工具可以识别相同内容并沿用旧文件名，保留存档关联。如果电脑上没有完整游戏库，至少先复制主机最新的 `Roms/md/games.txt`，避免回传时覆盖原有标题。
 
-1. **下载工具。** 从 [v1.9 发布页](https://github.com/ianJiah/LiangJH360/releases/tag/v1.9) 下载 `Organizer.zip`，解压后双击 `LiangJH360-Organizer.exe`。
+1. **下载工具。** 从 [v2.0.0 发布页](https://github.com/ianJiah/LiangJH360/releases/tag/v2.0.0) 下载 `Organizer.zip`，解压后双击 `LiangJH360-Organizer.exe`。
 2. **准备游戏。** 新建一个来源文件夹，把 `怒之铁拳.md` 放进去。有封面的话，把 `怒之铁拳.jpg` 也放在同一层。封面可选，支持 PNG、JPG 和 JPEG。工具只读取这一层，每次整理一个平台，不同平台的 ZIP 请分开放。
 3. **选择平台和目录。** 平台选「世嘉 MD」，「游戏来源」选刚才的文件夹，「目标目录」选电脑上的 LiangJH360 根目录，选到能看到 `Roms` 的那一层即可。
 4. **点击「开始整理」。** 查看日志中有没有跳过或失败的项目。工具会保留源文件，给新游戏副本生成英文短名，将中文名写入 `Roms/md/games.txt`，并把同名封面居中裁剪为 256×256 的 PNG。修改已有标题表前，工具会备份为 `games.txt.bak`。
@@ -165,7 +165,7 @@ assets\i18n\*.ini                       多语言文案
 
 `default.xex` 已内嵌 TitleID（`FF4C0360`）、应用名称（`LiangJH360`）与 `64×64` 图标。由于自制软件 TitleID 不在 Xbox Unity 封面库中，且 Aurora 不会直接读取游戏目录内的散装图片，未导入封面时会显示空白/黑色占位图。
 
-1. **准备封面文件**：从 [v1.9 发布页](https://github.com/ianJiah/LiangJH360/releases/tag/v1.9) 下载并解压 `aurora_cover.zip`（或直接使用仓库 `assets/aurora/` 目录）。封面已替换为经典白色 Xbox 360 手柄插画，且不含旧版本号文字。
+1. **准备封面文件**：从 [v2.0.0 发布页](https://github.com/ianJiah/LiangJH360/releases/tag/v2.0.0) 下载并解压 `aurora_cover.zip`（或直接使用仓库 `assets/aurora/` 目录）。封面已替换为经典白色 Xbox 360 手柄插画，且不含旧版本号文字。
 2. **方式一：Aurora CoverFlow 主界面导入（推荐）**
    - **免电脑（U 盘直导）**：将解压后的 PNG 文件拷入 U 盘，在 Aurora 中选中 `LiangJH360`，按 **Y** → **Artwork**，从 U 盘依次选择对应封面图片即可。
    - **PC 批量导入**：使用 **Aurora Asset Editor** 通过 FTP 连接主机，针对 TitleID `FF4C0360` 分别导入以下资产：
@@ -228,7 +228,7 @@ PS1 镜像压缩：`powershell -ExecutionPolicy Bypass -File tools/convert_psx_t
   - `test`：日常开发与回归验证分支，确认通过后快进推送至 `origin/main` 并同步对齐本地 `main`。
 - **常用文档与发布记录**：
   - [使用说明](docs/使用说明.md) ｜ [游戏添加教程](docs/游戏添加教程.md) ｜ [v2.0.0 开发与发布计划](docs/liangjh360_v2_0_0.md)
-  - 历史发布记录：[v1.5](docs/发布记录/v1.5.md) ｜ [v1.6](docs/发布记录/v1.6.md) ｜ [v1.7](docs/发布记录/v1.7.md) ｜ [v1.8](docs/发布记录/v1.8.md) ｜ [v1.9](docs/发布记录/v1.9.md)
+  - 历史发布记录：[v1.5](docs/发布记录/v1.5.md) ｜ [v1.6](docs/发布记录/v1.6.md) ｜ [v1.7](docs/发布记录/v1.7.md) ｜ [v1.8](docs/发布记录/v1.8.md) ｜ [v1.9](docs/发布记录/v1.9.md) ｜ [v2.0.0](docs/发布记录/v2.0.0.md)
   - *早期设计文档、开发进度文档与迁移指南已于文首标注「历史文档，已归档」，仅用于历史追溯。*
 
 # 许可

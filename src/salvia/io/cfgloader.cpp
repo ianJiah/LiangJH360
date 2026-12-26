@@ -28,6 +28,68 @@ std::string CfgLoader::appliedFileJoystick;
 
 const std::string CfgLoader::CONFIGFILE = "salvia.cfg";
 
+namespace {
+std::string normalizeDirPath(const std::string& raw, bool ensureTrailingSep){
+	if (raw.empty())
+		return raw;
+
+	const char sep = Constant::getFileSep()[0];
+	std::string out;
+	out.reserve(raw.size() + 1);
+
+	std::size_t i = 0;
+#ifndef _XBOX
+	/* 保留 Windows UNC 路径开头的 \\ */
+	if (raw.size() >= 2 &&
+		(raw[0] == '\\' || raw[0] == '/') &&
+		(raw[1] == '\\' || raw[1] == '/')){
+		out.push_back(sep);
+		out.push_back(sep);
+		i = 2;
+		while (i < raw.size() && (raw[i] == '\\' || raw[i] == '/'))
+			++i;
+	}
+#endif
+
+	bool prevSep = false;
+	for (; i < raw.size(); ++i){
+		const char c = raw[i];
+		const bool isSep = (c == '\\' || c == '/');
+		if (isSep){
+			if (!prevSep)
+				out.push_back(sep);
+			prevSep = true;
+		} else {
+			out.push_back(c);
+			prevSep = false;
+		}
+	}
+
+	if (ensureTrailingSep){
+		if (!out.empty() && out[out.size() - 1] != sep)
+			out.push_back(sep);
+	} else {
+		/* 去除末尾分隔符，但保留盘符根目录（如 game:\ 或 C:\）及根路径 /。 */
+		while (out.size() > 1 && out[out.size() - 1] == sep){
+			if (out[out.size() - 2] == ':')
+				break;
+			out.erase(out.size() - 1);
+		}
+	}
+	return out;
+}
+
+std::string joinDirPath(const std::string& base, const std::string& child){
+	std::string normBase = normalizeDirPath(base, true);
+	std::size_t start = 0;
+	while (start < child.size() && (child[start] == '\\' || child[start] == '/'))
+		++start;
+	if (start >= child.size())
+		return normBase;
+	return normalizeDirPath(normBase + child.substr(start), false);
+}
+}
+
 CfgLoader::CfgLoader(){
 	sc55ListIndex = -1;
 	mt32ListIndex = -1;
@@ -82,7 +144,7 @@ void CfgLoader::initMainConfig(){
 	configMain[cfg::fullscreen] = cfg::t_cfg_props("fullscreen", false);
 	configMain[cfg::fullscreen].desc = "#The fullscreen mode or window mode";
 
-	configMain[cfg::path_prefix] = cfg::t_cfg_props("path_prefix", dir.getDirActual() + Constant::getFileSep());
+	configMain[cfg::path_prefix] = cfg::t_cfg_props("path_prefix", normalizeDirPath(dir.getDirActual(), true));
 	configMain[cfg::path_prefix].desc = "#Path where the .xex or exe files for each core are stored."
 										"\n#if empty, it will be set to the executable's path";
 
@@ -120,7 +182,7 @@ void CfgLoader::initMainConfig(){
 									"\n#SYNC_TO_VIDEO_ADAPT	2"
 									"\n#SYNC_NONE		3";
 
-	configMain[cfg::libretrosystem] = cfg::t_cfg_props("libretrosystem", dir.getDirActual() + Constant::getFileSep() + "system");
+	configMain[cfg::libretrosystem] = cfg::t_cfg_props("libretrosystem", joinDirPath(dir.getDirActual(), "system"));
 	configMain[cfg::libretrosystem].desc = "#Directory where the libretro bios are stored";
 
 	/* 探测首个可写 data 根目录（兼容只读 game:\ 场景下的 Usb0/Hdd1 回退）。 */
@@ -347,6 +409,10 @@ void CfgLoader::loadMainConfig(){
 		}
 	}
 	filecfg.close();
+
+	/* 兼容旧版 salvia.cfg 中可能残留的 game:\\system 等重复分隔符路径。 */
+	configMain[cfg::path_prefix].valueStr = normalizeDirPath(configMain[cfg::path_prefix].valueStr, true);
+	configMain[cfg::libretrosystem].valueStr = normalizeDirPath(configMain[cfg::libretrosystem].valueStr, false);
 
 	if (fileopened){
 		if (isDebug()) LOG_DEBUG("Loading emulators", "");

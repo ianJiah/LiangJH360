@@ -15,6 +15,8 @@
 // Sonic 1 (pantalla roja).
 struct Cheat {
 	std::string   desc;
+	std::string   desc_zh;
+	std::string   desc_en;
 	std::string   code;
 	bool          enabled;
 	bool          isMemory;
@@ -26,6 +28,13 @@ struct Cheat {
 	Cheat()
 		: enabled(false), isMemory(false), address(0), value(0),
 		  byteWidth(1), bigEndian(false) {}
+
+	// Return description for active UI language; falls back to cheatN_desc for single-language .cht.
+	const std::string& displayDesc(bool prefer_zh) const {
+		if (prefer_zh)
+			return !desc_zh.empty() ? desc_zh : desc;
+		return !desc_en.empty() ? desc_en : desc;
+	}
 };
 
 // Gestor de cheats por juego (singleton, estilo Achievements::instance()).

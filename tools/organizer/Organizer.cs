@@ -373,7 +373,8 @@ class Organizer
             Console.SetError(new StreamWriter(Console.OpenStandardError(),Utf){AutoFlush=true});
             try {
                 bool backup=args.Any(a=>a=="--backup");
-                CheatTranslator.TranslatePath(args[1],backup,Console.WriteLine);
+                bool overwriteZh=args.Any(a=>a=="--overwrite-zh");
+                CheatTranslator.TranslatePath(args[1],backup,overwriteZh,Console.WriteLine);
                 return 0;
             }
             catch(Exception e) { Console.Error.WriteLine(e.Message); return 2; }
@@ -474,6 +475,8 @@ class CheatImporter
     class RawEntry
     {
         public string Desc="";
+        public string DescZh="";
+        public string DescEn="";
         public string Code="";
         public Dictionary<string,string> Extra = new Dictionary<string,string>(CI);
     }
@@ -501,6 +504,8 @@ class CheatImporter
             RawEntry e;
             if(!byIdx.TryGetValue(idx,out e)) byIdx[idx]=e=new RawEntry();
             if(field=="desc") e.Desc=Unquote(val);
+            else if(field=="desc_zh") e.DescZh=Unquote(val);
+            else if(field=="desc_en") e.DescEn=Unquote(val);
             else if(field=="code") e.Code=Unquote(val);
             else if(field=="handler" || field=="address" || field=="value" ||
                     field=="memory_search_size" || field=="big_endian" ||
@@ -530,9 +535,19 @@ class CheatImporter
         {
             RawEntry e=valid[i];
             string desc=String.IsNullOrWhiteSpace(e.Desc)?(e.Code.Length>0?e.Code:"RAM "+e.Extra["address"]):e.Desc;
-            desc=translate?CheatTranslator.Translate(desc):CheatTranslator.DecodeHtmlEntities(desc);
-            desc=desc.Replace("\"","'");
+            desc=CheatTranslator.DecodeHtmlEntities(desc).Trim().Replace("\"","'");
+            string descZh=String.IsNullOrWhiteSpace(e.DescZh)?"":CheatTranslator.DecodeHtmlEntities(e.DescZh).Trim().Replace("\"","'");
+            string descEn=String.IsNullOrWhiteSpace(e.DescEn)?"":CheatTranslator.DecodeHtmlEntities(e.DescEn).Trim().Replace("\"","'");
+            if(translate && !CheatTranslator.ContainsChinese(desc) && !CheatTranslator.ContainsChinese(descZh))
+            {
+                string zh=CheatTranslator.Translate(desc).Replace("\"","'");
+                if(CheatTranslator.ContainsChinese(zh)) descZh=zh;
+            }
             sb.AppendLine("cheat"+i+"_desc = \""+desc+"\"");
+            if(!String.IsNullOrWhiteSpace(descZh))
+                sb.AppendLine("cheat"+i+"_desc_zh = \""+descZh+"\"");
+            if(!String.IsNullOrWhiteSpace(descEn))
+                sb.AppendLine("cheat"+i+"_desc_en = \""+descEn+"\"");
             if(!String.IsNullOrWhiteSpace(e.Code))
             {
                 sb.AppendLine("cheat"+i+"_code = \""+e.Code.Replace("\"","'")+"\"");
@@ -724,9 +739,14 @@ class CheatImporter
             sb.AppendLine("cheats = "+valid.Count);
             for(int i=0;i<valid.Count;i++)
             {
-                string desc=translateCheats?CheatTranslator.Translate(valid[i].Name):CheatTranslator.DecodeHtmlEntities(valid[i].Name);
-                desc=desc.Replace("\"","'");
+                string desc=CheatTranslator.DecodeHtmlEntities(valid[i].Name).Trim().Replace("\"","'");
                 sb.AppendLine("cheat"+i+"_desc = \""+desc+"\"");
+                if(translateCheats && !CheatTranslator.ContainsChinese(desc))
+                {
+                    string zh=CheatTranslator.Translate(desc).Replace("\"","'");
+                    if(CheatTranslator.ContainsChinese(zh))
+                        sb.AppendLine("cheat"+i+"_desc_zh = \""+zh+"\"");
+                }
                 sb.AppendLine("cheat"+i+"_code = \""+String.Join("+",valid[i].Writes.ToArray())+"\"");
             }
             string state=WriteCheatFile(targetRoot,"mame",kv.Key,sb.ToString());

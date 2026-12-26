@@ -23,6 +23,7 @@
 bool g_liangjhCaptureOverlay = false;
 bool g_liangjhSlotTest = false;
 bool g_liangjhGuideTest = false;
+bool g_liangjhCheatTest = false;
 
 namespace
 {
@@ -1428,6 +1429,7 @@ void DrawCheatsPanel(SDL_Surface* surface, int cheat_sel,
     const int row_right_pad = has_scroll ? 16 : 0;
     const int rw = panel_w - 56 - row_right_pad;
     const int desc_max_px = rw - 20 - 20 - state_max_w - 20;
+    const bool prefer_zh = (g_overlay_loaded_lang.compare(0, 2, "zh") == 0);
 
     for (int row = 0; row < visible && (start + row) < total; ++row)
     {
@@ -1444,7 +1446,7 @@ void DrawCheatsPanel(SDL_Surface* surface, int cheat_sel,
         else
             DrawBorderOutline(surface, rx, ry, rw, rh, 12, 0xD6, 0xD2, 0xC8);
 
-        std::string desc = TruncateUtf8ToWidth(small_font, cheats[idx].desc, desc_max_px);
+        std::string desc = TruncateUtf8ToWidth(small_font, cheats[idx].displayDesc(prefer_zh), desc_max_px);
         DrawTextLeftVCenter(surface, small_font,
                             desc.c_str(), rx + 20, ry + rh / 2, text_color);
 
@@ -1586,6 +1588,12 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
     {
         mode = MODE_CONTROLLER_GUIDE;
         g_liangjhGuideTest = false;
+        g_overlay_dirty = true;
+    }
+    if (g_liangjhCheatTest)
+    {
+        mode = MODE_CHEATS;
+        g_liangjhCheatTest = false;
         g_overlay_dirty = true;
     }
 

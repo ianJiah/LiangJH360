@@ -125,6 +125,8 @@ static bool parseCheatKey(const std::string& key, int& idx, std::string& field) 
 
 struct RawCheatEntry {
 	std::string   desc;
+	std::string   descZh;
+	std::string   descEn;
 	std::string   code;
 	bool          hasHandler;
 	unsigned long handler;
@@ -189,6 +191,10 @@ int CheatManager::loadFromFile(const std::string& path) {
 		unsigned long num = 0;
 		if (field == "desc") {
 			entry.desc = decodeCheatDesc(unquote(val));
+		} else if (field == "desc_zh") {
+			entry.descZh = decodeCheatDesc(unquote(val));
+		} else if (field == "desc_en") {
+			entry.descEn = decodeCheatDesc(unquote(val));
 		} else if (field == "code") {
 			entry.code = unquote(val);
 		} else if (field == "handler" && parseUnsigned(val, num)) {
@@ -241,6 +247,8 @@ int CheatManager::loadFromFile(const std::string& path) {
 #endif
 			Cheat c;
 			c.desc = raw.desc.empty() ? raw.code : raw.desc;
+			c.desc_zh = raw.descZh;
+			c.desc_en = raw.descEn;
 			c.code = raw.code;
 			cheats.push_back(c);
 			continue;
@@ -302,6 +310,8 @@ int CheatManager::loadFromFile(const std::string& path) {
 			c.value = raw.value;
 			c.byteWidth = width;
 			c.bigEndian = raw.bigEndian;
+			c.desc_zh = raw.descZh;
+			c.desc_en = raw.descEn;
 			if (!raw.desc.empty()) {
 				c.desc = raw.desc;
 			} else {

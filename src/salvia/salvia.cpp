@@ -163,6 +163,7 @@ static bool g_liangjhLaunchContextRead = false;
 extern bool g_liangjhCaptureOverlay;
 extern bool g_liangjhSlotTest;
 extern bool g_liangjhGuideTest;
+extern bool g_liangjhCheatTest;
 /* 街机核心一键投币脉冲计数（帧数）：倒计时期间对 port 0 注入 JOYPAD_SELECT。 */
 static int g_liangjhCoinPulseFrames = 0;
 static bool liangjhHasPsxBios();
@@ -2943,10 +2944,12 @@ bool loadGameAtStart(int argc, char *argv[]){
                     }
                     if (strcmp(argv[i], "--overlay-test") == 0 ||
                         strcmp(argv[i], "--slot-test") == 0 ||
-                        strcmp(argv[i], "--guide-test") == 0) {
+                        strcmp(argv[i], "--guide-test") == 0 ||
+                        strcmp(argv[i], "--cheat-test") == 0) {
 						g_liangjhCaptureOverlay = true;
 						g_liangjhSlotTest = (strcmp(argv[i], "--slot-test") == 0);
 						g_liangjhGuideTest = (strcmp(argv[i], "--guide-test") == 0);
+						g_liangjhCheatTest = (strcmp(argv[i], "--cheat-test") == 0);
 						gameMenu->processHotkeys(HK_VIEW_MENU);
 						break;
 					}

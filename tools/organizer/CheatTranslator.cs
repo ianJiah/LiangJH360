@@ -777,35 +777,137 @@ static class CheatTranslator
         return DecodeHtmlEntities(rawDesc).Trim();
     }
 
+    public static bool ContainsChinese(string s)
+    {
+        return !String.IsNullOrEmpty(s) && RxChinese.IsMatch(s);
+    }
+
     public static int TranslateChtFile(string path, bool backup, out int totalEntries, out int changedEntries)
+    {
+        return TranslateChtFile(path, backup, false, out totalEntries, out changedEntries);
+    }
+
+    public static int TranslateChtFile(string path, bool backup, bool overwriteZh, out int totalEntries, out int changedEntries)
     {
         totalEntries = 0;
         changedEntries = 0;
         string text = Organizer.ReadTextAuto(path);
         var lines = Regex.Split(text, @"\r\n|\n|\r");
-        var outLines = new List<string>(lines.Length);
-        var rxDesc = new Regex(@"^(\s*cheat\d+_desc\s*=\s*)""(.*)""(\s*)$", RegexOptions.IgnoreCase);
+        var outLines = new List<string>(lines.Length + 16);
+        var rxDesc = new Regex(@"^(\s*cheat(\d+)_desc\s*=\s*)""(.*)""(\s*)$", RegexOptions.IgnoreCase);
+        var rxDescZh = new Regex(@"^(\s*cheat(\d+)_desc_zh\s*=\s*)""(.*)""(\s*)$", RegexOptions.IgnoreCase);
 
+        // 先收集已有的 cheatN_desc_zh，默认保留（避免覆盖人工或离线精翻的中文描述）
+        var existingZh = new Dictionary<int, string>();
+        for (int i = 0; i < lines.Length; i++)
+        {
+            Match mz = rxDescZh.Match(lines[i]);
+            if (mz.Success)
+                existingZh[int.Parse(mz.Groups[2].Value)] = mz.Groups[3].Value;
+        }
+
+        // 双语更新计划：已有 cheatN_desc_zh 行则按索引原地更新，缺失则紧随 cheatN_desc 插入
+        var zhUpdates = new Dictionary<int, string>();
         bool modified = false;
         for (int i = 0; i < lines.Length; i++)
         {
             string line = lines[i];
             if (i == lines.Length - 1 && line.Length == 0)
                 continue;
+
+            Match mz = rxDescZh.Match(line);
+            if (mz.Success)
+            {
+                int zIdx = int.Parse(mz.Groups[2].Value);
+                string oldZh = mz.Groups[3].Value;
+                string newZh;
+                if (zhUpdates.TryGetValue(zIdx, out newZh))
+                {
+                    if (newZh != oldZh)
+                    {
+                        line = mz.Groups[1].Value + "\"" + newZh + "\"" + mz.Groups[4].Value;
+                        modified = true;
+                    }
+                    zhUpdates.Remove(zIdx);
+                }
+                else
+                {
+                    string cleanZh = DecodeHtmlEntities(oldZh).Trim().Replace("\"", "'");
+                    if (cleanZh != oldZh)
+                    {
+                        line = mz.Groups[1].Value + "\"" + cleanZh + "\"" + mz.Groups[4].Value;
+                        modified = true;
+                    }
+                }
+                outLines.Add(line);
+                continue;
+            }
+
             Match m = rxDesc.Match(line);
             if (m.Success)
             {
                 totalEntries++;
-                string orig = m.Groups[2].Value;
-                string zh = Translate(orig).Replace("\"", "'");
-                if (zh != orig)
+                int idx = int.Parse(m.Groups[2].Value);
+                string orig = m.Groups[3].Value;
+                string decoded = DecodeHtmlEntities(orig).Trim().Replace("\"", "'");
+                if (decoded != orig)
+                {
+                    line = m.Groups[1].Value + "\"" + decoded + "\"" + m.Groups[4].Value;
+                    modified = true;
+                }
+                outLines.Add(line);
+
+                // 保留标准 cheatN_desc 为英文原文，译文写入 cheatN_desc_zh，实现中英双语且兼容 RetroArch
+                if (!ContainsChinese(decoded))
+                {
+                    string curZh;
+                    bool hasZh = existingZh.TryGetValue(idx, out curZh) && ContainsChinese(curZh);
+                    if (!hasZh || overwriteZh)
+                    {
+                        string zh = Translate(decoded).Replace("\"", "'");
+                        if (ContainsChinese(zh))
+                        {
+                            if (!existingZh.ContainsKey(idx))
+                            {
+                                outLines.Add("cheat" + idx + "_desc_zh = \"" + zh + "\"");
+                                existingZh[idx] = zh;
+                                changedEntries++;
+                                modified = true;
+                            }
+                            else if (zh != existingZh[idx])
+                            {
+                                // 若旧的 desc_zh 行出现在后面，登记更新；若已出现在前面，直接回写
+                                zhUpdates[idx] = zh;
+                                changedEntries++;
+                            }
+                        }
+                    }
+                }
+                else if (decoded != orig)
                 {
                     changedEntries++;
-                    modified = true;
-                    line = m.Groups[1].Value + "\"" + zh + "\"" + m.Groups[3].Value;
                 }
+                continue;
             }
             outLines.Add(line);
+        }
+
+        // 若存在 cheatN_desc_zh 排在 cheatN_desc 之前的罕见情况，补做一次原地替换
+        if (zhUpdates.Count > 0)
+        {
+            for (int i = 0; i < outLines.Count; i++)
+            {
+                Match mz = rxDescZh.Match(outLines[i]);
+                if (!mz.Success) continue;
+                int zIdx = int.Parse(mz.Groups[2].Value);
+                string newZh;
+                if (zhUpdates.TryGetValue(zIdx, out newZh))
+                {
+                    outLines[i] = mz.Groups[1].Value + "\"" + newZh + "\"" + mz.Groups[4].Value;
+                    modified = true;
+                    zhUpdates.Remove(zIdx);
+                }
+            }
         }
 
         if (modified)
@@ -847,6 +949,11 @@ static class CheatTranslator
 
     public static int TranslatePath(string path, bool backup, Action<string> log)
     {
+        return TranslatePath(path, backup, false, log);
+    }
+
+    public static int TranslatePath(string path, bool backup, bool overwriteZh, Action<string> log)
+    {
         if (!File.Exists(path) && !Directory.Exists(path))
             throw new IOException("找不到金手指路径: " + path);
 
@@ -859,12 +966,12 @@ static class CheatTranslator
         foreach (string f in files)
         {
             int te, ce;
-            changedFiles += TranslateChtFile(f, backup, out te, out ce);
+            changedFiles += TranslateChtFile(f, backup, overwriteZh, out te, out ce);
             totalEntries += te;
             changedEntries += ce;
         }
         if (log != null)
-            log(String.Format("翻译完成：扫描 {0} 个文件，更新 {1} 个文件，条目 {2} / {3} 已中文化/规范化",
+            log(String.Format("双语处理完成：扫描 {0} 个文件，更新 {1} 个文件，条目 {2} / {3} 已写入/更新中文 (cheatN_desc_zh)",
                 files.Length, changedFiles, changedEntries, totalEntries));
         return changedFiles;
     }

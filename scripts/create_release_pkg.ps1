@@ -14,7 +14,7 @@
 param(
     [ValidateSet("pure", "full")]
     [string]$Mode = "pure",
-    [string]$Version = "v1.8"
+    [string]$Version = "v1.9"
 )
 
 $ErrorActionPreference = "Stop"
@@ -69,14 +69,14 @@ LiangJH360 $Version 使用与目录存放说明
    - PS1 虚拟记忆卡：统一保存于 data\saves\core_psx\Memcard1.mcd 与 Memcard2.mcd，多碟游戏共用同一套记忆卡存档。
 
 5. 金手指导入说明（data\cheats\）
-   - 推荐直接打开 Windows 工具 LiangJH360-Organizer.exe，切到「导入金手指」标签页，拖入单个 .cht、整个金手指文件夹或 MAME cheat.dat，工具会自动按英文短名、games.txt 中文名与内置索引匹配并转为 UTF-8（覆盖前自动备份 .cht.bak）；整理游戏时也可同时导入同名 .cht。
-   - 支持 RetroArch 标准 .cht 文本格式（同时兼容 cheatN_code 与 handler=2 内存直写条目 cheatN_address / cheatN_value，自动识别 UTF-8 BOM 及 Windows 端 GBK 编码）。
-   - 手动放置路径（任选其一，文件名与 ROM 短名一致）：
+   - 推荐直接打开 Windows 工具 LiangJH360-Organizer.exe，切到「导入金手指」标签页，拖入单个 .cht、整个金手指文件夹或 MAME cheat.dat，工具会自动按英文短名、games.txt 中文名与内置索引匹配、转为 UTF-8，并默认将英文描述翻译为中文（覆盖前自动备份 .cht.bak）；整理游戏时也可同时导入同名 .cht。
+   - 支持 RetroArch 标准 .cht 文本格式（同时兼容 cheatN_code 与 handler=2 内存直写条目 cheatN_address / cheatN_value，自动识别 UTF-8 BOM 及 Windows / Xbox 端 GBK 编码中文描述）。
+   - 手动放置路径（按以下优先级自动探测，文件名与 ROM 短名一致；GB / GBC 建议放在各自平台目录，避免与共用 core_gba 的同名游戏冲突）：
        data\cheats\<核心名>\<rom_short_name>.cht   （核心名：Nestopia / Genesis Plus GX / mgba / Snes9x / FinalBurn Neo / PCSXR-360）
+       data\cheats\<平台目录>\<rom_short_name>.cht （如 data\cheats\gb\tetris.cht、data\cheats\gbc\tetris.cht、data\cheats\nes\contra.cht）
        data\cheats\<core_key>\<rom_short_name>.cht （core_key：core_nes / core_sega / core_gba / core_snes / core_arcade / core_fba / core_mame / core_psx / core_ngp / core_n64）
-       data\cheats\<平台目录>\<rom_short_name>.cht （如 data\cheats\nes\contra.cht）
        与 ROM 同级目录（如 Roms\nes\contra.cht）
-   - 进入游戏后按 Back + Y / Esc 呼出悬浮菜单 ->【画面与辅助】->【金手指】（暂无金手指时也可进入查看推荐放置路径）：A 开关、X 全部关闭、Y 重新加载、B 返回。
+   - 进入游戏后按 Back + Y / Esc 呼出悬浮菜单 ->【画面与辅助】->【金手指】（暂无金手指时也可进入查看推荐放置路径）：A 开关、LB/RB 翻页、X 全部关闭、Y 重新加载、B 返回。
    - FBNeo、FBA、MAME、NGP 支持每帧写入字节的代码，格式为 CPU编号:地址:数值 或 地址:数值（默认 CPU 0），均为十六进制。多次写入用 + 连接，最多 32 次。
    - NGP 工作内存地址为 4000 至 7FFF。街机请核对驱动和 ROM 版本，只使用已知的 RAM 地址。关闭后停止写入，已修改的数值不会自动还原。
 

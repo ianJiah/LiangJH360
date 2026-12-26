@@ -68,7 +68,7 @@
 
 > **给主机上的旧游戏库追加游戏时，先备份再整理。** 建议把主机上的 `Roms/md/` 和 `assets/covers/md/` 复制到电脑安装目录的相同位置。这样工具可以识别相同内容并沿用旧文件名，保留存档关联。如果电脑上没有完整游戏库，至少先复制主机最新的 `Roms/md/games.txt`，避免回传时覆盖原有标题。
 
-1. **下载工具。** 从 [v1.8 发布页](https://github.com/ianJiah/LiangJH360/releases/tag/v1.8) 下载 `Organizer.zip`，解压后双击 `LiangJH360-Organizer.exe`。
+1. **下载工具。** 从 [v1.9 发布页](https://github.com/ianJiah/LiangJH360/releases/tag/v1.9) 下载 `Organizer.zip`，解压后双击 `LiangJH360-Organizer.exe`。
 2. **准备游戏。** 新建一个来源文件夹，把 `怒之铁拳.md` 放进去。有封面的话，把 `怒之铁拳.jpg` 也放在同一层。封面可选，支持 PNG、JPG 和 JPEG。工具只读取这一层，每次整理一个平台，不同平台的 ZIP 请分开放。
 3. **选择平台和目录。** 平台选「世嘉 MD」，「游戏来源」选刚才的文件夹，「目标目录」选电脑上的 LiangJH360 根目录，选到能看到 `Roms` 的那一层即可。
 4. **点击「开始整理」。** 查看日志中有没有跳过或失败的项目。工具会保留源文件，给新游戏副本生成英文短名，将中文名写入 `Roms/md/games.txt`，并把同名封面居中裁剪为 256×256 的 PNG。修改已有标题表前，工具会备份为 `games.txt.bak`。
@@ -159,7 +159,28 @@ assets\db\games_index.dat               中文标题索引（crc32,short_name,ti
 assets\i18n\*.ini                       多语言文案
 ```
 
-> Aurora 主页部署：将 `build/bin/Xbox360/Release/` 改名为 `LiangJH360` 放到 `Hdd1:\LiangJH360\`，Aurora 扫描根目录时仅显示 `default.xex` 一项（同级 `core_*.xex` 自动忽略）。`assets/aurora/` 附带完整 Aurora CoverFlow 封面、横幅与背景图。
+> Aurora 主页部署：将 `build/bin/Xbox360/Release/` 改名为 `LiangJH360` 放到 `Hdd1:\LiangJH360\`，Aurora 扫描根目录时仅显示 `default.xex` 一项（同级 `core_*.xex` 自动忽略）。封面资产位于仓库 `assets/aurora/`（发布页亦提供 `aurora_cover.zip`），按下方教程导入即可显示。
+
+## Xbox 360 封面导入教程（Aurora / 原生桌面）
+
+`default.xex` 已内嵌 TitleID（`FF4C0360`）、应用名称（`LiangJH360`）与 `64×64` 图标。由于自制软件 TitleID 不在 Xbox Unity 封面库中，且 Aurora 不会直接读取游戏目录内的散装图片，未导入封面时会显示空白/黑色占位图。
+
+1. **准备封面文件**：从 [v1.9 发布页](https://github.com/ianJiah/LiangJH360/releases/tag/v1.9) 下载并解压 `aurora_cover.zip`（或直接使用仓库 `assets/aurora/` 目录）。封面已替换为经典白色 Xbox 360 手柄插画，且不含旧版本号文字。
+2. **方式一：Aurora CoverFlow 主界面导入（推荐）**
+   - **免电脑（U 盘直导）**：将解压后的 PNG 文件拷入 U 盘，在 Aurora 中选中 `LiangJH360`，按 **Y** → **Artwork**，从 U 盘依次选择对应封面图片即可。
+   - **PC 批量导入**：使用 **Aurora Asset Editor** 通过 FTP 连接主机，针对 TitleID `FF4C0360` 分别导入以下资产：
+
+| Aurora 槽位 | 文件名 | 尺寸 |
+|---|---|---|
+| Boxart（3D 盒装全封面） | `aurora_boxart_900x600.png` | 900×600 |
+| Front Cover（正面封面） | `aurora_front_600x840.png` | 600×840 |
+| Background（详情背景） | `aurora_bg_1280x720.png` | 1280×720 |
+| Banner（横幅） | `aurora_banner_420x95.png` | 420×95 |
+| Icon（图标） | `aurora_icon_64.png` | 64×64 |
+
+3. **方式二：原生 Xbox 360 桌面快捷方式**
+   - 使用 PC 工具 **QuickBoot** 或 **Shortcut360**，创建指向 `Hdd1:\LiangJH360\default.xex` 的 `CON` 快捷启动容器，封面选择 `xbox_cover_256.png`（或 `aurora_front_600x840.png`）。
+   - 将生成的快捷方式拷贝至 `Hdd1:\Content\0000000000000000\FF4C0360\` 即可在原生桌面看到带封面的磁贴。
 
 封面批量生成：`python tools/make_covers.py <源图目录> <输出目录>`（需 Pillow，输出 256x256 PNG，文件名 = short_name）。
 

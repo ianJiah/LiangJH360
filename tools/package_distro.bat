@@ -2,7 +2,7 @@
 setlocal enabledelayedexpansion
 chcp 65001 >nul
 rem ============================================================
-rem LiangJH360 v1.8 一键打包脚本（FC / MD / GBA / SFC / 街机 / PS1 / NGP / N64 十二分类版）
+rem LiangJH360 v1.9 一键打包脚本（FC / MD / GBA / SFC / 街机 / PS1 / NGP / N64 十二分类版）
 rem 用法：tools\package_distro.bat [--skip-build]
 rem 职责：
 rem   1. 双端前端 + 十核心构建（Release=core_sega / Release_Nestopia=core_nes / Release_mgba=core_gba / Release_Snes9x_latest=core_snes / Release_finalburn=core_arcade / Release_fbanext=core_fba / Release_mame=core_mame / Release_pcsxr_360=core_psx / Release_beetle_ngp=core_ngp / Release_xbox64=core_n64）

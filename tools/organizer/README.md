@@ -12,8 +12,10 @@ NGP 和 NGPC 共用 ngp 目录（.ngp、.ngc、.ngpc、.npc），N64 使用 n64 
 
 ## 金手指导入
 
-- **整理游戏时顺带导入**：勾选「同时导入同名金手指 (.cht)」（默认开启），将 `魂斗罗.cht` 与游戏放在同一层，工具会自动转为 UTF-8 并写入 `data/cheats/<核心键>/<短名>.cht`。
-- **独立「导入金手指」标签页**：支持选择或直接拖入单个 `.cht`、整个 `.cht` 文件夹，或 MAME `cheat.dat`。工具会自动识别 UTF-8 / BOM / GBK 编码，按英文短名、`games.txt` 中文名和 `assets/db/games_index.dat` 匹配已导入的游戏（优先 GameShark / Game Genie，自动跳过 Game Buster），覆盖前备份为 `.cht.bak`。选择 `cheat.dat` 时仅导出 `Roms/mame/` 中已存在的街机游戏。
-- 命令行模式：`LiangJH360-Organizer.exe --import-cheats <平台或 all> <文件或目录> <LiangJH360 根目录>`。
+- **整理游戏时顺带导入**：勾选「同时导入同名金手指 (.cht)」（默认开启），将 `魂斗罗.cht` 与游戏放在同一层，工具会自动转为 UTF-8 并写入 `data/cheats/<目标目录>/<短名>.cht`（GB / GBC 分别写入 `gb/`、`gbc/` 目录，避免共用 `core_gba` 时同名游戏冲突）。
+- **独立「导入金手指」标签页**：支持选择或直接拖入单个 `.cht`、整个 `.cht` 文件夹，或 MAME `cheat.dat`。工具会自动识别 UTF-8 / BOM / GBK 编码，按英文短名、`games.txt` 中文名和 `assets/db/games_index.dat` 匹配已导入的游戏（优先 GameShark / Game Genie，自动跳过 Game Buster），默认勾选「自动将英文金手指描述翻译为中文」（内置 `cheat_zh_dict.txt` 词典并自动解码 HTML 转义符），覆盖前备份为 `.cht.bak`。选择 `cheat.dat` 时仅导出 `Roms/mame/` 中已存在的街机游戏。
+- 命令行模式：
+  - 导入：`LiangJH360-Organizer.exe --import-cheats <平台或 all> <文件或目录> <LiangJH360 根目录> [--no-translate]`
+  - 单独翻译：`LiangJH360-Organizer.exe --translate-cheats <文件或目录> [--backup]`
 
 开发者可在 PowerShell 运行 tools/organizer/build.ps1 构建，再运行 tools/organizer/test.ps1 验证。

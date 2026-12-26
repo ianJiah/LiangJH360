@@ -436,6 +436,8 @@ int main(int argc, char* argv[])
     bool test_shape_degenerate = false;
     bool test_encoding = false;
     bool test_p2 = false;
+    bool open_settings = false;
+    bool open_guide = false;
 
 #ifndef _XBOX
     for (int i = 1; i < argc; ++i)
@@ -486,6 +488,10 @@ int main(int argc, char* argv[])
             test_encoding = true;
         else if (strcmp(argv[i], "--test-p2") == 0)
             test_p2 = true;
+        else if (strcmp(argv[i], "--open-settings") == 0)
+            open_settings = true;
+        else if (strcmp(argv[i], "--open-guide") == 0)
+            open_guide = true;
         else if (strcmp(argv[i], "--launch-context") == 0)
             ++i;
         else
@@ -647,6 +653,10 @@ int main(int argc, char* argv[])
     wall.SetShapeProbe(shape_probe);
     wall.SetDiagnostics(dump_launch);
     wall.SetInputLog(input_log);
+    if (open_guide)
+        wall.OpenSettings(true);
+    else if (open_settings)
+        wall.OpenSettings(false);
 
     if (auto_launch)
         wall.LaunchFocusedGame();

@@ -1058,7 +1058,8 @@ bool Joystick::pollKeys(int gameStatus){
                         const int idxNeg = axis << 1;      // axis * 2
                         const int idxPos = idxNeg | 1;     // axis * 2 + 1
                         const Sint16 val = event.jaxis.value;
-                        const int padDeadzone = (gameStatus == EMU_MENU_OVERLAY && deadzone < 8000) ? 8000 : deadzone;
+                        /* 与 Constant::DEADZONE / 前端 GamepadInput::kDeadZone 统一（10000），避免老化手柄在悬浮菜单漂移误触。 */
+                        const int padDeadzone = (gameStatus == EMU_MENU_OVERLAY && deadzone < DEADZONE) ? DEADZONE : deadzone;
                         bool* axisState = inputs.axis_state[p];
                         const bool wasPos = axisState[idxPos];
                         const bool wasNeg = axisState[idxNeg];

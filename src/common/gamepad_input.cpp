@@ -45,7 +45,8 @@ typedef struct _LJ_XINPUT_STATE
 typedef DWORD (WINAPI *LjXInputGetStateFunc)(DWORD dwUserIndex, LJ_XINPUT_STATE* pState);
 #endif
 
-const int GamepadInput::kDeadZone = 8000;
+/* 与游戏内 Constant::DEADZONE = 10000 统一，降低老化 Xbox 360 手柄漂移误触。 */
+const int GamepadInput::kDeadZone = 10000;
 
 namespace
 {

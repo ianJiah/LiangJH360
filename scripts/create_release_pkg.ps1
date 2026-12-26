@@ -14,13 +14,59 @@
 param(
     [ValidateSet("pure", "full")]
     [string]$Mode = "pure",
-    [string]$Version = "v1.9"
+    [string]$Version = "v1.9",
+    [switch]$CheckOnly
 )
 
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 $ReleaseRoot = Join-Path $Root "build\release"
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+
+function Test-ReleaseConsistency([string]$ExpectedVersion) {
+    $errors = @()
+    $checks = @(
+        @{ File = 'src\frontend\poster_wall.cpp';     Pattern = ('LiangJH360 ' + [regex]::Escape($ExpectedVersion)) },
+        @{ File = 'scripts\create_release_pkg.ps1';   Pattern = ('\[string\]\$Version\s*=\s*"' + [regex]::Escape($ExpectedVersion) + '"') },
+        @{ File = 'tools\package_distro.bat';         Pattern = ('LiangJH360 ' + [regex]::Escape($ExpectedVersion)) },
+        @{ File = 'README.md';                        Pattern = ('releases/tag/' + [regex]::Escape($ExpectedVersion)) },
+        @{ File = 'docs\游戏添加教程.md';             Pattern = ('releases/tag/' + [regex]::Escape($ExpectedVersion)) }
+    )
+    foreach ($c in $checks) {
+        $p = Join-Path $Root $c.File
+        if (!(Test-Path -LiteralPath $p)) {
+            $errors += "Missing version file: $($c.File)"
+            continue
+        }
+        $txt = [System.IO.File]::ReadAllText($p, [System.Text.Encoding]::UTF8)
+        if ($txt -notmatch $c.Pattern) {
+            $errors += "Version mismatch in $($c.File): expected $ExpectedVersion"
+        }
+    }
+    $readmeText = [System.IO.File]::ReadAllText((Join-Path $Root 'README.md'), [System.Text.Encoding]::UTF8)
+    if ($readmeText -match '八个平台|十个平台') {
+        $errors += "README.md contains stale platform count (use '10 核心 / 12 平台')"
+    }
+    if ($readmeText -match '\(GPL-3\.0\)') {
+        $errors += "README.md contains conflicting GPL-3.0 wording (LICENSE is AGPL-3.0)"
+    }
+    if ($readmeText -notmatch 'AGPL-3\.0') {
+        $errors += "README.md missing AGPL-3.0 license statement"
+    }
+    foreach ($req in @('LICENSE', 'THIRD_PARTY_NOTICES.txt')) {
+        if (!(Test-Path -LiteralPath (Join-Path $Root $req))) {
+            $errors += "Missing root compliance file: $req"
+        }
+    }
+    if ($errors.Count -gt 0) {
+        $msg = "Release consistency check FAILED:`n - " + ($errors -join "`n - ")
+        throw $msg
+    }
+    Write-Output "Release consistency check OK ($ExpectedVersion, 5 files, AGPL-3.0, 10 核心 / 12 平台)."
+}
+
+Test-ReleaseConsistency $Version
+if ($CheckOnly) { exit 0 }
 
 $ExcludeFilePatterns = @(
     "*.pdb", "*.ilk", "*.exp", "*.lib", "*.xdb", "*.log",
@@ -80,12 +126,12 @@ LiangJH360 $Version 使用与目录存放说明
    - FBNeo、FBA、MAME、NGP 支持每帧写入字节的代码，格式为 CPU编号:地址:数值 或 地址:数值（默认 CPU 0），均为十六进制。多次写入用 + 连接，最多 32 次。
    - NGP 工作内存地址为 4000 至 7FFF。街机请核对驱动和 ROM 版本，只使用已知的 RAM 地址。关闭后停止写入，已修改的数值不会自动还原。
 
-核心许可见 licenses 目录，源码见 https://github.com/ianJiah/LiangJH360/tree/$Version
+核心许可见根目录 LICENSE（前端 AGPL-3.0）、THIRD_PARTY_NOTICES.txt 及 licenses 目录（10 核心清单与非商业条款声明），源码见 https://github.com/ianJiah/LiangJH360/tree/$Version
 二、真机与快捷键操作
 --------------------
 - 前端选游戏：方向键/左摇杆移动，A 启动，Y 预览 3 槽存档并直达读档，B 返回侧栏，LB/RB 切机种，LB+RB 热刷新列表。
-- 管理员设置：侧栏底部绿色 Xbox 图标按 A 进入（可切换语言、默认 4:3/全屏、怀旧扫描线）。
-- 游戏内悬浮菜单：手柄按 Back + Y/ 键盘按 Esc 呼出（继续游戏 / [街机] 投币 (+1) / [多碟] 换盘 / 保存进度 / 读取进度 / 画面与辅助 / 换个游戏）。
+- 管理员设置与速查卡：侧栏底部绿色 Xbox 图标按 A 进入（可切换语言、默认 4:3/3:2/16:9/全屏、怀旧扫描线、界面音效、打开大字「手柄速查」卡）。
+- 游戏内悬浮菜单：手柄按 Back + Y / 键盘按 Esc 呼出（继续游戏 / [街机] 投币 (+1) / [多碟] 换盘 / 保存进度 / 读取进度 / 画面与辅助 [含金手指与手柄速查] / 换个游戏）。
 - 街机一键投币：手柄在游戏内直接按右摇杆 R3（未按住 Back 时）、或呼出菜单选择【投币 (+1)】，键盘可直接按 5 或 Shift 投币。
 - PS1 多碟换盘：使用 .m3u 启动多碟游戏后，呼出悬浮菜单选择【换盘 (X/N)】即可可视化切换光盘并自动开关仓。
 - 键盘映射：方向键或 WASD 移动，Z=B，X=A，C=Y，V=X，Shift=Select（投币），5=街机快捷投币，Enter=Start，Q/E=L/R，1/2/3/4=L2/R2/L3/R3，F5=即时存档，F7=读档。
@@ -118,12 +164,17 @@ function Export-CleanPackage([string]$SrcDir, [string]$DstDir, [string]$Platform
         Copy-Item -LiteralPath (Join-Path $Root "assets\$sub") -Destination $assets.FullName -Recurse
     }
     Copy-Item -LiteralPath (Join-Path $Root 'LICENSE') -Destination $DstDir
+    Copy-Item -LiteralPath (Join-Path $Root 'THIRD_PARTY_NOTICES.txt') -Destination $DstDir
     $licenses = New-Item -ItemType Directory -Path (Join-Path $DstDir 'licenses')
     $cores = Join-Path $Root 'third_party\libretro'
-    Copy-Item "$cores\beetle-ngp-libretro\COPYING" "$licenses\Beetle-NGP.txt"
-    Copy-Item "$cores\FBNeo\src\license.txt" "$licenses\FBNeo.txt"
-    Copy-Item "$cores\fbanext\src\license.txt" "$licenses\FBA.txt"
-    Copy-Item "$cores\mame-2003-plus\LICENSE.md" "$licenses\MAME-2003-Plus.md"
+    Copy-Item -LiteralPath "$cores\nestopia\COPYING"              -Destination "$licenses\Nestopia.txt"
+    Copy-Item -LiteralPath "$cores\genesis-plus-gx\LICENSE.txt"   -Destination "$licenses\Genesis-Plus-GX.txt"
+    Copy-Item -LiteralPath "$cores\mgba\LICENSE"                  -Destination "$licenses\mGBA.txt"
+    Copy-Item -LiteralPath "$cores\snes9x\LICENSE"                -Destination "$licenses\Snes9x.txt"
+    Copy-Item -LiteralPath "$cores\beetle-ngp-libretro\COPYING"   -Destination "$licenses\Beetle-NGP.txt"
+    Copy-Item -LiteralPath "$cores\FBNeo\src\license.txt"         -Destination "$licenses\FBNeo.txt"
+    Copy-Item -LiteralPath "$cores\fbanext\src\license.txt"       -Destination "$licenses\FBA.txt"
+    Copy-Item -LiteralPath "$cores\mame-2003-plus\LICENSE.md"     -Destination "$licenses\MAME-2003-Plus.md"
     $srcFull = (Resolve-Path $SrcDir).Path
     $files = if ($Mode -eq "full") { Get-ChildItem -Path $srcFull -Recurse -File }
     foreach ($f in $files) {

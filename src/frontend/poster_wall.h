@@ -59,6 +59,7 @@ public:
     void SetLanguage(int language);
     void SetCategory(int category);
     void SetPage(int page);
+    void OpenSettings(bool open_guide = false);
     void SetShapeProbe(bool enable) { shape_probe_ = enable; }
     bool IsShapeProbe() const { return shape_probe_; }
     void ApplyReturnContext(const LaunchContext& ctx);
@@ -112,6 +113,13 @@ private:
     void RenderHints(D3D9Canvas& canvas);
     void RenderToast(D3D9Canvas& canvas);
     void RenderSettings(D3D9Canvas& canvas);
+    void RenderControllerGuide(D3D9Canvas& canvas);
+    void EnsureGuideLocaleLoaded();
+    const char* GuideText(const char* key, const char* fallback_zh, const char* fallback_en) const;
+    void DrawGuideBadge(D3D9Canvas& canvas, float x, float y, float w, float h,
+                        const char* label, D3DCOLOR bg_color, D3DCOLOR fg_color);
+    void DrawGuideBtnIcon(D3D9Canvas& canvas, int btn_idx, float x, float y, float size,
+                          const char* fallback_label, D3DCOLOR fallback_color);
     void RenderSavePanel(D3D9Canvas& canvas);
     void OpenSavePanel();
     void RenderExitConfirm(D3D9Canvas& canvas);
@@ -147,7 +155,9 @@ private:
     int         sidebar_sel_;       /* 侧栏光标：机种、最近、收藏、Xbox 设置入口 */
     int         sidebar_first_;   /* 左侧栏最多显示五行，随光标滚动 */
     bool        settings_open_;   /* 管理员设置页（设计文档 3.2 隐藏高级设置） */
-    int         settings_sel_;    /* 设置页菜单项 0~5 */
+    int         settings_sel_;    /* 设置页菜单项 0~6 */
+    bool        guide_open_;      /* 大字手柄与组合键速查卡 */
+    int         guide_loaded_lang_; /* 已加载速查卡 i18n 的语言（-1 表示未加载） */
     bool        save_panel_;      /* Y 键存档缩略图预览面板 */
     int         save_sel_;        /* 面板槽位 0~2 */
     bool        prev_left_;       /* 左右键边沿检测（面板选择用） */

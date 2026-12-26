@@ -1,6 +1,7 @@
 ﻿#include "poster_wall.h"
 
 #include "core_identity.h"
+#include "locale_manager.h"
 #include "log_util.h"
 #include "pixel_swizzle.h"
 #include "platform_launcher.h"
@@ -684,6 +685,7 @@ PosterWall::PosterWall()
     : category_(0), page_(0), focus_(0), page_count_(1), language_(0),
       aspect_ratio_(0), scanlines_enabled_(0),
       sidebar_sel_(0), sidebar_first_(0), settings_open_(false), settings_sel_(0),
+      guide_open_(false), guide_loaded_lang_(-1),
       save_panel_(false), save_sel_(0), prev_left_(false), prev_right_(false),
       in_sidebar_(false), exit_(false), confirm_exit_(false),
       diagnostics_(false), input_log_(false), shape_probe_(false),
@@ -732,6 +734,8 @@ void PosterWall::Init(IDirect3DDevice9* device, int category, int page,
     sidebar_first_ = 0;
     settings_open_ = false;
     settings_sel_ = 0;
+    guide_open_ = false;
+    guide_loaded_lang_ = -1;
     save_panel_ = false;
     save_sel_ = 0;
     prev_left_ = false;
@@ -870,6 +874,13 @@ void PosterWall::SetPage(int page)
     page_ = page;
     focus_ = 0;
     BuildPage();
+}
+
+void PosterWall::OpenSettings(bool open_guide)
+{
+    settings_open_ = true;
+    settings_sel_ = open_guide ? 4 : 0;
+    guide_open_ = open_guide;
 }
 
 void PosterWall::ApplyReturnContext(const LaunchContext& ctx)
@@ -1647,6 +1658,17 @@ void PosterWall::PollInput()
 
     if (settings_open_)
     {
+        /* 速查卡子页：按 B 或 A 返回设置页，输入绝不穿透到海报墙。 */
+        if (guide_open_)
+        {
+            if (back_edge || accept_edge)
+            {
+                ui_audio_.PlaySfx(UI_SFX_BACK);
+                guide_open_ = false;
+            }
+            return;
+        }
+
         /* 管理员设置页：输入不穿透到底层海报墙。 */
         if (back_edge)
         {
@@ -1686,6 +1708,7 @@ void PosterWall::PollInput()
             }
             else if (settings_sel_ == 3)
             {
+                ui_audio_.PlaySfx(UI_SFX_CONFIRM);
                 ui_sound_enabled_ = (ui_sound_enabled_ == 0) ? 1 : 0;
                 ui_audio_.SetEnabled(ui_sound_enabled_ != 0);
                 if (ui_sound_enabled_ != 0)
@@ -1697,6 +1720,11 @@ void PosterWall::PollInput()
                 toast_timer_ = 1.6f;
             }
             else if (settings_sel_ == 4)
+            {
+                ui_audio_.PlaySfx(UI_SFX_CONFIRM);
+                guide_open_ = true;
+            }
+            else if (settings_sel_ == 5)
             {
                 ui_audio_.PlaySfx(UI_SFX_CONFIRM);
                 RefreshLibrary();
@@ -1718,7 +1746,7 @@ void PosterWall::PollInput()
             settings_sel_ -= 1;
             ui_audio_.PlaySfx(UI_SFX_MOVE);
         }
-        else if (down_edge && settings_sel_ < 5)
+        else if (down_edge && settings_sel_ < 6)
         {
             settings_sel_ += 1;
             ui_audio_.PlaySfx(UI_SFX_MOVE);
@@ -2642,41 +2670,243 @@ void PosterWall::RenderExitConfirm(D3D9Canvas& canvas)
                     DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 }
 
+void PosterWall::EnsureGuideLocaleLoaded()
+{
+    if (guide_loaded_lang_ == language_)
+        return;
+    std::string sep;
+    if (!asset_dir_.empty())
+    {
+        char last = asset_dir_[asset_dir_.size() - 1];
+        if (last != '\\' && last != '/')
+            sep = "\\";
+    }
+    std::string ini_path = asset_dir_ + sep + "assets\\i18n\\" +
+                           ((language_ == 0) ? "zh.ini" : "en.ini");
+    LocaleManager::Instance().Load(ini_path);
+    LocaleManager::Instance().SetLanguage((language_ == 0) ? "zh_CN" : "en_US");
+    guide_loaded_lang_ = language_;
+}
+
+const char* PosterWall::GuideText(const char* key, const char* fallback_zh,
+                                  const char* fallback_en) const
+{
+    static std::string cache;
+    std::string val = LocaleManager::Instance().Get(key);
+    if (!val.empty() && val[0] != '[')
+    {
+        cache = val;
+        return cache.c_str();
+    }
+    return (language_ == 0) ? fallback_zh : fallback_en;
+}
+
+void PosterWall::DrawGuideBadge(D3D9Canvas& canvas, float x, float y, float w, float h,
+                                const char* label, D3DCOLOR bg_color, D3DCOLOR fg_color)
+{
+    canvas.FillRoundedRect(x, y, w, h, h * 0.35f, bg_color);
+    canvas.DrawRoundedRectOutline(x, y, w, h, h * 0.35f, 1.5f,
+                                  D3DCOLOR_XRGB(0xC6, 0xC2, 0xB8));
+    RECT rc = { (LONG)x, (LONG)y, (LONG)(x + w), (LONG)(y + h) };
+    canvas.DrawText(20, label, rc, fg_color, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+}
+
+void PosterWall::DrawGuideBtnIcon(D3D9Canvas& canvas, int btn_idx, float x, float y,
+                                  float size, const char* fallback_label,
+                                  D3DCOLOR fallback_color)
+{
+    static const char* kGuideBtnPaths[4] = {
+        "assets\\ui\\btn_a.png",
+        "assets\\ui\\btn_x.png",
+        "assets\\ui\\btn_y.png",
+        "assets\\ui\\btn_b.png"
+    };
+    if (btn_idx >= 0 && btn_idx < 4)
+    {
+        if (btn_tex_[btn_idx] == NULL && !btn_tex_attempted_[btn_idx])
+        {
+            btn_tex_attempted_[btn_idx] = true;
+            btn_tex_[btn_idx] = LoadUiIconTexture(canvas.Device(), asset_dir_,
+                                                  kGuideBtnPaths[btn_idx]);
+        }
+        if (btn_tex_[btn_idx] != NULL)
+        {
+            canvas.DrawTexture(btn_tex_[btn_idx], x, y, size, size,
+                               D3DCOLOR_ARGB(0xFF, 0xFF, 0xFF, 0xFF));
+            return;
+        }
+    }
+    canvas.FillRoundedRect(x, y, size, size, size * 0.5f, fallback_color);
+    RECT rc = { (LONG)x, (LONG)y, (LONG)(x + size), (LONG)(y + size) };
+    canvas.DrawText(20, fallback_label, rc, D3DCOLOR_XRGB(0xFF, 0xFF, 0xFF),
+                    DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+}
+
+void PosterWall::RenderControllerGuide(D3D9Canvas& canvas)
+{
+    EnsureGuideLocaleLoaded();
+
+    canvas.FillRoundedRect(0.0f, 0.0f, kScreenW, kScreenH, 0.0f,
+                           D3DCOLOR_ARGB(245, 0xF7, 0xF6, 0xF2));
+
+    std::string title_str = GuideText("guide.title", "手柄与组合键速查", "Controller & Shortcut Guide");
+    RECT title_rect = { 80, 28, 1200, 92 };
+    canvas.DrawText(34, title_str.c_str(), title_rect, kColorText,
+                    DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+
+    const float panel_x = 110.0f;
+    const float panel_y = 104.0f;
+    const float panel_w = 1060.0f;
+    const float panel_h = 532.0f;
+    canvas.FillSoftShadowRect(panel_x + 2.0f, panel_y + 5.0f, panel_w - 4.0f, panel_h - 4.0f,
+                              22.0f, 10.0f, D3DCOLOR_ARGB(26, 0, 0, 0));
+    canvas.FillRoundedRect(panel_x, panel_y, panel_w, panel_h, 22.0f, kColorCard);
+
+    static const char* kDescKeys[6] = {
+        "guide.row0.desc", "guide.row1.desc", "guide.row2.desc",
+        "guide.row3.desc", "guide.row4.desc", "guide.row5.desc"
+    };
+    static const char* kFallbackZh[6] = {
+        "呼出 / 关闭游戏内悬浮菜单",
+        "海报墙切换分类 / 金手指快速翻页",
+        "刷新游戏库与外置盘收藏",
+        "收藏游戏 / 预览并读取 3 槽存档",
+        "街机快捷投币（右摇杆按下）",
+        "退出当前游戏返回海报墙"
+    };
+    static const char* kFallbackEn[6] = {
+        "Open / close in-game overlay menu",
+        "Switch system / page cheat list",
+        "Refresh library & external favorites",
+        "Favorite / preview & load 3 save slots",
+        "Arcade quick coin (press right stick)",
+        "Exit game back to poster wall"
+    };
+
+    const D3DCOLOR badge_bg = D3DCOLOR_XRGB(0x2E, 0x33, 0x2F);
+    const D3DCOLOR badge_fg = D3DCOLOR_XRGB(0xFF, 0xFF, 0xFF);
+    const float icon_sz = 44.0f;
+
+    for (int i = 0; i < 6; ++i)
+    {
+        float rx = panel_x + 28.0f;
+        float ry = panel_y + 22.0f + i * 82.0f;
+        float rw = panel_w - 56.0f;
+        float rh = 72.0f;
+        D3DCOLOR row_bg = (i % 2 == 0)
+            ? D3DCOLOR_XRGB(0xF6, 0xF5, 0xF0)
+            : D3DCOLOR_XRGB(0xEF, 0xEC, 0xE6);
+        canvas.FillRoundedRect(rx, ry, rw, rh, 14.0f, row_bg);
+
+        float cy = ry + rh * 0.5f;
+        float bx = rx + 26.0f;
+        float by = cy - 20.0f;
+        float iy = cy - icon_sz * 0.5f;
+        RECT op_rc;
+
+        if (i == 0) /* Back + Y */
+        {
+            DrawGuideBadge(canvas, bx, by, 76.0f, 40.0f, "Back", badge_bg, badge_fg);
+            op_rc.left = (LONG)(bx + 76.0f); op_rc.top = (LONG)ry;
+            op_rc.right = (LONG)(bx + 114.0f); op_rc.bottom = (LONG)(ry + rh);
+            canvas.DrawText(24, "+", op_rc, kColorTextMuted, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            DrawGuideBtnIcon(canvas, 2, bx + 116.0f, iy, icon_sz, "Y", kColorButtonY);
+        }
+        else if (i == 1) /* LB / RB */
+        {
+            DrawGuideBadge(canvas, bx, by, 68.0f, 40.0f, "LB", badge_bg, badge_fg);
+            op_rc.left = (LONG)(bx + 68.0f); op_rc.top = (LONG)ry;
+            op_rc.right = (LONG)(bx + 104.0f); op_rc.bottom = (LONG)(ry + rh);
+            canvas.DrawText(24, "/", op_rc, kColorTextMuted, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            DrawGuideBadge(canvas, bx + 104.0f, by, 68.0f, 40.0f, "RB", badge_bg, badge_fg);
+        }
+        else if (i == 2) /* LB + RB */
+        {
+            DrawGuideBadge(canvas, bx, by, 68.0f, 40.0f, "LB", badge_bg, badge_fg);
+            op_rc.left = (LONG)(bx + 68.0f); op_rc.top = (LONG)ry;
+            op_rc.right = (LONG)(bx + 104.0f); op_rc.bottom = (LONG)(ry + rh);
+            canvas.DrawText(24, "+", op_rc, kColorTextMuted, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            DrawGuideBadge(canvas, bx + 104.0f, by, 68.0f, 40.0f, "RB", badge_bg, badge_fg);
+        }
+        else if (i == 3) /* X / Y */
+        {
+            DrawGuideBtnIcon(canvas, 1, bx + 12.0f, iy, icon_sz, "X", kColorButtonX);
+            op_rc.left = (LONG)(bx + 56.0f); op_rc.top = (LONG)ry;
+            op_rc.right = (LONG)(bx + 94.0f); op_rc.bottom = (LONG)(ry + rh);
+            canvas.DrawText(24, "/", op_rc, kColorTextMuted, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            DrawGuideBtnIcon(canvas, 2, bx + 96.0f, iy, icon_sz, "Y", kColorButtonY);
+        }
+        else if (i == 4) /* R3 */
+        {
+            DrawGuideBadge(canvas, bx + 38.0f, by, 76.0f, 40.0f, "R3", kColorFocus, badge_fg);
+        }
+        else /* Back + Start */
+        {
+            DrawGuideBadge(canvas, bx, by, 76.0f, 40.0f, "Back", badge_bg, badge_fg);
+            op_rc.left = (LONG)(bx + 76.0f); op_rc.top = (LONG)ry;
+            op_rc.right = (LONG)(bx + 114.0f); op_rc.bottom = (LONG)(ry + rh);
+            canvas.DrawText(24, "+", op_rc, kColorTextMuted, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            DrawGuideBadge(canvas, bx + 114.0f, by, 82.0f, 40.0f, "Start", badge_bg, badge_fg);
+        }
+
+        std::string desc = GuideText(kDescKeys[i], kFallbackZh[i], kFallbackEn[i]);
+        RECT desc_rc = { (LONG)(rx + 256.0f), (LONG)ry, (LONG)(rx + rw - 24.0f), (LONG)(ry + rh) };
+        canvas.DrawText(26, desc.c_str(), desc_rc, kColorText,
+                        DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    }
+
+    std::string hint_str = GuideText("guide.hint", "B / A 返回", "B / A Back");
+    RECT hint_rect = { 320, 648, 960, 698 };
+    canvas.DrawText(24, hint_str.c_str(), hint_rect, kColorTextMuted,
+                    DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+}
+
 void PosterWall::RenderSettings(D3D9Canvas& canvas)
 {
     if (!settings_open_)
         return;
 
+    if (guide_open_)
+    {
+        RenderControllerGuide(canvas);
+        return;
+    }
+
+    EnsureGuideLocaleLoaded();
+
     /* 全屏浅色面板：管理员高级设置（默认隐藏，防长辈误触）。 */
     canvas.FillRoundedRect(0.0f, 0.0f, kScreenW, kScreenH, 0.0f,
                            D3DCOLOR_ARGB(240, 0xF7, 0xF6, 0xF2));
 
-    RECT title_rect = { 80, 36, 1200, 98 };
+    RECT title_rect = { 80, 30, 1200, 90 };
     canvas.DrawText(34, T("设置", "Settings"), title_rect, kColorText,
                     DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
-    const char* item_texts[6];
+    std::string guide_item = GuideText("guide.settings.item", "手柄速查", "Controller Guide");
+    const char* item_texts[7];
     item_texts[0] = T("界面语言", "Language");
     item_texts[1] = T("默认画面比例", "Default Aspect Ratio");
     item_texts[2] = T("怀旧扫描线", "Retro Scanlines");
     item_texts[3] = T("界面音效", "UI Sound");
-    item_texts[4] = T("刷新游戏列表", "Refresh game list");
-    item_texts[5] = T("返回海报墙", "Back to poster wall");
+    item_texts[4] = guide_item.c_str();
+    item_texts[5] = T("刷新游戏列表", "Refresh game list");
+    item_texts[6] = T("返回海报墙", "Back to poster wall");
 
-    const char* item_values[6];
+    const char* item_values[7];
     item_values[0] = (language_ == 0) ? T("简体中文", "English") : T("English", "简体中文");
     item_values[1] = AspectModeLabel(aspect_ratio_, language_);
     item_values[2] = (scanlines_enabled_ == 1) ? T("开启", "ON") : T("关闭", "OFF");
     item_values[3] = (ui_sound_enabled_ == 1) ? T("开启", "ON") : T("关闭", "OFF");
-    item_values[4] = T("A 确认", "A OK");
+    item_values[4] = T("A 查看", "A View");
     item_values[5] = T("A 确认", "A OK");
+    item_values[6] = T("A 确认", "A OK");
 
     float panel_w = 680.0f;
     float panel_x = (kScreenW - panel_w) * 0.5f;
-    for (int i = 0; i < 6; ++i)
+    for (int i = 0; i < 7; ++i)
     {
-        float item_y = 112.0f + i * 74.0f;
-        float item_h = 62.0f;
+        float item_y = 104.0f + i * 68.0f;
+        float item_h = 56.0f;
         bool sel = (i == settings_sel_);
 
         canvas.FillRoundedRect(panel_x + 3.0f, item_y + 4.0f, panel_w, item_h, 16.0f,
@@ -2698,15 +2928,15 @@ void PosterWall::RenderSettings(D3D9Canvas& canvas)
         RECT value_rect = { (LONG)(panel_x + panel_w - 230.0f), (LONG)item_y,
                             (LONG)(panel_x + panel_w - 28.0f), (LONG)(item_y + item_h) };
         canvas.DrawText(22, item_values[i], value_rect,
-                        (i <= 3 && sel) ? kColorFocus : kColorTextMuted,
+                        (i <= 4 && sel) ? kColorFocus : kColorTextMuted,
                         DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
     }
 
-    RECT hint_rect = { 320, 575, 960, 625 };
+    RECT hint_rect = { 320, 592, 960, 636 };
     canvas.DrawText(24, T("A 确认 / 切换    B 返回", "A Confirm / Toggle    B Back"), hint_rect,
                     kColorTextMuted, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 
-    RECT ver_rect = { 80, 646, 1200, 692 };
+    RECT ver_rect = { 80, 648, 1200, 692 };
     canvas.DrawText(20, "LiangJH360 v1.9", ver_rect, kColorTextMuted,
                     DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 }

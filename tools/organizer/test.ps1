@@ -149,4 +149,68 @@ if($gbcCht -notmatch 'Infinite Lives PL1' -or $gbcCht -notmatch 'Infinite & Max 
 if($LASTEXITCODE -ne 0){throw "translate-cheats exit $LASTEXITCODE"}
 $gbcAfter = Get-Content $gbcChtPath -Encoding UTF8 -Raw
 if($gbcAfter -notmatch '玩家1 无限生命' -or $gbcAfter -notmatch '选择区域 - 美版'){throw "translate-cheats failed: $gbcAfter"}
+
+# 5. Expanded dictionary high-frequency entries + proper-noun / word-boundary protection
+$regCht = "$cs\regression.cht"
+$regText = @"
+cheats = 25
+cheat0_desc = "Select Fire Element Resistant PL1 - 50%"
+cheat0_code = "0101:01"
+cheat1_desc = "Select Thunder Element Resistan PL2 - Max"
+cheat1_code = "0102:02"
+cheat2_desc = "Select Player Size PL1 - Big"
+cheat2_code = "0103:03"
+cheat3_desc = "Select 1st Item PL1 - 3"
+cheat3_code = "0104:04"
+cheat4_desc = "Select Starting Lap (Buggy) - 2"
+cheat4_code = "0105:05"
+cheat5_desc = "Sound Test (Use In Test Mode) - 107"
+cheat5_code = "0106:06"
+cheat6_desc = "Always Have Power Up"
+cheat6_code = "0107:07"
+cheat7_desc = "Start on Level 5"
+cheat7_code = "0108:08"
+cheat8_desc = "Have Maximum STR"
+cheat8_code = "0109:09"
+cheat9_desc = "Enable Hard Mode"
+cheat9_code = "010A:0A"
+cheat10_desc = "Never Get Dizzied"
+cheat10_code = "010B:0B"
+cheat11_desc = "Select Character - Ryu"
+cheat11_code = "010C:0C"
+cheat12_desc = "Infinite Cutman"
+cheat12_code = "010D:0D"
+cheat13_desc = "Easy Gerdenheim3"
+cheat13_code = "010E:0E"
+cheat14_desc = "Start on Round 2 - Riverside"
+cheat14_code = "010F:0F"
+cheat15_desc = "Infinite Classics"
+cheat15_code = "0110:10"
+cheat16_desc = "Inventory Modifier Slot 3"
+cheat16_code = "0111:11"
+cheat17_desc = "Extra Life Every 50 Coins"
+cheat17_code = "0112:12"
+cheat18_desc = "Timer Starts At 400"
+cheat18_code = "0113:13"
+cheat19_desc = "Score always set to 0 PL1"
+cheat19_code = "0114:14"
+cheat20_desc = "Infinite Lives (2-Player Game) PL2"
+cheat20_code = "0115:15"
+cheat21_desc = "Always Have Helmet PL1"
+cheat21_code = "0116:16"
+cheat22_desc = "1 Hit Kills Bosses"
+cheat22_code = "0117:17"
+cheat23_desc = "Enemy Health Mod 5"
+cheat23_code = "0118:18"
+cheat24_desc = "Rapid Fire - Shot PL1"
+cheat24_code = "0119:19"
+"@
+Set-Content $regCht $regText -Encoding UTF8
+& $exe --translate-cheats $regCht --backup | Out-Host
+if($LASTEXITCODE -ne 0){throw "regression translate-cheats exit $LASTEXITCODE"}
+if(!(Test-Path "$regCht.bak")){throw "missing backup from --translate-cheats --backup"}
+$regOut = Get-Content $regCht -Encoding UTF8 -Raw
+foreach($want in '玩家1 选择火元素抗性 - 50%','玩家2 选择雷元素抗性 - 最大','玩家1 选择玩家体型 - 大','玩家1 选择第1道具 - 3','选择起始圈数(有缺陷) - 2','音效测试 - 107','始终拥有强化道具','从第 5 关开始','拥有最大力量','启用困难模式','永不眩晕','选择角色 - Ryu','Infinite Cutman','Easy Gerdenheim3','Start on Round 2 - Riverside','Infinite Classics','背包栏 3 修改','每 50 硬币加一命','计时器初始值 400','玩家1 分数始终为 0','玩家2 无限生命 (双人模式)','玩家1 始终拥有头盔','一击必杀头目','敌人血量修改 5','玩家1 自动连发 - 射击'){
+    if($regOut -notmatch [regex]::Escape($want)){throw "regression missing '$want' in: $regOut"}
+}
 'PASS'

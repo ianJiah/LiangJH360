@@ -1,0 +1,150 @@
+LiangJH360 Third-Party Notices & Core License Inventory
+========================================================
+
+This project uses a multi-executable process relay architecture on both
+Xbox 360 (.xex) and Windows (.exe). The frontend and each of the 10 emulator
+cores run as separate standalone processes launched via XLaunchNewImage
+(Xbox 360) or CreateProcess (Windows).
+
+Neither this repository nor its pure release packages contain any game ROMs,
+BIOS files, or copyrighted game assets.
+
+------------------------------------------------------------------------
+1. Frontend & Shared Launcher (default.xex / LiangJH360.exe)
+------------------------------------------------------------------------
+- Project:    LiangJH360
+- Repository: https://github.com/ianJiah/LiangJH360
+- Upstream:   danibiker/Salvia (https://github.com/danibiker/Salvia)
+- License:    GNU Affero General Public License v3.0 (AGPL-3.0)
+- Text:       LICENSE (repository and release package root)
+
+------------------------------------------------------------------------
+2. Emulator Cores (10 Cores / 12 Platform Directories)
+------------------------------------------------------------------------
+
+[1] core_nes  (FC / NES -> Roms/nes/)
+- Component:  Nestopia (nestopia-libretro / Nestopia JG fork)
+- Upstream:   https://github.com/libretro/nestopia
+              https://gitlab.com/jgemu/nestopia
+- Copyright:  Copyright (c) 2003-2008 Martin Freij
+              Copyright (c) 2008-2018 Nestopia UE Contributors
+              Copyright (c) 2020-2024 Rupert Carmichael
+              nes_ntsc: Copyright (c) 2006-2007 Shay Green (LGPL-2.1-or-later)
+- License:    GPL-2.0-or-later
+- Text:       licenses/Nestopia.txt (from third_party/libretro/nestopia/COPYING)
+
+[2] core_sega  (SEGA MD -> Roms/md/)
+- Component:  Genesis Plus GX
+- Upstream:   https://github.com/ekeeke/Genesis-Plus-GX
+- Copyright:  Copyright (c) 1998-2003 Charles MacDonald
+              Copyright (c) 2007-2026 Eke-Eke
+              Portions Copyright Nicola Salmoria and the MAME team
+- License:    Genesis Plus GX Non-Commercial License
+- IMPORTANT:  [NON-COMMERCIAL] Redistributions may not be sold, nor may they
+              be used in a commercial product or activity.
+- Text:       licenses/Genesis-Plus-GX.txt
+              (from third_party/libretro/genesis-plus-gx/LICENSE.txt)
+
+[3] core_gba  (GB / GBC / GBA -> Roms/gb/, Roms/gbc/, Roms/gba/)
+- Component:  mGBA
+- Upstream:   https://github.com/mgba-emu/mgba
+- Copyright:  Copyright Jeffrey Pfau and mGBA contributors
+- License:    Mozilla Public License 2.0 (MPL-2.0)
+- Text:       licenses/mGBA.txt (from third_party/libretro/mgba/LICENSE)
+
+[4] core_snes  (SFC / SNES -> Roms/snes/)
+- Component:  Snes9x
+- Upstream:   https://github.com/snes9xgit/snes9x
+- Copyright:  Copyright (c) 1996-2023 Gary Henderson, Jerremy Koot,
+              Matthew Kendora, Peter Bortas, Joel Yliluoma, John Weidman,
+              Brad Jorsch, Nach, zones, nitsuja, BearOso, OV2, qwertymodo,
+              Hans-Kristian Arntzen, Daniel De Matteis, et al.
+- License:    Snes9x Non-Commercial License
+- IMPORTANT:  [NON-COMMERCIAL] Under no circumstances are commercial rights
+              granted.
+- Text:       licenses/Snes9x.txt (from third_party/libretro/snes9x/LICENSE)
+
+[5] core_arcade  (Arcade -> Roms/arcade/)
+- Component:  FinalBurn Neo (FBNeo)
+- Upstream:   https://github.com/finalburnneo/FBNeo
+              https://neo-source.com
+- License:    FBNeo Non-Commercial License
+- IMPORTANT:  [NON-COMMERCIAL] May not be sold, leased, rented, or otherwise
+              used for monetary profit; may not be distributed with ROMs;
+              may not ask for donations; source modifications must be public.
+- Text:       licenses/FBNeo.txt (from third_party/libretro/FBNeo/src/license.txt)
+
+[6] core_fba  (Arcade -> Roms/fba/)
+- Component:  FinalBurn Alpha (fbanext Xbox 360 port)
+- Upstream:   https://github.com/libretro/fbalpha (historical fbanext base)
+- License:    FB Alpha Non-Commercial License
+- IMPORTANT:  [NON-COMMERCIAL] May not be sold, leased, rented, or otherwise
+              used for monetary profit; may not be distributed with ROMs or
+              with support for games less than 3 years old; no donations.
+- Text:       licenses/FBA.txt (from third_party/libretro/fbanext/src/license.txt)
+
+[7] core_mame  (Arcade -> Roms/mame/)
+- Component:  MAME 2003-Plus
+- Upstream:   https://github.com/libretro/mame2003-plus-libretro
+- Copyright:  Copyright (c) 1997-2003 Nicola Salmoria and The MAME Team
+              Copyright (c) 2003-2018 Libretro MAME 2003 Team
+              Copyright (c) 2017-2018 Libretro MAME 2003-Plus Team
+- License:    MAME 0.78 Non-Commercial License
+- IMPORTANT:  [NON-COMMERCIAL] Subject to classic MAME Non-Commercial usage
+              and distribution restrictions unless noted in individual files.
+- Text:       licenses/MAME-2003-Plus.md
+              (from third_party/libretro/mame-2003-plus/LICENSE.md)
+
+[8] core_ngp  (NGP / NGPC -> Roms/ngp/)
+- Component:  Beetle NeoPop (beetle-ngp-libretro)
+- Upstream:   https://github.com/libretro/beetle-ngp-libretro
+- License:    GPL-2.0
+- Text:       licenses/Beetle-NGP.txt
+              (from third_party/libretro/beetle-ngp-libretro/COPYING)
+
+[9] core_psx  (PlayStation / PS1 -> Roms/psx/)
+- Component:  PCSXR-360 (Xbox 360 port of PCSX-Reloaded)
+- Upstream:   https://github.com/Wolf3s/pcsxr-360
+- Copyright:  Copyright (c) 1999-2003 PCSX Team
+              Copyright (c) 2007 Ryan Schultz, PCSX-df Team, PCSX Team
+              Copyright (c) 2009 Wei Mingzhi
+              Copyright (c) 2012 notaz
+              PCSXR-360 port contributors
+- License:    GPL-2.0-or-later (upstream provenance)
+- Provenance: The vendored tree under third_party/libretro/pcsxr-360 does not
+              contain a top-level standalone LICENSE file; source headers in
+              libpcsxcore/ (r3000a.c, cdrom.c, cdriso.c, cheat.c, debug.c,
+              etc.) explicitly specify GPL-2.0-or-later. Vendored helper
+              libraries under 360/lib/ (libchdr, lzma-19.00, zlib-1.2.5) carry
+              their respective license/notice files.
+
+[10] core_n64  (Nintendo 64 -> Roms/n64/)
+- Component:  Xbox64 (Mupen64 / Wii64 lineage Xbox 360 port)
+- Upstream:   https://mupen64plus.org/ (Mupen64 / Mupen64Plus lineage)
+              https://github.com/emukidid/Wii64 (Wii64 / Cube64 lineage)
+              Integrated via danibiker/Salvia (xbox64)
+- Copyright:  Copyright (c) 2005 jogibear
+              Mupen64, Wii64, glN64_GX, Rice_GX, and Xbox64 contributors
+- License:    GPL-2.0-or-later (upstream provenance)
+- Provenance: As noted since v1.5, the vendored tree under
+              third_party/libretro/xbox64 does not contain a top-level
+              standalone LICENSE file; individual source headers (such as
+              source/main/main.h and source/Rice_GX/) explicitly specify
+              GPL-2.0-or-later, inheriting from Mupen64 / Wii64.
+
+------------------------------------------------------------------------
+3. Bundled Runtime Libraries & Fonts (where applicable)
+------------------------------------------------------------------------
+- SDL 1.2.14, SDL_image 1.2.12, SDL_ttf 2.0.11 (LGPL-2.1)
+- FreeType 2, libpng, libjpeg, libtiff, libwebp, zlib (respective permissive
+  open-source licenses; see third_party/libs/)
+- Noto Sans SC font (SIL Open Font License 1.1, when bundled in assets/fonts/)
+
+------------------------------------------------------------------------
+4. Summary of Non-Commercial Restrictions
+------------------------------------------------------------------------
+Five emulator cores bundled in release packages carry explicit non-commercial
+terms: FBNeo (core_arcade), FB Alpha (core_fba), MAME 2003-Plus (core_mame),
+Snes9x (core_snes), and Genesis Plus GX (core_sega). LiangJH360 release
+packages must only be distributed non-commercially and without unauthorized
+ROM or BIOS images.

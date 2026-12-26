@@ -16,9 +16,9 @@
 
 # LiangJH360
 
-​	Xbox 360 / Windows 双平台复古游戏前端，基于开源项目 [Salvia](https://github.com/danibiker/Salvia) 重构（GPL-3.0）。
+​	Xbox 360 / Windows 双平台复古游戏前端，基于开源项目 [Salvia](https://github.com/danibiker/Salvia) 重构（**AGPL-3.0**）。
 
-​	**目前覆盖十个平台**：FC（红白机 / Nestopia）、世嘉 MD（Genesis-Plus-GX）、GB、GBC、GBA（共用 mGBA）、SFC（超级任天堂 / Snes9x）、街机（FBNeo、FBA、MAME 2003-Plus）、PS1（PlayStation / PCSXR-360）、NGP / NGPC（Beetle NeoPop）、N64（Xbox64）。
+​	**目前覆盖 10 核心 / 12 平台**：FC（红白机 / Nestopia）、世嘉 MD（Genesis-Plus-GX）、GB、GBC、GBA（共用 mGBA）、SFC（超级任天堂 / Snes9x）、街机（FBNeo、FBA、MAME 2003-Plus）、PS1（PlayStation / PCSXR-360）、NGP / NGPC（Beetle NeoPop）、N64（Xbox64）。
 
 ## 特性
 
@@ -209,8 +209,22 @@ PS1 镜像压缩：`powershell -ExecutionPolicy Bypass -File tools/convert_psx_t
 
 ​	游戏内悬浮菜单：手柄 Back + Y/ 键盘 Esc 呼出（继续游戏 / [街机] 投币 (+1) / [多碟] 换盘 / 保存进度 / 读取进度 / 画面与辅助 / 换个游戏）。
 
+# 终版已知边界与自助排错
+
+- **FATX 42 字节文件名上限**：Xbox 360 磁盘/U 盘 FATX 文件系统单文件名不得超过 42 字节。请使用短英文/拼音 ASCII 命名（或交给 Windows 整理工具自动生成），打包脚本会自动校验超长文件。
+- **字节写入型金手指不自动还原**：FBNeo、FBA、MAME、NGP 使用的每帧字节写入型金手指（`CPU:地址:数值`）在关闭开关后仅停止继续写入，已被改写的内存数值不会自动回滚；如需恢复开启前状态，请先保存即时存档，再通过读档恢复。
+- **Xenia Canary 下 N64 / PS1 解释器模式**：Xbox 360 真机默认启用 `PPC_DYNAREC`。在 PC 端 Xenia Canary 下，`core_n64.xex` 会自动探测并回退至解释器模式；若使用可写挂载需手动强制切换，可在 `config/core_xbox64.opt` 写入 `xbox64_cpu=1`。PS1 如需在 Xenia 下切换解释器，可在 `config/core_PCSXR-360.opt` 写入 `pcsxr360_cpu_core=1`。
+- **PS1 多碟 `.m3u` 配置规范**：`Roms/psx/` 仅扫描 `.chd`、`.m3u`、`.pbp`、`.cue`（单独放置 `.bin` 不会显示）。多碟游戏请使用 `.m3u` 逐行列出分碟**相对路径**，并带齐对应 `.cue`/`.bin` 轨道文件；推荐用 `tools/convert_psx_to_chd.ps1` 压成单文件 `.chd`。
+- **各平台 BIOS 放置路径**（均位于安装根目录 `system/` 下）：
+  - PS1（强烈推荐）：`system/scph5501.bin`、`scph1001.bin`、`scph5500.bin` 等（大小写 `scph*.bin` 均可）
+  - 街机（NeoGeo / PGM 必需）：`system/neogeo.zip`、`system/pgm.zip`（或放在对应 `Roms/<核心>/` 目录，版本须与所选核心匹配）
+  - GBA（可选）：`system/gba_bios.bin`（缺失时自动使用内置 HLE）
+- **速查卡入口**：在前端「设置」页或游戏内悬浮菜单「画面与辅助」中打开「手柄速查」，可随时查看 6 组大字高频操作。
+
 # 许可
 
-- 前端许可见 [LICENSE](LICENSE)。街机核心各自的许可见 [FBNeo](third_party/libretro/FBNeo/src/license.txt)、[FBA](third_party/libretro/fbanext/src/license.txt) 和 [MAME 2003-Plus](third_party/libretro/mame-2003-plus/LICENSE.md)。
-- 仓库不含任何游戏 ROM、BIOS 或受版权保护的资产。
+- 前端与共享启动器采用 **AGPL-3.0**（与上游 [Salvia](https://github.com/danibiker/Salvia) 一致），详见根目录 [LICENSE](LICENSE)。
+- 前端与 10 个核心以多 `.xex` / `.exe` 独立进程方式运行，全部 10 核心的上游来源、版权归属、非商业条款与溯源说明详见 [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) 及发行包 `licenses/` 目录。
+- `FBNeo`、`FB Alpha`、`MAME 2003-Plus`、`Snes9x` 与 `Genesis-Plus-GX` 均含非商业条款约束，发行包仅限非商业分发。
+- 仓库及纯净发行包不含任何游戏 ROM、BIOS 或受版权保护的游戏资产。
 

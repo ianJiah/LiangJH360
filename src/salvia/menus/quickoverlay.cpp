@@ -22,6 +22,7 @@
 
 bool g_liangjhCaptureOverlay = false;
 bool g_liangjhSlotTest = false;
+bool g_liangjhGuideTest = false;
 
 namespace
 {
@@ -32,7 +33,8 @@ enum OverlayMode
     MODE_LOAD_SLOTS = 2,
     MODE_OPTIONS = 3,
     MODE_CHEATS = 4,
-    MODE_DISC_SELECT = 5
+    MODE_DISC_SELECT = 5,
+    MODE_CONTROLLER_GUIDE = 6
 };
 
 enum MainAction
@@ -78,7 +80,16 @@ enum OverlayKeyId
     OK_OPT_CHEATS,
     OK_OPT_CHEATS_NONE,
     OK_OPT_CHEATS_SKIPPED,
+    OK_OPT_GUIDE,
     OK_OPT_BACK,
+    OK_GUIDE_TITLE,
+    OK_GUIDE_HINT,
+    OK_GUIDE_ROW0,
+    OK_GUIDE_ROW1,
+    OK_GUIDE_ROW2,
+    OK_GUIDE_ROW3,
+    OK_GUIDE_ROW4,
+    OK_GUIDE_ROW5,
     OK_CHEAT_TITLE,
     OK_CHEAT_HINT,
     OK_CHEAT_SKIPPED,
@@ -121,7 +132,16 @@ const char* kOverlayKeys[OK_COUNT] = {
     "overlay.opt.cheats",
     "overlay.opt.cheats.none",
     "overlay.opt.cheats.skipped",
+    "overlay.opt.guide",
     "overlay.opt.back",
+    "guide.title",
+    "guide.hint",
+    "guide.row0.desc",
+    "guide.row1.desc",
+    "guide.row2.desc",
+    "guide.row3.desc",
+    "guide.row4.desc",
+    "guide.row5.desc",
     "overlay.cheat.title",
     "overlay.cheat.hint",
     "overlay.cheat.skipped",
@@ -163,7 +183,16 @@ const char* kFallbackEn[OK_COUNT] = {
     "Cheats",
     "No cheats",
     "Skipped",
+    "Controller Guide",
     "Back to Menu",
+    "Controller & Shortcut Guide",
+    "B / A Back",
+    "Open / close in-game overlay menu",
+    "Switch system / page cheat list",
+    "Refresh library & external favorites",
+    "Favorite / preview & load 3 save slots",
+    "Arcade quick coin (press right stick)",
+    "Exit game back to poster wall",
     "CHEATS",
     "A Toggle    LB/RB Page    X Off All    Y Reload    B Back",
     "Skipped (no code/invalid):",
@@ -961,9 +990,9 @@ void DrawOptionsPanel(SDL_Surface* surface, GameMenu* gameMenu, int opt_sel,
     DrawTopPill(surface, TText(OK_OPT_TITLE), text_color);
 
     const int panel_w = 680;
-    const int panel_h = 376;
+    const int panel_h = 436;
     const int panel_x = (surface->w - panel_w) / 2;
-    const int panel_y = 148;
+    const int panel_y = 132;
     DrawRoundedCard(surface, panel_x, panel_y, panel_w, panel_h, 20, 0xF7, 0xF6, 0xF2, true);
 
     int cur_ratio = (gameMenu->current_ratio != NULL) ? *gameMenu->current_ratio : RATIO_4_3;
@@ -1003,25 +1032,27 @@ void DrawOptionsPanel(SDL_Surface* surface, GameMenu* gameMenu, int opt_sel,
         cheat_val_str = oss.str();
     }
 
-    const char* labels[4] = {
+    const char* labels[5] = {
         TText(OK_OPT_ASPECT),
         TText(OK_OPT_SCANLINE),
         TText(OK_OPT_CHEATS),
+        TText(OK_OPT_GUIDE),
         TText(OK_OPT_BACK)
     };
-    const char* values[4] = {
+    const char* values[5] = {
         ratio_text,
         scanlines_on ? TText(OK_OPT_ON) : TText(OK_OPT_OFF),
         cheat_val_str.c_str(),
+        ">",
         ""
     };
 
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < 5; ++i)
     {
         int rx = panel_x + 28;
-        int ry = panel_y + 24 + i * 74;
+        int ry = panel_y + 24 + i * 72;
         int rw = panel_w - 56;
-        int rh = 60;
+        int rh = 58;
         bool sel = (i == opt_sel);
 
         DrawRoundedCard(surface, rx, ry, rw, rh, 12,
@@ -1044,6 +1075,238 @@ void DrawOptionsPanel(SDL_Surface* surface, GameMenu* gameMenu, int opt_sel,
     DrawTextCenteredInBox(surface, Fonts::getFont(Fonts::FONTSMALL),
                           TText(OK_SLOT_HINT),
                           surface->w / 2, panel_y + panel_h - 24, muted_color);
+}
+
+struct GuideIconCache
+{
+    SDL_Surface* btn[2]; /* 0=X, 1=Y */
+    bool tried[2];
+    GuideIconCache()
+    {
+        btn[0] = btn[1] = NULL;
+        tried[0] = tried[1] = false;
+    }
+    ~GuideIconCache()
+    {
+        for (int i = 0; i < 2; ++i)
+        {
+            if (btn[i] != NULL)
+            {
+                SDL_FreeSurface(btn[i]);
+                btn[i] = NULL;
+            }
+        }
+    }
+    SDL_Surface* get(int idx)
+    {
+        if (idx < 0 || idx > 1) return NULL;
+        if (!tried[idx])
+        {
+            tried[idx] = true;
+            std::string base = Constant::getAppDir();
+            while (!base.empty() && (base[base.size() - 1] == '\\' || base[base.size() - 1] == '/'))
+                base.erase(base.size() - 1);
+            std::string sep = Constant::getFileSep();
+            std::string name = (idx == 0) ? "btn_x.png" : "btn_y.png";
+            std::string path = base + sep + "assets" + sep + "ui" + sep + name;
+            SDL_Surface* raw = IMG_Load(path.c_str());
+            if (raw != NULL)
+            {
+                btn[idx] = raw;
+            }
+        }
+        return btn[idx];
+    }
+};
+GuideIconCache g_guide_icons;
+
+/* 纯 C++ 32 位双线性 Alpha 混合贴图：避开旧版 SDL_SoftStretch DEP 问题并兼容 Xbox 大端格式。 */
+void BlitScaledRgbaAlpha(SDL_Surface* src, SDL_Surface* dst, int dx, int dy, int dw, int dh)
+{
+    if (src == NULL || dst == NULL || dw <= 0 || dh <= 0) return;
+    if (src->format == NULL || dst->format == NULL || dst->format->BytesPerPixel != 4) return;
+    if (src->format->BytesPerPixel != 4 && src->format->BytesPerPixel != 3) return;
+
+    bool lock_s = SDL_MUSTLOCK(src) != 0;
+    bool lock_d = SDL_MUSTLOCK(dst) != 0;
+    if (lock_s && SDL_LockSurface(src) != 0) return;
+    if (lock_d && SDL_LockSurface(dst) != 0)
+    {
+        if (lock_s) SDL_UnlockSurface(src);
+        return;
+    }
+
+    SDL_PixelFormat* sf = src->format;
+    const SDL_PixelFormat* df = dst->format;
+    const Uint32 rm = df->Rmask, gm = df->Gmask, bm = df->Bmask, am = df->Amask;
+    const Uint32 rs = df->Rshift, gs = df->Gshift, bs = df->Bshift;
+
+    for (int oy = 0; oy < dh; ++oy)
+    {
+        int py = dy + oy;
+        if (py < 0 || py >= dst->h) continue;
+        float fy = ((float)oy + 0.5f) * (float)src->h / (float)dh - 0.5f;
+        if (fy < 0.0f) fy = 0.0f;
+        int sy0 = (int)fy;
+        int sy1 = (sy0 + 1 < src->h) ? (sy0 + 1) : sy0;
+        float wy = fy - (float)sy0;
+        Uint32* drow = (Uint32*)((Uint8*)dst->pixels + py * dst->pitch);
+
+        for (int ox = 0; ox < dw; ++ox)
+        {
+            int px = dx + ox;
+            if (px < 0 || px >= dst->w) continue;
+            float fx = ((float)ox + 0.5f) * (float)src->w / (float)dw - 0.5f;
+            if (fx < 0.0f) fx = 0.0f;
+            int sx0 = (int)fx;
+            int sx1 = (sx0 + 1 < src->w) ? (sx0 + 1) : sx0;
+            float wx = fx - (float)sx0;
+
+            int coords[4][2] = { { sx0, sy0 }, { sx1, sy0 }, { sx0, sy1 }, { sx1, sy1 } };
+            float weights[4] = { (1.0f - wx) * (1.0f - wy), wx * (1.0f - wy),
+                                 (1.0f - wx) * wy, wx * wy };
+            float acc_r = 0.0f, acc_g = 0.0f, acc_b = 0.0f, acc_a = 0.0f;
+            for (int k = 0; k < 4; ++k)
+            {
+                const Uint8* sp = (const Uint8*)src->pixels +
+                                  coords[k][1] * src->pitch + coords[k][0] * sf->BytesPerPixel;
+                Uint32 spx = 0;
+                if (sf->BytesPerPixel == 4)
+                    spx = *(const Uint32*)sp;
+                else
+                    spx = ((Uint32)sp[0]) | ((Uint32)sp[1] << 8) | ((Uint32)sp[2] << 16);
+                Uint8 sr, sg, sb, sa;
+                SDL_GetRGBA(spx, sf, &sr, &sg, &sb, &sa);
+                float a = (sf->Amask != 0) ? ((float)sa / 255.0f) : 1.0f;
+                acc_r += (float)sr * a * weights[k];
+                acc_g += (float)sg * a * weights[k];
+                acc_b += (float)sb * a * weights[k];
+                acc_a += a * weights[k];
+            }
+            if (acc_a <= 0.002f) continue;
+            Uint32 out_a = (Uint32)(acc_a * 255.0f + 0.5f);
+            if (out_a > 255) out_a = 255;
+            Uint32 inv_a = 255 - out_a;
+            Uint32 dc = drow[px];
+            Uint32 rr = ((((dc & rm) >> rs) * inv_a) + (Uint32)(acc_r * 255.0f + 0.5f)) >> 8;
+            Uint32 rg = ((((dc & gm) >> gs) * inv_a) + (Uint32)(acc_g * 255.0f + 0.5f)) >> 8;
+            Uint32 rb = ((((dc & bm) >> bs) * inv_a) + (Uint32)(acc_b * 255.0f + 0.5f)) >> 8;
+            if (rr > 255) rr = 255;
+            if (rg > 255) rg = 255;
+            if (rb > 255) rb = 255;
+            drow[px] = (rr << rs) | (rg << gs) | (rb << bs) | am;
+        }
+    }
+
+    if (lock_d) SDL_UnlockSurface(dst);
+    if (lock_s) SDL_UnlockSurface(src);
+}
+
+void DrawGuidePillBadge(SDL_Surface* surface, int x, int y, int w, int h,
+                        const char* label, Uint8 br, Uint8 bg, Uint8 bb)
+{
+    SDL_Color fg = { 0xFF, 0xFF, 0xFF, 255 };
+    FillRoundedBox(surface, x, y, w, h, h / 3, br, bg, bb, 255);
+    DrawBorderOutline(surface, x, y, w, h, h / 3, 0xC6, 0xC2, 0xB8);
+    DrawTextCenteredInBox(surface, Fonts::getFont(Fonts::FONTSMALL),
+                          label, x + w / 2, y + h / 2, fg);
+}
+
+void DrawGuideBtnPng(SDL_Surface* surface, int icon_idx, int x, int y, int size,
+                     const char* fallback, Uint8 fr, Uint8 fg, Uint8 fb)
+{
+    SDL_Surface* tex = g_guide_icons.get(icon_idx);
+    if (tex != NULL)
+    {
+        BlitScaledRgbaAlpha(tex, surface, x, y, size, size);
+        return;
+    }
+    SDL_Color white = { 0xFF, 0xFF, 0xFF, 255 };
+    FillRoundedBox(surface, x, y, size, size, size / 2, fr, fg, fb, 255);
+    DrawTextCenteredInBox(surface, Fonts::getFont(Fonts::FONTSMALL),
+                          fallback, x + size / 2, y + size / 2, white);
+}
+
+void DrawControllerGuidePanel(SDL_Surface* surface, SDL_Color text_color,
+                              SDL_Color muted_color)
+{
+    DrawTopPill(surface, TText(OK_GUIDE_TITLE), text_color);
+
+    const int panel_w = 1040;
+    const int panel_h = 524;
+    const int panel_x = (surface->w - panel_w) / 2;
+    const int panel_y = 106;
+    DrawRoundedCard(surface, panel_x, panel_y, panel_w, panel_h, 22, 0xF7, 0xF6, 0xF2, true);
+
+    const int row_keys[6] = {
+        OK_GUIDE_ROW0, OK_GUIDE_ROW1, OK_GUIDE_ROW2,
+        OK_GUIDE_ROW3, OK_GUIDE_ROW4, OK_GUIDE_ROW5
+    };
+    TTF_Font* desc_font = Fonts::getFont(Fonts::FONTBIG);
+    TTF_Font* op_font = Fonts::getFont(Fonts::FONTBIG);
+    const int icon_sz = 42;
+
+    for (int i = 0; i < 6; ++i)
+    {
+        int rx = panel_x + 28;
+        int ry = panel_y + 20 + i * 78;
+        int rw = panel_w - 56;
+        int rh = 68;
+        Uint8 bg_r = (i % 2 == 0) ? 0xFF : 0xEF;
+        Uint8 bg_g = (i % 2 == 0) ? 0xFF : 0xEC;
+        Uint8 bg_b = (i % 2 == 0) ? 0xFF : 0xE6;
+        DrawRoundedCard(surface, rx, ry, rw, rh, 14, bg_r, bg_g, bg_b, false);
+        DrawBorderOutline(surface, rx, ry, rw, rh, 14, 0xDD, 0xDA, 0xD2);
+
+        int cy = ry + rh / 2;
+        int bx = rx + 24;
+        int by = cy - 19;
+        int iy = cy - icon_sz / 2;
+
+        if (i == 0) /* Back + Y */
+        {
+            DrawGuidePillBadge(surface, bx, by, 76, 38, "Back", 0x2E, 0x33, 0x2F);
+            DrawTextCenteredInBox(surface, op_font, "+", bx + 95, cy, muted_color);
+            DrawGuideBtnPng(surface, 1, bx + 114, iy, icon_sz, "Y", 0xE0, 0xC1, 0x1F);
+        }
+        else if (i == 1) /* LB / RB */
+        {
+            DrawGuidePillBadge(surface, bx, by, 68, 38, "LB", 0x2E, 0x33, 0x2F);
+            DrawTextCenteredInBox(surface, op_font, "/", bx + 86, cy, muted_color);
+            DrawGuidePillBadge(surface, bx + 104, by, 68, 38, "RB", 0x2E, 0x33, 0x2F);
+        }
+        else if (i == 2) /* LB + RB */
+        {
+            DrawGuidePillBadge(surface, bx, by, 68, 38, "LB", 0x2E, 0x33, 0x2F);
+            DrawTextCenteredInBox(surface, op_font, "+", bx + 86, cy, muted_color);
+            DrawGuidePillBadge(surface, bx + 104, by, 68, 38, "RB", 0x2E, 0x33, 0x2F);
+        }
+        else if (i == 3) /* X / Y */
+        {
+            DrawGuideBtnPng(surface, 0, bx + 12, iy, icon_sz, "X", 0x1F, 0x36, 0xE0);
+            DrawTextCenteredInBox(surface, op_font, "/", bx + 76, cy, muted_color);
+            DrawGuideBtnPng(surface, 1, bx + 96, iy, icon_sz, "Y", 0xE0, 0xC1, 0x1F);
+        }
+        else if (i == 4) /* R3 */
+        {
+            DrawGuidePillBadge(surface, bx + 38, by, 76, 38, "R3", 0x10, 0x7C, 0x10);
+        }
+        else /* Back + Start */
+        {
+            DrawGuidePillBadge(surface, bx, by, 76, 38, "Back", 0x2E, 0x33, 0x2F);
+            DrawTextCenteredInBox(surface, op_font, "+", bx + 95, cy, muted_color);
+            DrawGuidePillBadge(surface, bx + 114, by, 82, 38, "Start", 0x2E, 0x33, 0x2F);
+        }
+
+        const int desc_x = rx + 252;
+        const int desc_max_w = rw - 274;
+        std::string desc = TruncateUtf8ToWidth(desc_font, TText(row_keys[i]), desc_max_w);
+        DrawTextLeftVCenter(surface, desc_font, desc.c_str(), desc_x, cy, text_color);
+    }
+
+    DrawTextCenteredInBox(surface, Fonts::getFont(Fonts::FONTSMALL),
+                          TText(OK_GUIDE_HINT),
+                          surface->w / 2, panel_y + panel_h - 18, muted_color);
 }
 
 void DrawCheatsPanel(SDL_Surface* surface, int cheat_sel,
@@ -1319,6 +1582,12 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
         g_liangjhSlotTest = false;
         g_overlay_dirty = true;
     }
+    if (g_liangjhGuideTest)
+    {
+        mode = MODE_CONTROLLER_GUIDE;
+        g_liangjhGuideTest = false;
+        g_overlay_dirty = true;
+    }
 
     gameMenu->joystick->pollKeys(gameMenu->getEmuStatus());
     if (gameMenu->joystick->evento.quit)
@@ -1405,7 +1674,7 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
         {
             confirm_overwrite = false;
         }
-        else if (mode == MODE_CHEATS)
+        else if (mode == MODE_CHEATS || mode == MODE_CONTROLLER_GUIDE)
         {
             mode = MODE_OPTIONS;
         }
@@ -1473,7 +1742,7 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
     {
         if (act_up && opt_selected > 0)
             opt_selected -= 1;
-        if (act_down && opt_selected < 3)
+        if (act_down && opt_selected < 4)
             opt_selected += 1;
 
         if (act_accept || (opt_selected == 0 && (act_left || act_right)))
@@ -1521,8 +1790,21 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
             }
             else if (opt_selected == 3)
             {
+                mode = MODE_CONTROLLER_GUIDE;
+                g_overlay_dirty = true;
+            }
+            else if (opt_selected == 4)
+            {
                 mode = MODE_MAIN;
             }
+        }
+    }
+    else if (mode == MODE_CONTROLLER_GUIDE)
+    {
+        if (act_accept)
+        {
+            mode = MODE_OPTIONS;
+            g_overlay_dirty = true;
         }
     }
     else if (mode == MODE_CHEATS)
@@ -1709,6 +1991,10 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
     {
         DrawCheatsPanel(surface, cheat_selected,
                         text_color, muted_color, green_color);
+    }
+    else if (mode == MODE_CONTROLLER_GUIDE)
+    {
+        DrawControllerGuidePanel(surface, text_color, muted_color);
     }
     else if (mode == MODE_DISC_SELECT)
     {

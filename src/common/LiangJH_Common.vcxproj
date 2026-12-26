@@ -123,6 +123,7 @@
     <ClCompile Include="core_identity.cpp" />
     <ClCompile Include="d3d9_canvas.cpp" />
     <ClCompile Include="gamepad_input.cpp" />
+    <ClCompile Include="gbk_decoder.cpp" />
     <ClCompile Include="locale_manager.cpp" />
     <ClCompile Include="log_util.cpp" />
     <ClCompile Include="offline_index.cpp" />

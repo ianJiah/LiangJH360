@@ -65,18 +65,6 @@ return 0;
 }
 
 /*
- * XDK 编译器不支持 execution_character_set，Xbox 端源码字面量为本地 GBK。
- * 这里加载内置 GBK→Unicode 码表（assets/db/gbk_map.dat，小端 23940 项），
- * 运行时把 GBK 字面量重编码为 UTF-8 后统一走 TTF_RenderUTF8_Blended，
- * 避免依赖 XDK 可能缺失的 CP936。
- * （Xenia 实测 2026-12-08：TTF_RenderUNICODE_Blended + TTF_SizeUNICODE 分支
- *  存在末字被裁问题，全角补位也无法根治（"世嘉"仍显示"世"+残迹）；而
- *  TTF_RenderUTF8_Blended + TTF_SizeUTF8 分支尾字完整，故收敛为单一路径。）
- */
-const int kGbkMapSize = 126 * 190;
-unsigned short* g_gbk_map = NULL;
-
-/*
  * 文字纹理右侧预留 4 个透明像素：部分中文字形的右 bearing 会贴住紧包围盒，
  * 四边形光栅化与 POINT 采样在半像素边界会削掉最右 1~2 列。
  */
@@ -84,110 +72,6 @@ const int kTextRightPad = 4;
 
 /* 全角空格 U+3000 的 UTF-8 编码，渲染时尾随一整字宽，为末字形 bearing 留位。 */
 static const char kFullWidthSpaceUtf8[] = "\xE3\x80\x80";
-
-void FreeGbkMap()
-{
-    if (g_gbk_map != NULL)
-    {
-        free(g_gbk_map);
-        g_gbk_map = NULL;
-    }
-}
-
-void LoadGbkMap()
-{
-    FreeGbkMap();
-
-    const char* paths[2] =
-    {
-        "game:\\assets\\db\\gbk_map.dat",
-        "assets\\db\\gbk_map.dat"
-    };
-
-    for (int i = 0; i < 2; ++i)
-    {
-        FILE* fp = fopen(paths[i], "rb");
-        if (fp == NULL)
-            continue;
-
-        unsigned char* raw = (unsigned char*)malloc((size_t)kGbkMapSize * 2);
-        if (raw == NULL)
-        {
-            fclose(fp);
-            return;
-        }
-        size_t got = fread(raw, 1, (size_t)kGbkMapSize * 2, fp);
-        fclose(fp);
-        if (got != (size_t)kGbkMapSize * 2)
-        {
-            free(raw);
-            return;
-        }
-
-        unsigned short* map = (unsigned short*)malloc((size_t)kGbkMapSize * sizeof(unsigned short));
-        if (map == NULL)
-        {
-            free(raw);
-            return;
-        }
-        for (int k = 0; k < kGbkMapSize; ++k)
-            map[k] = (unsigned short)(((unsigned int)raw[k * 2 + 1] << 8) | raw[k * 2]);
-        free(raw);
-        g_gbk_map = map;
-        return;
-    }
-}
-
-std::string GbkToUtf8Impl(const char* text)
-{
-    std::string out;
-    if (text == NULL || text[0] == '\0' || g_gbk_map == NULL)
-        return out;
-
-    const unsigned char* p = (const unsigned char*)text;
-    while (*p != 0)
-    {
-        unsigned int c = *p++;
-        if (c < 0x80)
-        {
-            out += (char)c;
-            continue;
-        }
-        if (c == 0x80)
-        {
-            c = 0x20AC; /* €：GBK 0x80 的官方映射 */
-        }
-        else if (c >= 0x81 && c <= 0xFE && *p >= 0x40 && *p <= 0xFE && *p != 0x7F)
-        {
-            unsigned int lead = c;
-            unsigned int trail = *p++;
-            int index = (int)(lead - 0x81) * 190 +
-                        (int)(trail < 0x80 ? (trail - 0x40) : (trail - 0x41));
-            unsigned short mapped = g_gbk_map[index];
-            c = (mapped != 0) ? (unsigned int)mapped : (unsigned int)'?';
-        }
-        else
-        {
-            c = (unsigned int)'?';
-        }
-
-        /* Unicode 码点 → UTF-8 字节序列（BMP 内最多 3 字节）。 */
-        if (c < 0x80)
-            out += (char)c;
-        else if (c < 0x800)
-        {
-            out += (char)(0xC0 | (c >> 6));
-            out += (char)(0x80 | (c & 0x3F));
-        }
-        else
-        {
-            out += (char)(0xE0 | (c >> 12));
-            out += (char)(0x80 | ((c >> 6) & 0x3F));
-            out += (char)(0x80 | (c & 0x3F));
-        }
-    }
-    return out;
-}
 #endif
 
 #ifndef _XBOX
@@ -216,15 +100,6 @@ D3DCOLOR WithAlpha(D3DCOLOR color, int alpha)
     return D3DCOLOR_ARGB(alpha, (color >> 16) & 0xFF, (color >> 8) & 0xFF, color & 0xFF);
 }
 } /* namespace */
-
-#ifdef _XBOX
-std::string DecodeGbkText(const char* text)
-{
-    if (!g_gbk_map)
-        LoadGbkMap();
-    return GbkToUtf8Impl(text);
-}
-#endif
 
 D3D9Canvas::D3D9Canvas()
     : d3d_(NULL), device_(NULL), width_(0), height_(0),
@@ -1064,7 +939,7 @@ bool XboxFileExists(const char* path)
 
 void D3D9Canvas::InitXboxText()
 {
-    LoadGbkMap();
+    PreloadGbkMap();
 
     for (int i = 0; i < 5; ++i)
         fonts_[i] = NULL;
@@ -1215,7 +1090,7 @@ IDirect3DTexture9* D3D9Canvas::GetTextTexture(int size, const char* text,
     }
     else
     {
-        utf8_text = GbkToUtf8Impl(text);
+        utf8_text = DecodeGbkText(text);
         if (utf8_text.empty())
             return NULL;
     }

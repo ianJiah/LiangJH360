@@ -37,6 +37,13 @@ class Organizer
         return i>=0?CoreKeys[i]:system;
     }
 
+    public static string CheatDirFor(string system)
+    {
+        // GB/GBC share core_gba at runtime; isolate their cheat directories by platform.
+        if(system=="gb" || system=="gbc") return system;
+        return CoreKeyFor(system);
+    }
+
     public static string[] FormatsFor(string system)
     {
         int i=Array.IndexOf(Platforms,system);
@@ -212,14 +219,14 @@ class Organizer
         string cht=Path.ChangeExtension(file,".cht");
         if(!File.Exists(cht)) return;
         int skipped;
-        string normalized=CheatImporter.NormalizeChtFile(cht,out skipped);
+        string normalized=CheatImporter.NormalizeChtFile(cht,true,out skipped);
         if(normalized==null)
         {
             log("金手指跳过  "+Path.GetFileName(cht)+"  未找到有效条目");
             return;
         }
         string state=CheatImporter.WriteCheatFile(targetRoot,platform,key,normalized);
-        log("金手指  "+Path.GetFileName(cht)+"  →  data\\cheats\\"+CoreKeyFor(platform)+"\\"+key+".cht ("+state+(skipped>0?", 跳过 "+skipped:"")+")");
+        log("金手指  "+Path.GetFileName(cht)+"  →  data\\cheats\\"+CheatDirFor(platform)+"\\"+key+".cht ("+state+(skipped>0?", 跳过 "+skipped:"")+")");
     }
 
     public static void Publish(string dest,byte[] bytes,string source)
@@ -354,8 +361,20 @@ class Organizer
             Console.SetOut(new StreamWriter(Console.OpenStandardOutput(),Utf){AutoFlush=true});
             Console.SetError(new StreamWriter(Console.OpenStandardError(),Utf){AutoFlush=true});
             try {
-                int unmatched=new CheatImporter(args[1],args[2],args[3],Console.WriteLine).Run();
+                bool translate=!args.Any(a=>a=="--no-translate");
+                int unmatched=new CheatImporter(args[1],args[2],args[3],translate,Console.WriteLine).Run();
                 return unmatched>=0?0:1;
+            }
+            catch(Exception e) { Console.Error.WriteLine(e.Message); return 2; }
+        }
+        if(args.Length>=2 && args[0]=="--translate-cheats")
+        {
+            Console.SetOut(new StreamWriter(Console.OpenStandardOutput(),Utf){AutoFlush=true});
+            Console.SetError(new StreamWriter(Console.OpenStandardError(),Utf){AutoFlush=true});
+            try {
+                bool backup=args.Any(a=>a=="--backup");
+                CheatTranslator.TranslatePath(args[1],backup,Console.WriteLine);
+                return 0;
             }
             catch(Exception e) { Console.Error.WriteLine(e.Message); return 2; }
         }
@@ -371,6 +390,7 @@ class CheatImporter
     readonly string platformFilter; // "all" or a key in Organizer.Platforms
     readonly string sourcePath;
     readonly string targetRoot;
+    readonly bool translateCheats;
     readonly Action<string> log;
 
     class RomEntry
@@ -390,10 +410,14 @@ class CheatImporter
     }
 
     public CheatImporter(string platform,string source,string target,Action<string> report)
+        : this(platform,source,target,true,report) {}
+
+    public CheatImporter(string platform,string source,string target,bool translate,Action<string> report)
     {
         platformFilter=String.IsNullOrWhiteSpace(platform)?"all":platform.Trim().ToLowerInvariant();
         sourcePath=Path.GetFullPath(source);
         targetRoot=Path.GetFullPath(target);
+        translateCheats=translate;
         log=report;
     }
 
@@ -456,6 +480,11 @@ class CheatImporter
 
     public static string NormalizeChtFile(string path,out int skipped)
     {
+        return NormalizeChtFile(path,true,out skipped);
+    }
+
+    public static string NormalizeChtFile(string path,bool translate,out int skipped)
+    {
         skipped=0;
         string text=Organizer.ReadTextAuto(path);
         var byIdx=new SortedDictionary<int,RawEntry>();
@@ -501,6 +530,7 @@ class CheatImporter
         {
             RawEntry e=valid[i];
             string desc=String.IsNullOrWhiteSpace(e.Desc)?(e.Code.Length>0?e.Code:"RAM "+e.Extra["address"]):e.Desc;
+            desc=translate?CheatTranslator.Translate(desc):CheatTranslator.DecodeHtmlEntities(desc);
             desc=desc.Replace("\"","'");
             sb.AppendLine("cheat"+i+"_desc = \""+desc+"\"");
             if(!String.IsNullOrWhiteSpace(e.Code))
@@ -523,8 +553,8 @@ class CheatImporter
 
     public static string WriteCheatFile(string targetRoot,string platform,string shortName,string content)
     {
-        string coreKey=Organizer.CoreKeyFor(platform);
-        string dest=Path.Combine(targetRoot,"data","cheats",coreKey,shortName+".cht");
+        string cheatDir=Organizer.CheatDirFor(platform);
+        string dest=Path.Combine(targetRoot,"data","cheats",cheatDir,shortName+".cht");
         if(File.Exists(dest))
         {
             string old="";
@@ -694,7 +724,8 @@ class CheatImporter
             sb.AppendLine("cheats = "+valid.Count);
             for(int i=0;i<valid.Count;i++)
             {
-                string desc=valid[i].Name.Replace("\"","'");
+                string desc=translateCheats?CheatTranslator.Translate(valid[i].Name):CheatTranslator.DecodeHtmlEntities(valid[i].Name);
+                desc=desc.Replace("\"","'");
                 sb.AppendLine("cheat"+i+"_desc = \""+desc+"\"");
                 sb.AppendLine("cheat"+i+"_code = \""+String.Join("+",valid[i].Writes.ToArray())+"\"");
             }
@@ -782,7 +813,7 @@ class CheatImporter
                 if(filtered.Count>0) cands=filtered;
             }
             int skipped;
-            string content=NormalizeChtFile(file,out skipped);
+            string content=NormalizeChtFile(file,translateCheats,out skipped);
             if(content==null)
             {
                 unmatched++;
@@ -806,7 +837,7 @@ class CheatImporter
         {
             string[] parts=kv.Key.Split('|');
             string state=WriteCheatFile(targetRoot,parts[0],parts[1],kv.Value.Content);
-            log("导入  "+Path.GetFileName(kv.Value.SourceFile)+"  →  data\\cheats\\"+Organizer.CoreKeyFor(parts[0])+"\\"+parts[1]+".cht ("+kv.Value.ValidCount+" 条"+(kv.Value.SkippedCount>0?", 跳过 "+kv.Value.SkippedCount:"")+", "+state+")");
+            log("导入  "+Path.GetFileName(kv.Value.SourceFile)+"  →  data\\cheats\\"+Organizer.CheatDirFor(parts[0])+"\\"+parts[1]+".cht ("+kv.Value.ValidCount+" 条"+(kv.Value.SkippedCount>0?", 跳过 "+kv.Value.SkippedCount:"")+", "+state+")");
             imported++;
         }
 
@@ -934,10 +965,11 @@ class Window : Form
         };
         var cheatSrc=AddFolderRow(tabCheats,"金手指来源  ·  支持直接拖拽 .cht / .dat 文件或文件夹到此",68,"选择金手指文件或包含金手指的文件夹",true);
         var cheatTarget=AddFolderRow(tabCheats,"目标目录  ·  选择 LiangJH360 安装根目录（需已有 Roms）",142,"选择包含 Roms 的上级目录",false);
-        var cheatStart=new Button{Text="自动匹配并导入",Left=20,Top=224,Width=166,Height=42,FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(16,124,16),ForeColor=Color.White};
-        var cheatStatus=new Label{Text="自动识别 UTF-8 / GBK 编码，覆盖前自动备份 .cht.bak。",Left=202,Top=234,Width=412,Height=34};
-        var cheatOutput=new TextBox{Left=20,Top=282,Width=592,Height=240,Multiline=true,ScrollBars=ScrollBars.Vertical,ReadOnly=true,BackColor=Color.WhiteSmoke};
-        tabCheats.Controls.AddRange(new Control[]{cheatPlat,cheatHint,cheatSrc,cheatTarget,cheatStart,cheatStatus,cheatOutput});
+        var translateZh=new CheckBox{Text="自动将英文金手指描述翻译为中文",Left=20,Top=206,AutoSize=true,Checked=true};
+        var cheatStart=new Button{Text="自动匹配并导入",Left=20,Top=238,Width=166,Height=42,FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(16,124,16),ForeColor=Color.White};
+        var cheatStatus=new Label{Text="自动识别 UTF-8 / GBK 编码，覆盖前自动备份 .cht.bak。",Left=202,Top=248,Width=412,Height=34};
+        var cheatOutput=new TextBox{Left=20,Top=292,Width=592,Height=230,Multiline=true,ScrollBars=ScrollBars.Vertical,ReadOnly=true,BackColor=Color.WhiteSmoke};
+        tabCheats.Controls.AddRange(new Control[]{cheatPlat,cheatHint,cheatSrc,cheatTarget,translateZh,cheatStart,cheatStatus,cheatOutput});
 
         // Keep target directories synced when switching tabs.
         tabs.SelectedIndexChanged+=delegate {
@@ -962,7 +994,7 @@ class Window : Form
                 if(String.Equals(Path.GetFileName(cheatTarget.Text.TrimEnd('\\')),"Roms",StringComparison.OrdinalIgnoreCase))
                     throw new IOException("请选择 Roms 的上一级目录。");
                 string plat=cheatPlat.SelectedIndex==0?"all":Organizer.Platforms[cheatPlat.SelectedIndex-1];
-                var importer=new CheatImporter(plat,cheatSrc.Text,cheatTarget.Text,m=>cheatWorker.ReportProgress(0,m));
+                var importer=new CheatImporter(plat,cheatSrc.Text,cheatTarget.Text,translateZh.Checked,m=>cheatWorker.ReportProgress(0,m));
                 cheatOutput.Clear();
                 tabs.Enabled=false;
                 cheatStatus.Text="正在匹配并转换金手指，请稍候…";

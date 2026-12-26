@@ -120,5 +120,33 @@ Set-Content "$cs\cheat.dat" "snowbros:0:100195:09:000:Infinite Credits`r`nsnowbr
 if($LASTEXITCODE -ne 0){throw "mame dat import exit $LASTEXITCODE"}
 $sbCht = Get-Content "$cd\data\cheats\core_mame\snowbros.cht" -Encoding UTF8 -Raw
 if($sbCht -notmatch '0:100195:09' -or $sbCht -notmatch 'A:001234:05' -or $sbCht -match 'Mixed Bad'){throw "mame dat conversion mismatch: $sbCht"}
+if($sbCht -notmatch '无限投币'){throw "mame dat Chinese translation failed: $sbCht"}
 if(Test-Path "$cd\data\cheats\core_mame\othergame.cht"){throw "uninstalled game should not be exported"}
+
+# 4. GB/GBC isolation + Chinese cheat translation + --no-translate + --translate-cheats
+New-Item -ItemType Directory "$cd\Roms\gb", "$cd\Roms\gbc", "$cs\trans_in" | Out-Null
+Set-Content "$cd\Roms\gb\tetris.gb" 'gb-rom'
+Set-Content "$cd\Roms\gbc\tetris.gbc" 'gbc-rom'
+$rawEn = "cheats = 6`r`ncheat0_desc = `"Infinite Lives PL1`"`r`ncheat0_code = `"0101:09`"`r`ncheat1_desc = `"Infinite &amp; Max HP`"`r`ncheat1_code = `"0102:99`"`r`ncheat2_desc = `"Enable Code (Must Be On)`"`r`ncheat2_code = `"0103:01`"`r`ncheat3_desc = `"Sound Test - 12`"`r`ncheat3_code = `"0104:0C`"`r`ncheat4_desc = `"Select Region - USA`"`r`ncheat4_code = `"0105:00`"`r`ncheat5_desc = `"已有中文描述`"`r`ncheat5_code = `"0106:01`"`r`n"
+New-Item -ItemType Directory "$cs\gb_in\gb", "$cs\gb_in\gbc" | Out-Null
+Set-Content "$cs\gb_in\gb\tetris.cht" $rawEn -Encoding UTF8
+Set-Content "$cs\gb_in\gbc\tetris.cht" $rawEn -Encoding UTF8
+& $exe --import-cheats gb "$cs\gb_in\gb" $cd | Out-Host
+if($LASTEXITCODE -ne 0){throw "gb cheat import exit $LASTEXITCODE"}
+& $exe --import-cheats gbc "$cs\gb_in\gbc" $cd --no-translate | Out-Host
+if($LASTEXITCODE -ne 0){throw "gbc cheat import exit $LASTEXITCODE"}
+$gbChtPath = "$cd\data\cheats\gb\tetris.cht"
+$gbcChtPath = "$cd\data\cheats\gbc\tetris.cht"
+if(!(Test-Path $gbChtPath) -or !(Test-Path $gbcChtPath)){throw "gb/gbc cheat path not isolated"}
+if(Test-Path "$cd\data\cheats\core_gba\tetris.cht"){throw "gb/gbc cheat should not write to core_gba"}
+$gbCht = Get-Content $gbChtPath -Encoding UTF8 -Raw
+foreach($want in '玩家1 无限生命','无限且最大 HP','必开前置码','音效测试 - 12','选择区域 - 美版','已有中文描述'){
+    if($gbCht -notmatch [regex]::Escape($want)){throw "missing translated entry '$want' in: $gbCht"}
+}
+$gbcCht = Get-Content $gbcChtPath -Encoding UTF8 -Raw
+if($gbcCht -notmatch 'Infinite Lives PL1' -or $gbcCht -notmatch 'Infinite & Max HP'){throw "--no-translate failed: $gbcCht"}
+& $exe --translate-cheats $gbcChtPath | Out-Host
+if($LASTEXITCODE -ne 0){throw "translate-cheats exit $LASTEXITCODE"}
+$gbcAfter = Get-Content $gbcChtPath -Encoding UTF8 -Raw
+if($gbcAfter -notmatch '玩家1 无限生命' -or $gbcAfter -notmatch '选择区域 - 美版'){throw "translate-cheats failed: $gbcAfter"}
 'PASS'

@@ -4,7 +4,8 @@ param(
     [string]$RomsDir = '',
     [string]$Database = "$PSScriptRoot\..\third_party\libretro\mame-2003-plus\metadata\cheat.dat",
     [string]$OutputDir = "$PSScriptRoot\..\build\cheats\core_mame",
-    [switch]$Force
+    [switch]$Force,
+    [switch]$Translate
 )
 $ErrorActionPreference = 'Stop'
 
@@ -165,3 +166,13 @@ if (!$exportedGames -and !$skippedExisting) {
     throw "No supported continuous byte cheats exported ($summary)"
 }
 Write-Output "Exported $summary -> $($folder.FullName)"
+if ($Translate -and $exportedGames -gt 0) {
+    $translator = Join-Path $PSScriptRoot '..\build\release\Organizer\LiangJH360-Organizer.exe'
+    if (!(Test-Path -LiteralPath $translator)) {
+        & (Join-Path $PSScriptRoot 'organizer\build.ps1') | Out-Null
+    }
+    & $translator --translate-cheats $folder.FullName | Out-Host
+    if ($LASTEXITCODE -ne 0) {
+        throw "Cheat translation failed with exit code $LASTEXITCODE"
+    }
+}

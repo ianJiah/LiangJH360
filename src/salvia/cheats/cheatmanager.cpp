@@ -44,6 +44,42 @@ static std::string unquote(const std::string& s) {
 	return t;
 }
 
+static std::string unescapeHtmlEntities(const std::string& input) {
+	if (input.find('&') == std::string::npos) return input;
+	std::string out;
+	out.reserve(input.size());
+	for (std::size_t i = 0; i < input.size(); ++i) {
+		if (input[i] == '&') {
+			if (input.compare(i, 5, "&amp;") == 0) { out.push_back('&'); i += 4; continue; }
+			if (input.compare(i, 4, "&lt;") == 0) { out.push_back('<'); i += 3; continue; }
+			if (input.compare(i, 4, "&gt;") == 0) { out.push_back('>'); i += 3; continue; }
+			if (input.compare(i, 6, "&quot;") == 0) { out.push_back('"'); i += 5; continue; }
+			if (input.compare(i, 5, "&#39;") == 0) { out.push_back('\''); i += 4; continue; }
+			if (input.compare(i, 5, "&#34;") == 0) { out.push_back('"'); i += 4; continue; }
+			if (input.compare(i, 6, "&apos;") == 0) { out.push_back('\''); i += 5; continue; }
+			if (input.compare(i, 6, "&nbsp;") == 0) { out.push_back(' '); i += 5; continue; }
+		}
+		out.push_back(input[i]);
+	}
+	return out;
+}
+
+static std::string decodeCheatDesc(const std::string& raw) {
+	if (raw.empty()) return raw;
+	std::string utf8;
+	if (IsValidUtf8(raw.c_str())) {
+		utf8 = raw;
+	} else {
+#ifdef _XBOX
+		std::string decoded = DecodeGbkText(raw.c_str());
+		utf8 = (!decoded.empty() && IsValidUtf8(decoded.c_str())) ? decoded : SanitizeToUtf8(raw);
+#else
+		utf8 = SanitizeToUtf8(raw);
+#endif
+	}
+	return unescapeHtmlEntities(utf8);
+}
+
 static bool parseUnsigned(const std::string& raw, unsigned long& out) {
 	std::string s = unquote(raw);
 	if (s.empty()) return false;
@@ -152,7 +188,7 @@ int CheatManager::loadFromFile(const std::string& path) {
 		RawCheatEntry& entry = byIndex[idx];
 		unsigned long num = 0;
 		if (field == "desc") {
-			entry.desc = SanitizeToUtf8(unquote(val));
+			entry.desc = decodeCheatDesc(unquote(val));
 		} else if (field == "code") {
 			entry.code = unquote(val);
 		} else if (field == "handler" && parseUnsigned(val, num)) {

@@ -168,25 +168,26 @@ static bool cheatFileExists(const std::string& path){
 	return true;
 }
 
-/* LiangJH 兼容兜底：依次探测默认核心目录、core_key 目录、平台目录（如 data\cheats\nes\）与 ROM 同级目录。 */
+/* LiangJH 兼容兜底：优先平台独立目录（如 data\cheats\gb\ / gbc\，避免共用 core_gba 冲突），
+   其次探测 core_key 目录与 ROM 同级目录。 */
 static std::string resolveCoreKeyCheatFallback(const std::string& fallbackByName){
 	if (cheatFileExists(fallbackByName))
 		return fallbackByName;
 
 	dirutil dir;
 	const std::string fileName = dir.getFileName(fallbackByName);
-	const std::string coreKey = CoreIdentity::ResolveCoreKey(Constant::getAppExecutable());
-	if (!coreKey.empty() && !fileName.empty()) {
-		std::string byCoreKey = cheatsDataDir(coreKey.c_str()) + Constant::getFileSep() + fileName;
-		if (cheatFileExists(byCoreKey))
-			return byCoreKey;
-	}
-
 	const std::string platDir = extractRomPlatformDir(romPaths.rompath);
 	if (!platDir.empty() && !fileName.empty()) {
 		std::string byPlatform = cheatsDataDir(platDir.c_str()) + Constant::getFileSep() + fileName;
 		if (cheatFileExists(byPlatform))
 			return byPlatform;
+	}
+
+	const std::string coreKey = CoreIdentity::ResolveCoreKey(Constant::getAppExecutable());
+	if (!coreKey.empty() && !fileName.empty()) {
+		std::string byCoreKey = cheatsDataDir(coreKey.c_str()) + Constant::getFileSep() + fileName;
+		if (cheatFileExists(byCoreKey))
+			return byCoreKey;
 	}
 
 	if (!romPaths.rompath.empty() && !fileName.empty()) {
@@ -203,6 +204,9 @@ static std::string buildSuggestedCheatPath(const std::string& fallbackByName){
 	std::string fileName = dir.getFileName(fallbackByName);
 	if (fileName.empty()) return "";
 	std::string coreKey = CoreIdentity::ResolveCoreKey(Constant::getAppExecutable());
+	std::string platDir = extractRomPlatformDir(romPaths.rompath);
+	if (coreKey == "core_gba" && (platDir == "gb" || platDir == "gbc"))
+		return std::string("data\\cheats\\") + platDir + "\\" + fileName;
 	if (!coreKey.empty())
 		return std::string("data\\cheats\\") + coreKey + "\\" + fileName;
 	return std::string("data\\cheats\\") + fileName;

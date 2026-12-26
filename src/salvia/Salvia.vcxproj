@@ -8169,6 +8169,7 @@
     <ClCompile Include="retroachievements\CHDHashed.cpp" />
     <ClCompile Include="retroachievements\HashCHD.cpp" />
     <ClCompile Include="$(LJHRootDir)src\common\core_identity.cpp" />
+    <ClCompile Include="$(LJHRootDir)src\common\gbk_decoder.cpp" />
     <ClCompile Include="$(LJHRootDir)src\common\log_util.cpp" />
     <ClCompile Include="$(LJHRootDir)src\common\platform_launcher_win32.cpp" />
     <ClCompile Include="$(LJHRootDir)src\common\platform_launcher_xbox.cpp" />

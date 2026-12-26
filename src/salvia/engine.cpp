@@ -215,8 +215,16 @@ int Engine::initFont(const std::string& lang){
 	fonts = new Fonts();
 	//Establecemos 720 como la resolucion estandar, y en base a ella, escalamos la fuente
 	//dependiendo de la resolucion de la pantalla
-	// Fuente de reserva para chino, japones y coreano, segun el idioma del menu
-	const std::string cjkFont = Constant::getAppDir() + "\\assets\\fonts\\" + Fonts::cjkFontFile(lang);
+	// Fuente de reserva para chino, japones y coreano, segun el idioma del menu.
+	// Fallback to bundled NotoSansSC-Regular.ttf if the target language font
+	// is missing (e.g. en -> NotoSansJP-Regular.ttf) so Chinese cheats/titles still render.
+	std::string cjkFont = Constant::getAppDir() + "\\assets\\fonts\\" + Fonts::cjkFontFile(lang);
+	FILE* fpFont = fopen(cjkFont.c_str(), "rb");
+	if (fpFont != NULL) {
+		fclose(fpFont);
+	} else {
+		cjkFont = Constant::getAppDir() + "\\assets\\fonts\\NotoSansSC-Regular.ttf";
+	}
 	// Con el menu en chino, japones o coreano la fuente CJK se carga en memoria
 	fonts->initFonts((int)(BASE_FONT_HEIGHT * video_height / (float)720), cjkFont, Fonts::isCjkLang(lang));
 	return 0;

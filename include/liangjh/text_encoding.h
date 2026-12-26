@@ -79,6 +79,8 @@ inline bool IsValidUtf8(const char* str)
  * Xbox 端强制要求资产本身为 UTF-8，非法字节过滤为 '?' 以便在画面与日志中立即暴露。
  */
 #ifdef _XBOX
+void PreloadGbkMap();
+void FreeGbkMap();
 std::string DecodeGbkText(const char* text);
 #endif
 

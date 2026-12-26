@@ -165,7 +165,7 @@ const char* kFallbackEn[OK_COUNT] = {
     "Skipped",
     "Back to Menu",
     "CHEATS",
-    "A Toggle    X Off All    Y Reload    B Back",
+    "A Toggle    LB/RB Page    X Off All    Y Reload    B Back",
     "Skipped (no code/invalid):",
     "No usable cheats found",
     "Drop file at:",
@@ -630,56 +630,57 @@ void DrawTextCenteredInBox(SDL_Surface* surface, TTF_Font* font, const char* tex
     BlitCachedText(surface, surf, cx - surf->w / 2, cy - surf->h / 2);
 }
 
-// Truncate a UTF-8 string on character boundaries using display columns
-// (ASCII = 1 column, multibyte = 2 columns) so Chinese labels never split.
-std::string TruncateUtf8(const std::string& text, std::size_t max_cols)
+std::string TruncateUtf8ToWidth(TTF_Font* font, const std::string& text, int max_px)
 {
-    std::size_t i = 0;
-    std::size_t cols = 0;
-    std::size_t limit_cols = (max_cols > 2) ? (max_cols - 2) : max_cols;
-    std::size_t cut_pos = 0;
-    bool cut_ready = false;
+    if (font == NULL || max_px <= 0 || text.empty())
+        return text;
 
+    int full_w = 0, full_h = 0;
+    Fonts::getSize(font, text, full_w, full_h);
+    if (full_w <= max_px)
+        return text;
+
+    std::vector<std::size_t> bounds;
+    bounds.push_back(0);
+    std::size_t i = 0;
     while (i < text.size())
     {
         unsigned char c = (unsigned char)text[i];
         std::size_t char_len = 1;
-        std::size_t char_cols = 1;
         if ((c & 0x80) == 0)
-        {
             char_len = 1;
-            char_cols = 1;
-        }
         else if ((c & 0xE0) == 0xC0)
-        {
             char_len = 2;
-            char_cols = 2;
-        }
         else if ((c & 0xF0) == 0xE0)
-        {
             char_len = 3;
-            char_cols = 2;
-        }
         else if ((c & 0xF8) == 0xF0)
-        {
             char_len = 4;
-            char_cols = 2;
-        }
         if (i + char_len > text.size())
             break;
-
-        if (!cut_ready && cols + char_cols > limit_cols)
-        {
-            cut_pos = i;
-            cut_ready = true;
-        }
-        if (cols + char_cols > max_cols)
-            return text.substr(0, cut_ready ? cut_pos : i) + "..";
-
-        cols += char_cols;
         i += char_len;
+        bounds.push_back(i);
     }
-    return text;
+
+    int lo = 0;
+    int hi = (int)bounds.size() - 1;
+    int best = 0;
+    while (lo <= hi)
+    {
+        int mid = (lo + hi) / 2;
+        std::string cand = text.substr(0, bounds[mid]) + "..";
+        int w = 0, h = 0;
+        Fonts::getSize(font, cand, w, h);
+        if (w <= max_px)
+        {
+            best = mid;
+            lo = mid + 1;
+        }
+        else
+        {
+            hi = mid - 1;
+        }
+    }
+    return text.substr(0, bounds[best]) + "..";
 }
 
 void DrawTextLeftVCenter(SDL_Surface* surface, TTF_Font* font, const char* text,
@@ -1123,29 +1124,53 @@ void DrawCheatsPanel(SDL_Surface* surface, int cheat_sel,
         return;
     }
 
-    std::string fname = TruncateUtf8(cm->displayFilename(), 36);
+    TTF_Font* small_font = Fonts::getFont(Fonts::FONTSMALL);
+    const int visible = 5;
+    const int total = (int)cheats.size();
+    const bool has_scroll = (total > visible);
+
+    std::string fname = TruncateUtf8ToWidth(small_font, cm->displayFilename(), panel_w - 220);
     if (!fname.empty())
     {
-        DrawTextLeftVCenter(surface, Fonts::getFont(Fonts::FONTSMALL),
+        DrawTextLeftVCenter(surface, small_font,
                             fname.c_str(), panel_x + 30, panel_y + 26, muted_color);
     }
-    char pos_buf[32];
-    _snprintf(pos_buf, sizeof(pos_buf) - 1, "%d / %u", cheat_sel + 1, (unsigned)cheats.size());
+    char pos_buf[48];
+    if (has_scroll)
+    {
+        int cur_page = cheat_sel / visible + 1;
+        int total_pages = (total + visible - 1) / visible;
+        _snprintf(pos_buf, sizeof(pos_buf) - 1, "%d / %d  (%d/%d)",
+                  cheat_sel + 1, total, cur_page, total_pages);
+    }
+    else
+    {
+        _snprintf(pos_buf, sizeof(pos_buf) - 1, "%d / %d", cheat_sel + 1, total);
+    }
     pos_buf[sizeof(pos_buf) - 1] = '\0';
-    DrawTextRightVCenter(surface, Fonts::getFont(Fonts::FONTSMALL),
+    DrawTextRightVCenter(surface, small_font,
                          pos_buf, panel_x + panel_w - 30, panel_y + 26, muted_color);
 
-    const int visible = 5;
     int start = 0;
     if (cheat_sel >= visible)
         start = cheat_sel - visible + 1;
 
-    for (int row = 0; row < visible && (start + row) < (int)cheats.size(); ++row)
+    int state_max_w = 0;
+    {
+        int w_on = 0, w_off = 0, tmp_h = 0;
+        Fonts::getSize(small_font, std::string(TText(OK_OPT_ON)), w_on, tmp_h);
+        Fonts::getSize(small_font, std::string(TText(OK_OPT_OFF)), w_off, tmp_h);
+        state_max_w = (w_on > w_off) ? w_on : w_off;
+    }
+    const int row_right_pad = has_scroll ? 16 : 0;
+    const int rw = panel_w - 56 - row_right_pad;
+    const int desc_max_px = rw - 20 - 20 - state_max_w - 20;
+
+    for (int row = 0; row < visible && (start + row) < total; ++row)
     {
         int idx = start + row;
         int rx = panel_x + 28;
         int ry = panel_y + 48 + row * 68;
-        int rw = panel_w - 56;
         int rh = 56;
         bool sel = (idx == cheat_sel);
 
@@ -1156,14 +1181,29 @@ void DrawCheatsPanel(SDL_Surface* surface, int cheat_sel,
         else
             DrawBorderOutline(surface, rx, ry, rw, rh, 12, 0xD6, 0xD2, 0xC8);
 
-        std::string desc = TruncateUtf8(cheats[idx].desc, 36);
-        DrawTextLeftVCenter(surface, Fonts::getFont(Fonts::FONTSMALL),
+        std::string desc = TruncateUtf8ToWidth(small_font, cheats[idx].desc, desc_max_px);
+        DrawTextLeftVCenter(surface, small_font,
                             desc.c_str(), rx + 20, ry + rh / 2, text_color);
 
         const char* state_str = cheats[idx].enabled ? TText(OK_OPT_ON) : TText(OK_OPT_OFF);
-        DrawTextRightVCenter(surface, Fonts::getFont(Fonts::FONTSMALL),
+        DrawTextRightVCenter(surface, small_font,
                              state_str, rx + rw - 20, ry + rh / 2,
                              cheats[idx].enabled ? green_color : muted_color);
+    }
+
+    if (has_scroll)
+    {
+        const int track_x = panel_x + panel_w - 24;
+        const int track_y = panel_y + 48;
+        const int track_w = 6;
+        const int track_h = (visible - 1) * 68 + 56;
+        FillRoundedBox(surface, track_x, track_y, track_w, track_h, 3, 0xDD, 0xD9, 0xD0, 255);
+        int thumb_h = track_h * visible / total;
+        if (thumb_h < 28) thumb_h = 28;
+        if (thumb_h > track_h) thumb_h = track_h;
+        int max_start = total - visible;
+        int thumb_y = track_y + ((max_start > 0) ? (start * (track_h - thumb_h) / max_start) : 0);
+        FillRoundedBox(surface, track_x, thumb_y, track_w, thumb_h, 3, 0x10, 0x7C, 0x10, 255);
     }
 
     if (cm->skippedCount() > 0)
@@ -1308,6 +1348,10 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
     bool act_accept = key_a || AnyPlayerPressed(inputs, JOY_BUTTON_A);
     bool act_disable_all = ConsumeKey(inputs, RETROK_v) || AnyPlayerPressed(inputs, JOY_BUTTON_X);
     bool act_reload = ConsumeKey(inputs, RETROK_c) || AnyPlayerPressed(inputs, JOY_BUTTON_Y);
+    bool act_page_up = ConsumeKey(inputs, RETROK_q) || ConsumeKey(inputs, RETROK_PAGEUP) ||
+                       AnyPlayerPressed(inputs, JOY_BUTTON_L);
+    bool act_page_down = ConsumeKey(inputs, RETROK_e) || ConsumeKey(inputs, RETROK_PAGEDOWN) ||
+                         AnyPlayerPressed(inputs, JOY_BUTTON_R);
     bool act_left = key_left || g_dir_repeat[0].update(
         AnyPlayerHeld(inputs, JOY_BUTTON_LEFT), AnyPlayerPressed(inputs, JOY_BUTTON_LEFT), now_ms);
     bool act_right = key_right || g_dir_repeat[1].update(
@@ -1504,6 +1548,17 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
                     cheat_selected -= 1;
                 if (act_down && cheat_selected + 1 < (int)cheats.size())
                     cheat_selected += 1;
+                if (act_page_up)
+                {
+                    cheat_selected -= 5;
+                    if (cheat_selected < 0) cheat_selected = 0;
+                }
+                if (act_page_down)
+                {
+                    cheat_selected += 5;
+                    if (cheat_selected >= (int)cheats.size())
+                        cheat_selected = (int)cheats.size() - 1;
+                }
                 if (act_accept)
                 {
                     cheats[cheat_selected].enabled = !cheats[cheat_selected].enabled;

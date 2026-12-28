@@ -18,7 +18,7 @@ Xbox 360 / Windows 双平台复古游戏前端，基于开源项目 [Salvia](htt
 
 **目前覆盖 10 核心 / 12 平台**：FC（红白机 / Nestopia）、世嘉 MD（Genesis-Plus-GX）、GB、GBC、GBA（共用 mGBA）、SFC（超级任天堂 / Snes9x）、街机（FBNeo、FBA、MAME 2003-Plus）、PS1（PlayStation / PCSXR-360）、NGP / NGPC（Beetle NeoPop）、N64（Xbox64）。
 
-更多说明：[使用说明](docs/使用说明.md) ｜ [游戏整理工具](tools/organizer/README.md) ｜ [v2.0.1 发布记录](docs/发布记录/v2.0.1.md)
+更多说明：[使用说明](docs/使用说明.md) ｜ [游戏整理工具](tools/organizer/README.md) ｜ [v2.0.2 发布记录](docs/发布记录/v2.0.2.md)
 
 # 3. 特性
 
@@ -79,7 +79,7 @@ Xbox 360 / Windows 双平台复古游戏前端，基于开源项目 [Salvia](htt
 
 > **给主机旧游戏库追加游戏时，先备份再整理。** 建议先将主机的 `Roms/md/` 与 `assets/covers/md/` 复制到电脑安装目录对应位置，以便工具识别相同内容并沿用原短名、保留存档关联；若电脑无完整游戏库，至少先复制最新的 `games.txt`。
 
-1. **下载工具**：从 [v2.0.1 发布页](https://github.com/ianJiah/LiangJH360/releases/tag/v2.0.1) 下载 `Organizer.zip`，解压后双击 `LiangJH360-Organizer.exe`。
+1. **下载工具**：从 [v2.0.2 发布页](https://github.com/ianJiah/LiangJH360/releases/tag/v2.0.2) 下载 `Organizer.zip`，解压后双击 `LiangJH360-Organizer.exe`。
 2. **准备游戏**：新建来源文件夹，放入 `怒之铁拳.md` 及可选同名封面 `怒之铁拳.jpg`（支持 PNG / JPG / JPEG）。每次只整理一个平台，不同平台的 ZIP 请分开放。
 3. **选择平台和目录**：平台选「世嘉 MD」，「游戏来源」选刚才的文件夹，「目标目录」选电脑上能看到 `Roms` 的 LiangJH360 根目录。
 4. **点击「开始整理」**：工具会保留源文件，自动生成符合 Xbox 360 **FATX 42 字节上限**的英文短名，将中文标题写入 `Roms/md/games.txt`（修改前备份为 `games.txt.bak`），并将封面居中裁剪为 256×256 PNG。默认勾选「同时导入同名金手指 (.cht)」。
@@ -134,7 +134,7 @@ LiangJH360/
 
 # 6. 金手指功能
 
-v2.0.1 完整支持 RetroArch 标准 `.cht` 文本格式（同时兼容 `cheatN_code` 与 `handler=2` 内存直写条目，支持街机 FBNeo / FBA / MAME 与 NGP 每帧字节写入型金手指），自动识别 UTF-8 BOM 及 GBK 编码并解码 HTML 转义符。
+v2.0.2 完整支持 RetroArch 标准 `.cht` 文本格式（同时兼容 `cheatN_code` 与 `handler=2` 内存直写条目，支持街机 FBNeo / FBA / MAME 与 NGP 每帧字节写入型金手指），自动识别 UTF-8 BOM 及 GBK 编码并解码 HTML 转义符。
 
 ## 游戏内操作
 
@@ -166,7 +166,7 @@ v2.0.1 完整支持 RetroArch 标准 `.cht` 文本格式（同时兼容 `cheatN_
 
 `default.xex` 已内嵌 TitleID（`FF4C0360`）、应用名称（`LiangJH360`）与 `64×64` 图标。因自制软件不在 Xbox Unity 封面库中，且 Aurora 不直接读取目录内的散装图片，未导入时主界面会显示空白占位图。
 
-1. **准备封面文件**：从 [v2.0.1 发布页](https://github.com/ianJiah/LiangJH360/releases/tag/v2.0.1) 下载并解压 `aurora_cover.zip`（或直接使用仓库 `assets/aurora/` 目录）。封面已更新为经典白色 Xbox 360 手柄插画且不含旧版本号文字。
+1. **准备封面文件**：从 [v2.0.2 发布页](https://github.com/ianJiah/LiangJH360/releases/tag/v2.0.2) 下载并解压 `aurora_cover.zip`（或直接使用仓库 `assets/aurora/` 目录）。封面已更新为经典白色 Xbox 360 手柄插画且不含旧版本号文字。
 2. **方式一：Aurora CoverFlow 主界面导入（推荐）**
    - **U 盘直导（免电脑）**：将 PNG 拷入 U 盘，在 Aurora 中选中 `LiangJH360`，按 **Y** → **Artwork**，依次选择对应图片。
    - **PC 批量导入**：使用 **Aurora Asset Editor** 通过 FTP 连接主机，对 TitleID `FF4C0360` 导入以下槽位：

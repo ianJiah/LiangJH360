@@ -148,7 +148,7 @@
  * g_xbox_soft_* al enlazar Salvia.  Este fichero no incluye aquella cabecera
  * (tiene su propio gpu.h), asi que al cambiarlo hay que cambiar los dos. */
 #ifndef PCSXR_DIAG_INSTRUMENTATION
-#define PCSXR_DIAG_INSTRUMENTATION 1
+#define PCSXR_DIAG_INSTRUMENTATION 0
 #endif
 
 /* Sub-interruptor: cronometrar CADA primitiva GP0 con QueryPerformanceCounter.
@@ -164,7 +164,7 @@
  * siguen (los usa el watchdog de libpcsxcore/gpu.c para ver si el consumidor
  * avanza), solo desaparecen los ticks. */
 #ifndef PCSXR_DIAG_PRIMFUNC_TIMING
-#define PCSXR_DIAG_PRIMFUNC_TIMING 1
+#define PCSXR_DIAG_PRIMFUNC_TIMING 0
 #endif
 
 #if (defined(_XBOX) || defined(PCSXR360_WIN32)) && PCSXR_DIAG_INSTRUMENTATION

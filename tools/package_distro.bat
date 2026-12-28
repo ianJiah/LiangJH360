@@ -35,6 +35,7 @@ set "FBA_DIR=%ROOT%\third_party\libretro\fbanext\projectfiles\visualstudio-2010-
 set "MAME_DIR=%ROOT%\third_party\libretro\mame-2003-plus"
 set "NGP_DIR=%ROOT%\third_party\libretro\beetle-ngp-libretro"
 set "N64_DIR=%ROOT%\third_party\libretro\xbox64\360\Xdk\xbox64"
+set "PCSXR_DIR=%ROOT%\third_party\libretro\pcsxr-360\360\Xdk"
 for %%P in (Win32 "Xbox 360") do (
     "%MSBUILD%" "%NGP_DIR%\beetle-ngp-libretro.vcxproj" "/p:SolutionDir=%NGP_DIR%/" /p:Configuration=Release "/p:Platform=%%~P" /m /v:q /nologo
     if errorlevel 1 goto :fail
@@ -45,6 +46,10 @@ for %%P in (Win32 "Xbox 360") do (
     "%MSBUILD%" "%FBA_DIR%\fba_vs2010_libretro_360.vcxproj" "/p:SolutionDir=%FBA_DIR%/" /p:Configuration=Release "/p:Platform=%%~P" /m /v:q /nologo
     if errorlevel 1 goto :fail
     "%MSBUILD%" "%MAME_DIR%\mame2003_plus_libretro.vcxproj" "/p:SolutionDir=%MAME_DIR%/" /p:Configuration=Release "/p:Platform=%%~P" /m /v:q /nologo
+    if errorlevel 1 goto :fail
+    "%MSBUILD%" "%PCSXR_DIR%\cdrom\cdrom.vcxproj" "/p:SolutionDir=%PCSXR_DIR%\pcsxr/" /p:Configuration=Release "/p:Platform=%%~P" /m /v:q /nologo
+    if errorlevel 1 goto :fail
+    "%MSBUILD%" "%PCSXR_DIR%\pcsxr\pcsxr.vcxproj" "/p:SolutionDir=%PCSXR_DIR%\pcsxr/" /p:Configuration=Release "/p:Platform=%%~P" /m /v:q /nologo
     if errorlevel 1 goto :fail
 )
 rem --- Win32 ---

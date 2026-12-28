@@ -32,6 +32,9 @@ void Logger::write(int level, const char* fmt, ...) {
 	#if !defined(DEBUG_LOG) && !defined(_XBOX)
 		return;
 	#else
+		#if defined(_XBOX) && !defined(DEBUG_LOG)
+		if (level < L_INFO) return;
+		#endif
 		if (!fmt || level < errorLevel || level >= L_MAX) return;
 
 		EnterCriticalSection(&logSync);
@@ -103,15 +106,20 @@ void Logger::write(int level, const char* fmt, ...) {
 		}
 
 #ifdef _XBOX
-		/* Release 版没有调试器时也保留一份可从 HDD1 取出的核心日志。 */
-		FILE* logFile = fopen("game:\\liangjh_core.log", "a");
-		if (logFile == NULL)
-			logFile = fopen("liangjh_core.log", "a");
-		if (logFile != NULL) {
-			fprintf(logFile, "%s%s%s%s", timestamp, levelStr, finalBuffer,
+		/* Release 版没有调试器时保留一份可从 HDD1 取出的核心日志：
+		 * 句柄只打开一次并在只读介质上缓存失败状态，避免每条日志反复 fopen/fclose 抖动 FATX。 */
+		static FILE* s_xboxLogFile = NULL;
+		static bool  s_xboxLogTried = false;
+		if (!s_xboxLogTried) {
+			s_xboxLogTried = true;
+			s_xboxLogFile = fopen("game:\\liangjh_core.log", "a");
+			if (s_xboxLogFile == NULL)
+				s_xboxLogFile = fopen("liangjh_core.log", "a");
+		}
+		if (s_xboxLogFile != NULL) {
+			fprintf(s_xboxLogFile, "%s%s%s%s", timestamp, levelStr, finalBuffer,
 					(ptr == nullptr) ? "\n" : "");
-			fflush(logFile);
-			fclose(logFile);
+			fflush(s_xboxLogFile);
 		}
 #endif
 

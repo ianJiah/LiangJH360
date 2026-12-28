@@ -1367,6 +1367,7 @@ static int cdread_chd_ctx(struct chd_img_s *c, void *dest, int sector)
 		c->current_buffer = 1;
 	else
 	{
+		c->current_buffer ^= 1;
 		chd_read(c->chd, hunk, c->buffer +
 			c->current_buffer * c->header->hunkbytes);
 		c->current_hunk[c->current_buffer] = hunk;

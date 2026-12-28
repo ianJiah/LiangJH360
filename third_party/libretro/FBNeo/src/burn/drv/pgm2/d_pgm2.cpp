@@ -203,12 +203,17 @@ static void orleg2LoadRoms()
 	Pgm2SprROMLen = 0x1000000 + 0x2000000 + 0x4000000;
 	Pgm2SprROM = (UINT8*)BurnMalloc(Pgm2SprROMLen);
 	if (!Pgm2SprROM) return;
-	BurnLoadRomExt(Pgm2SprROM + 0x0000000, 3, 4, LD_GROUP(2));
-	BurnLoadRomExt(Pgm2SprROM + 0x0000002, 4, 4, LD_GROUP(2));
-	BurnLoadRomExt(Pgm2SprROM + 0x1000000, 5, 4, LD_GROUP(2));
-	BurnLoadRomExt(Pgm2SprROM + 0x1000002, 6, 4, LD_GROUP(2));
-	BurnLoadRomExt(Pgm2SprROM + 0x3000000, 7, 4, LD_GROUP(2));
-	BurnLoadRomExt(Pgm2SprROM + 0x3000002, 8, 4, LD_GROUP(2));
+	if (BurnLoadRomExt(Pgm2SprROM + 0x0000000, 3, 4, LD_GROUP(2)) ||
+		BurnLoadRomExt(Pgm2SprROM + 0x0000002, 4, 4, LD_GROUP(2)) ||
+		BurnLoadRomExt(Pgm2SprROM + 0x1000000, 5, 4, LD_GROUP(2)) ||
+		BurnLoadRomExt(Pgm2SprROM + 0x1000002, 6, 4, LD_GROUP(2)) ||
+		BurnLoadRomExt(Pgm2SprROM + 0x3000000, 7, 4, LD_GROUP(2)) ||
+		BurnLoadRomExt(Pgm2SprROM + 0x3000002, 8, 4, LD_GROUP(2)))
+	{
+		bprintf(PRINT_ERROR, _T("PGM2: failed to load orleg2 sprite/bg ROMs\n"));
+		BurnFree(Pgm2SprROM);
+		return;
+	}
 	pgm2_decode_sprite_data(0x1000000, 0x2000000, 0x3000000, 0x4000000);
 }
 
@@ -230,12 +235,17 @@ static void orleg2CardLoadRoms()
 	Pgm2SprROMLen = 0x1000000 + 0x2000000 + 0x4000000;
 	Pgm2SprROM = (UINT8*)BurnMalloc(Pgm2SprROMLen);
 	if (!Pgm2SprROM) return;
-	BurnLoadRomExt(Pgm2SprROM + 0x0000000, 4, 4, LD_GROUP(2));
-	BurnLoadRomExt(Pgm2SprROM + 0x0000002, 5, 4, LD_GROUP(2));
-	BurnLoadRomExt(Pgm2SprROM + 0x1000000, 6, 4, LD_GROUP(2));
-	BurnLoadRomExt(Pgm2SprROM + 0x1000002, 7, 4, LD_GROUP(2));
-	BurnLoadRomExt(Pgm2SprROM + 0x3000000, 8, 4, LD_GROUP(2));
-	BurnLoadRomExt(Pgm2SprROM + 0x3000002, 9, 4, LD_GROUP(2));
+	if (BurnLoadRomExt(Pgm2SprROM + 0x0000000, 4, 4, LD_GROUP(2)) ||
+		BurnLoadRomExt(Pgm2SprROM + 0x0000002, 5, 4, LD_GROUP(2)) ||
+		BurnLoadRomExt(Pgm2SprROM + 0x1000000, 6, 4, LD_GROUP(2)) ||
+		BurnLoadRomExt(Pgm2SprROM + 0x1000002, 7, 4, LD_GROUP(2)) ||
+		BurnLoadRomExt(Pgm2SprROM + 0x3000000, 8, 4, LD_GROUP(2)) ||
+		BurnLoadRomExt(Pgm2SprROM + 0x3000002, 9, 4, LD_GROUP(2)))
+	{
+		bprintf(PRINT_ERROR, _T("PGM2: failed to load orleg2 sprite/bg ROMs\n"));
+		BurnFree(Pgm2SprROM);
+		return;
+	}
 	pgm2_decode_sprite_data(0x1000000, 0x2000000, 0x3000000, 0x4000000);
 }
 
@@ -257,12 +267,17 @@ static void kov2nlLoadRoms()
 	Pgm2SprROMLen = 0x1000000 + 0x2000000 + 0x4000000;
 	Pgm2SprROM = (UINT8*)BurnMalloc(Pgm2SprROMLen);
 	if (!Pgm2SprROM) return;
-	BurnLoadRomExt(Pgm2SprROM + 0x0000000, 4, 4, LD_GROUP(2));
-	BurnLoadRomExt(Pgm2SprROM + 0x0000002, 5, 4, LD_GROUP(2));
-	BurnLoadRomExt(Pgm2SprROM + 0x1000000, 6, 4, LD_GROUP(2));
-	BurnLoadRomExt(Pgm2SprROM + 0x1000002, 7, 4, LD_GROUP(2));
-	BurnLoadRomExt(Pgm2SprROM + 0x3000000, 8, 4, LD_GROUP(2));
-	BurnLoadRomExt(Pgm2SprROM + 0x3000002, 9, 4, LD_GROUP(2));
+	if (BurnLoadRomExt(Pgm2SprROM + 0x0000000, 4, 4, LD_GROUP(2)) ||
+		BurnLoadRomExt(Pgm2SprROM + 0x0000002, 5, 4, LD_GROUP(2)) ||
+		BurnLoadRomExt(Pgm2SprROM + 0x1000000, 6, 4, LD_GROUP(2)) ||
+		BurnLoadRomExt(Pgm2SprROM + 0x1000002, 7, 4, LD_GROUP(2)) ||
+		BurnLoadRomExt(Pgm2SprROM + 0x3000000, 8, 4, LD_GROUP(2)) ||
+		BurnLoadRomExt(Pgm2SprROM + 0x3000002, 9, 4, LD_GROUP(2)))
+	{
+		bprintf(PRINT_ERROR, _T("PGM2: failed to load kov2nl sprite/bg ROMs\n"));
+		BurnFree(Pgm2SprROM);
+		return;
+	}
 	pgm2_decode_sprite_data(0x1000000, 0x2000000, 0x3000000, 0x4000000);
 }
 
@@ -284,12 +299,17 @@ static void kov3LoadRoms()
 	Pgm2SprROMLen = 0x2000000 + 0x4000000 + 0x8000000;
 	Pgm2SprROM = (UINT8*)BurnMalloc(Pgm2SprROMLen);
 	if (!Pgm2SprROM) return;
-	BurnLoadRomExt(Pgm2SprROM + 0x0000000, 3, 4, LD_GROUP(2));
-	BurnLoadRomExt(Pgm2SprROM + 0x0000002, 4, 4, LD_GROUP(2));
-	BurnLoadRomExt(Pgm2SprROM + 0x2000000, 5, 4, LD_GROUP(2));
-	BurnLoadRomExt(Pgm2SprROM + 0x2000002, 6, 4, LD_GROUP(2));
-	BurnLoadRomExt(Pgm2SprROM + 0x6000000, 7, 4, LD_GROUP(2));
-	BurnLoadRomExt(Pgm2SprROM + 0x6000002, 8, 4, LD_GROUP(2));
+	if (BurnLoadRomExt(Pgm2SprROM + 0x0000000, 3, 4, LD_GROUP(2)) ||
+		BurnLoadRomExt(Pgm2SprROM + 0x0000002, 4, 4, LD_GROUP(2)) ||
+		BurnLoadRomExt(Pgm2SprROM + 0x2000000, 5, 4, LD_GROUP(2)) ||
+		BurnLoadRomExt(Pgm2SprROM + 0x2000002, 6, 4, LD_GROUP(2)) ||
+		BurnLoadRomExt(Pgm2SprROM + 0x6000000, 7, 4, LD_GROUP(2)) ||
+		BurnLoadRomExt(Pgm2SprROM + 0x6000002, 8, 4, LD_GROUP(2)))
+	{
+		bprintf(PRINT_ERROR, _T("PGM2: failed to load kov3 sprite/bg ROMs\n"));
+		BurnFree(Pgm2SprROM);
+		return;
+	}
 	pgm2_decode_sprite_data(0x2000000, 0x4000000, 0x6000000, 0x8000000);
 }
 
@@ -423,12 +443,17 @@ static void ddpdojtLoadRoms()
 	Pgm2SprROMLen = 0x2000000 + 0x1000000 + 0x2000000;
 	Pgm2SprROM = (UINT8*)BurnMalloc(Pgm2SprROMLen);
 	if (!Pgm2SprROM) return;
-	BurnLoadRomExt(Pgm2SprROM + 0x0000000, 3, 4, LD_GROUP(2));
-	BurnLoadRomExt(Pgm2SprROM + 0x0000002, 4, 4, LD_GROUP(2));
-	BurnLoadRomExt(Pgm2SprROM + 0x2000000, 5, 4, LD_GROUP(2));
-	BurnLoadRomExt(Pgm2SprROM + 0x2000002, 6, 4, LD_GROUP(2));
-	BurnLoadRomExt(Pgm2SprROM + 0x3000000, 7, 4, LD_GROUP(2));
-	BurnLoadRomExt(Pgm2SprROM + 0x3000002, 8, 4, LD_GROUP(2));
+	if (BurnLoadRomExt(Pgm2SprROM + 0x0000000, 3, 4, LD_GROUP(2)) ||
+		BurnLoadRomExt(Pgm2SprROM + 0x0000002, 4, 4, LD_GROUP(2)) ||
+		BurnLoadRomExt(Pgm2SprROM + 0x2000000, 5, 4, LD_GROUP(2)) ||
+		BurnLoadRomExt(Pgm2SprROM + 0x2000002, 6, 4, LD_GROUP(2)) ||
+		BurnLoadRomExt(Pgm2SprROM + 0x3000000, 7, 4, LD_GROUP(2)) ||
+		BurnLoadRomExt(Pgm2SprROM + 0x3000002, 8, 4, LD_GROUP(2)))
+	{
+		bprintf(PRINT_ERROR, _T("PGM2: failed to load ddpdojt sprite/bg ROMs\n"));
+		BurnFree(Pgm2SprROM);
+		return;
+	}
 	pgm2_decode_sprite_data(0x2000000, 0x1000000, 0x3000000, 0x2000000);
 }
 
@@ -467,14 +492,22 @@ static void kof98umhLoadRoms()
 	Pgm2ColourROMOffset = 0x8000000;
 	Pgm2SprROMLen = 0x8000000 + 0x18000000;
 	Pgm2SprROM = (UINT8*)BurnMalloc(Pgm2SprROMLen);
-	if (!Pgm2SprROM) return;
-	BurnLoadRomExt(Pgm2SprROM + 0x0000000, 3, 4, LD_GROUP(2));  // mapl0
-	BurnLoadRomExt(Pgm2SprROM + 0x0000002, 4, 4, LD_GROUP(2));  // maph0
-	BurnLoadRomExt(Pgm2SprROM + 0x8000000, 5, 4, LD_GROUP(2));  // spa0
-	BurnLoadRomExt(Pgm2SprROM + 0x8000002, 6, 4, LD_GROUP(2));  // spb0
-	// spa1/spb1 unpopulated (gap at offset 0x10000000)
-	BurnLoadRomExt(Pgm2SprROM + 0x18000000, 7, 4, LD_GROUP(2)); // spa2
-	BurnLoadRomExt(Pgm2SprROM + 0x18000002, 8, 4, LD_GROUP(2)); // spb2
+	if (!Pgm2SprROM) {
+		bprintf(PRINT_ERROR, _T("PGM2: failed to allocate kof98umh sprite ROM (%u MB)\n"), (UINT32)(Pgm2SprROMLen / (1024 * 1024)));
+		return;
+	}
+	if (BurnLoadRomExt(Pgm2SprROM + 0x0000000, 3, 4, LD_GROUP(2)) ||  // mapl0
+		BurnLoadRomExt(Pgm2SprROM + 0x0000002, 4, 4, LD_GROUP(2)) ||  // maph0
+		BurnLoadRomExt(Pgm2SprROM + 0x8000000, 5, 4, LD_GROUP(2)) ||  // spa0
+		BurnLoadRomExt(Pgm2SprROM + 0x8000002, 6, 4, LD_GROUP(2)) ||  // spb0
+		// spa1/spb1 unpopulated (gap at offset 0x10000000)
+		BurnLoadRomExt(Pgm2SprROM + 0x18000000, 7, 4, LD_GROUP(2)) || // spa2
+		BurnLoadRomExt(Pgm2SprROM + 0x18000002, 8, 4, LD_GROUP(2)))   // spb2
+	{
+		bprintf(PRINT_ERROR, _T("PGM2: failed to load kof98umh sprite ROMs\n"));
+		BurnFree(Pgm2SprROM);
+		return;
+	}
 	pgm2_decode_sprite_data(0x0, 0x8000000, 0x8000000, 0x18000000);
 }
 
@@ -1404,7 +1437,7 @@ static void orleg2dLoadRoms()
 	Pgm2SndROMLen       = 0x1000000;
 	Pgm2SndROM = (UINT8*)BurnMalloc(Pgm2SndROMLen);
 	if (!Pgm2SndROM) return;
-	BurnLoadRom(Pgm2SndROM, 7, 1);
+	if (BurnLoadRom(Pgm2SndROM, 7, 1)) return;
 
 	Pgm2BgROMLen        = 0x1000000;
 	Pgm2MaskROMOffset   = 0x1000000;
@@ -1413,9 +1446,14 @@ static void orleg2dLoadRoms()
 	Pgm2SprROMLen       = 0x1000000 + 0x2000000 + 0x4000000;
 	Pgm2SprROM = (UINT8*)BurnMalloc(Pgm2SprROMLen);
 	if (!Pgm2SprROM) return;
-	BurnLoadRom(Pgm2SprROM + 0x0000000, 4, 1);
-	BurnLoadRom(Pgm2SprROM + 0x1000000, 5, 1);
-	BurnLoadRom(Pgm2SprROM + 0x3000000, 6, 1);
+	if (BurnLoadRom(Pgm2SprROM + 0x0000000, 4, 1) ||
+		BurnLoadRom(Pgm2SprROM + 0x1000000, 5, 1) ||
+		BurnLoadRom(Pgm2SprROM + 0x3000000, 6, 1))
+	{
+		bprintf(PRINT_ERROR, _T("PGM2: failed to load orleg2d sprite/bg ROMs\n"));
+		BurnFree(Pgm2SprROM);
+		return;
+	}
 	pgm2_decrypt_mask_swap_endian(Pgm2SprROM + 0x1000000, 0x2000000);
 
 	UINT32 *introm = (UINT32*)Pgm2IntROM;
@@ -1513,7 +1551,7 @@ static void kov2nldLoadRoms()
 	Pgm2SndROMLen       = 0x2000000;
 	Pgm2SndROM = (UINT8*)BurnMalloc(Pgm2SndROMLen);
 	if (!Pgm2SndROM) return;
-	BurnLoadRom(Pgm2SndROM, 7, 1);
+	if (BurnLoadRom(Pgm2SndROM, 7, 1)) return;
 
 	Pgm2BgROMLen        = 0x1000000;
 	Pgm2MaskROMOffset   = 0x1000000;
@@ -1522,9 +1560,14 @@ static void kov2nldLoadRoms()
 	Pgm2SprROMLen       = 0x1000000 + 0x2000000 + 0x4000000;
 	Pgm2SprROM = (UINT8*)BurnMalloc(Pgm2SprROMLen);
 	if (!Pgm2SprROM) return;
-	BurnLoadRom(Pgm2SprROM + 0x0000000, 4, 1);
-	BurnLoadRom(Pgm2SprROM + 0x1000000, 5, 1);
-	BurnLoadRom(Pgm2SprROM + 0x3000000, 6, 1);
+	if (BurnLoadRom(Pgm2SprROM + 0x0000000, 4, 1) ||
+		BurnLoadRom(Pgm2SprROM + 0x1000000, 5, 1) ||
+		BurnLoadRom(Pgm2SprROM + 0x3000000, 6, 1))
+	{
+		bprintf(PRINT_ERROR, _T("PGM2: failed to load kov2nld sprite/bg ROMs\n"));
+		BurnFree(Pgm2SprROM);
+		return;
+	}
 	pgm2_decrypt_mask_swap_endian(Pgm2SprROM + 0x1000000, 0x2000000);
 
 	UINT32 *introm = (UINT32*)Pgm2IntROM;
@@ -1623,7 +1666,7 @@ static void kov3dLoadRoms()
 	Pgm2SndROMLen       = 0x4000000;
 	Pgm2SndROM = (UINT8*)BurnMalloc(Pgm2SndROMLen);
 	if (!Pgm2SndROM) return;
-	BurnLoadRom(Pgm2SndROM, 7, 1);
+	if (BurnLoadRom(Pgm2SndROM, 7, 1)) return;
 
 	Pgm2BgROMLen        = 0x2000000;
 	Pgm2MaskROMOffset   = 0x2000000;
@@ -1632,9 +1675,14 @@ static void kov3dLoadRoms()
 	Pgm2SprROMLen       = 0x2000000 + 0x4000000 + 0x8000000;
 	Pgm2SprROM = (UINT8*)BurnMalloc(Pgm2SprROMLen);
 	if (!Pgm2SprROM) return;
-	BurnLoadRom(Pgm2SprROM + 0x0000000, 4, 1);
-	BurnLoadRom(Pgm2SprROM + 0x2000000, 5, 1);
-	BurnLoadRom(Pgm2SprROM + 0x6000000, 6, 1);
+	if (BurnLoadRom(Pgm2SprROM + 0x0000000, 4, 1) ||
+		BurnLoadRom(Pgm2SprROM + 0x2000000, 5, 1) ||
+		BurnLoadRom(Pgm2SprROM + 0x6000000, 6, 1))
+	{
+		bprintf(PRINT_ERROR, _T("PGM2: failed to load kov3d sprite/bg ROMs\n"));
+		BurnFree(Pgm2SprROM);
+		return;
+	}
 	pgm2_decrypt_mask_swap_endian(Pgm2SprROM + 0x2000000, 0x4000000);
 
 	UINT32 *introm = (UINT32*)Pgm2IntROM;
@@ -1728,14 +1776,14 @@ static void ddpdojtdLoadRoms()
 // bprintf(0, _T("ddpdojtdLoadRoms: start, Pgm2RomPreDecrypted=%d\n"), Pgm2RomPreDecrypted);
 	if (!pgm2LoadRom(&Pgm2IntROM,  &Pgm2IntROMLen,  0x00004000, 0)) return;
 	if (Pgm2RomBoardRAM && Pgm2RomBoardRAMSize >= 0x00200000) {
-		BurnLoadRom(Pgm2RomBoardRAM, 1, 1);
+		if (BurnLoadRom(Pgm2RomBoardRAM, 1, 1)) return;
 // bprintf(0, _T("ddpdojtdLoadRoms: board ROM loaded, first 4 bytes: %02X %02X %02X %02X\n"),
 //		 Pgm2RomBoardRAM[0], Pgm2RomBoardRAM[1], Pgm2RomBoardRAM[2], Pgm2RomBoardRAM[3]);
 	}
 	Pgm2ArmROMLen       = 0x00200000;
 	Pgm2ArmROM = (UINT8*)BurnMalloc(Pgm2ArmROMLen);
 	if (!Pgm2ArmROM) return;
-	BurnLoadRom(Pgm2ArmROM + 0x00000000, 2, 1);
+	if (BurnLoadRom(Pgm2ArmROM + 0x00000000, 2, 1)) return;
 // bprintf(0, _T("ddpdojtdLoadRoms: main ROM loaded, Pgm2RomPreDecrypted=%d\n"), Pgm2RomPreDecrypted);
 	if (!pgm2LoadRom(&Pgm2TileROM, &Pgm2TileROMLen, 0x00400000, 3)) return;
 	pgm2_decrypt_text_8bpp_to_4bpp(Pgm2TileROM, Pgm2TileROMLen);
@@ -1744,7 +1792,7 @@ static void ddpdojtdLoadRoms()
 	Pgm2SndROMLen       = 0x1000000;
 	Pgm2SndROM = (UINT8*)BurnMalloc(Pgm2SndROMLen);
 	if (!Pgm2SndROM) return;
-	BurnLoadRom(Pgm2SndROM, 7, 1);
+	if (BurnLoadRom(Pgm2SndROM, 7, 1)) return;
 
 	Pgm2BgROMLen        = 0x2000000;
 	Pgm2MaskROMOffset   = 0x2000000;
@@ -1753,9 +1801,14 @@ static void ddpdojtdLoadRoms()
 	Pgm2SprROMLen       = 0x2000000 + 0x1000000 + 0x2000000;
 	Pgm2SprROM = (UINT8*)BurnMalloc(Pgm2SprROMLen);
 	if (!Pgm2SprROM) return;
-	BurnLoadRom(Pgm2SprROM + 0x0000000, 4, 1);
-	BurnLoadRom(Pgm2SprROM + 0x2000000, 5, 1);
-	BurnLoadRom(Pgm2SprROM + 0x3000000, 6, 1);
+	if (BurnLoadRom(Pgm2SprROM + 0x0000000, 4, 1) ||
+		BurnLoadRom(Pgm2SprROM + 0x2000000, 5, 1) ||
+		BurnLoadRom(Pgm2SprROM + 0x3000000, 6, 1))
+	{
+		bprintf(PRINT_ERROR, _T("PGM2: failed to load ddpdojtd sprite/bg ROMs\n"));
+		BurnFree(Pgm2SprROM);
+		return;
+	}
 	pgm2_decrypt_mask_swap_endian(Pgm2SprROM + 0x2000000, 0x1000000);
 
 	UINT32 *introm = (UINT32*)Pgm2IntROM;
@@ -1818,7 +1871,7 @@ static void kof98umhdLoadRoms()
 	Pgm2SndROMLen       = 0x8000000;
 	Pgm2SndROM = (UINT8*)BurnMalloc(Pgm2SndROMLen);
 	if (!Pgm2SndROM) return;
-	BurnLoadRom(Pgm2SndROM, 6, 1);
+	if (BurnLoadRom(Pgm2SndROM, 6, 1)) return;
 
 	Pgm2BgROMLen        = 0;
 	Pgm2MaskROMOffset   = 0;
@@ -1826,9 +1879,17 @@ static void kof98umhdLoadRoms()
 	Pgm2ColourROMOffset = 0x8000000;
 	Pgm2SprROMLen       = 0x8000000 + 0x20000000;
 	Pgm2SprROM = (UINT8*)BurnMalloc(Pgm2SprROMLen);
-	if (!Pgm2SprROM) return;
-	BurnLoadRom(Pgm2SprROM + 0x0000000, 4, 1);
-	BurnLoadRom(Pgm2SprROM + 0x8000000, 5, 1);
+	if (!Pgm2SprROM) {
+		bprintf(PRINT_ERROR, _T("PGM2: failed to allocate kof98umhd sprite ROM (%u MB)\n"), (UINT32)(Pgm2SprROMLen / (1024 * 1024)));
+		return;
+	}
+	if (BurnLoadRom(Pgm2SprROM + 0x0000000, 4, 1) ||
+		BurnLoadRom(Pgm2SprROM + 0x8000000, 5, 1))
+	{
+		bprintf(PRINT_ERROR, _T("PGM2: failed to load kof98umhd sprite ROMs\n"));
+		BurnFree(Pgm2SprROM);
+		return;
+	}
 	pgm2_decrypt_mask_swap_endian(Pgm2SprROM + 0x0000000, 0x8000000);
 
 	UINT32 *introm = (UINT32*)Pgm2IntROM;

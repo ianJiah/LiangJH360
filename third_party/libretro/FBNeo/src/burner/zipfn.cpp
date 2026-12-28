@@ -262,6 +262,81 @@ INT32 ZipLoadFile(UINT8* Dest, INT32 nLen, INT32* pnWrote, INT32 nEntry)
 	return 0;
 }
 
+INT32 ZipLoadFileStream(INT32 nEntry, INT32 nMaxLen, INT32 (__cdecl *cb)(const UINT8* pChunk, INT32 nChunkLen, void* pCtx), void* pCtx)
+{
+	if (nFileType != ZIPFN_FILETYPE_ZIP) return -1;
+	if (Zip == NULL || cb == NULL || nMaxLen < 0) return 1;
+
+	INT32 nRet = 0;
+
+	if (nEntry < nCurrFile)
+	{
+		nRet = unzGoToFirstFile(Zip);
+		if (nRet != UNZ_OK) return 1;
+		nCurrFile = 0;
+	}
+
+	while (nCurrFile < nEntry)
+	{
+		nRet = unzGoToNextFile(Zip);
+		if (nRet != UNZ_OK) return 1;
+		nCurrFile++;
+	}
+
+	nRet = unzOpenCurrentFile(Zip);
+	if (nRet != UNZ_OK) return 1;
+
+	if (nMaxLen > 0)
+	{
+		INT32 nChunkCap = 0x100000; // 1 MB chunk buffer
+		if (nChunkCap > nMaxLen) nChunkCap = nMaxLen;
+
+		UINT8* pBuf = (UINT8*)malloc(nChunkCap);
+		if (pBuf == NULL && nChunkCap > 0x10000)
+		{
+			nChunkCap = 0x10000;
+			pBuf = (UINT8*)malloc(nChunkCap);
+		}
+		if (pBuf == NULL)
+		{
+			unzCloseCurrentFile(Zip);
+			return 1;
+		}
+
+		INT32 nRemaining = nMaxLen;
+		while (nRemaining > 0)
+		{
+			INT32 nToRead = (nRemaining < nChunkCap) ? nRemaining : nChunkCap;
+			INT32 nGot = unzReadCurrentFile(Zip, pBuf, nToRead);
+			if (nGot < 0)
+			{
+				free(pBuf);
+				unzCloseCurrentFile(Zip);
+				return 1;
+			}
+			if (nGot == 0)
+			{
+				break;
+			}
+			if (cb(pBuf, nGot, pCtx) != 0)
+			{
+				free(pBuf);
+				unzCloseCurrentFile(Zip);
+				return 1;
+			}
+			nRemaining -= nGot;
+		}
+
+		free(pBuf);
+	}
+
+	nRet = unzCloseCurrentFile(Zip);
+	if (nRet == UNZ_CRCERROR) return 2;
+	if (nRet != UNZ_OK) return 1;
+
+	return 0;
+}
+
 // Load one file directly, added by regret
 INT32 __cdecl ZipLoadOneFile(char* arcName, const char* fileName, void** Dest, INT32* pnWrote)
 {

@@ -264,6 +264,7 @@ INT32 ZipOpen(char* szZip);
 INT32 ZipClose();
 INT32 ZipGetList(struct ZipEntry** pList, INT32* pnListCount);
 INT32 ZipLoadFile(UINT8* Dest, INT32 nLen, INT32* pnWrote, INT32 nEntry);
+INT32 ZipLoadFileStream(INT32 nEntry, INT32 nMaxLen, INT32 (__cdecl *cb)(const UINT8* pChunk, INT32 nChunkLen, void* pCtx), void* pCtx);
 INT32 __cdecl ZipLoadOneFile(char* arcName, const char* fileName, void** Dest, INT32* pnWrote);
 
 // romdata.cpp

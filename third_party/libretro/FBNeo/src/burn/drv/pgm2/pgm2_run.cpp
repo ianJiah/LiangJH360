@@ -1910,6 +1910,11 @@ INT32 pgm2Init()
 //	bprintf(0, _T("PGM2: before pPgm2InitCallback, Pgm2RomPreDecrypted=%d\n"), Pgm2RomPreDecrypted);
     if (pPgm2InitCallback)
         pPgm2InitCallback();
+    if (!Pgm2IntROM || !Pgm2ArmROM || !Pgm2TileROM || !Pgm2SndROM || !Pgm2SprROM) {
+        bprintf(PRINT_ERROR, _T("PGM2: ROM allocation or loading failed (int=%p arm=%p tile=%p snd=%p spr=%p)\n"),
+            Pgm2IntROM, Pgm2ArmROM, Pgm2TileROM, Pgm2SndROM, Pgm2SprROM);
+        return 1;
+    }
 //	bprintf(0, _T("PGM2: after pPgm2InitCallback, Pgm2RomPreDecrypted=%d\n"), Pgm2RomPreDecrypted);
 
     // Detect actual ROM file size for correct decrypt length and MAP_ROM range

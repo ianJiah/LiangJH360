@@ -891,6 +891,24 @@ static int archive_load_rom(uint8_t *dest, int *wrote, int i)
 	return 0;
 }
 
+static INT32 __cdecl archive_load_rom_stream(INT32 i, INT32 nMaxLen, INT32 (__cdecl *cb)(const UINT8* pChunk, INT32 nChunkLen, void* pCtx), void* pCtx)
+{
+	if (i < 0 || i >= nRomCount)
+		return 1;
+
+	int archive = pRomFind[i].nZip;
+
+	if (pRomFind[i].nState != STAT_OK)
+		return 1;
+
+	if (ZipOpen((char*)g_find_list_path[archive].path.c_str()) != 0)
+		return 1;
+
+	INT32 nRet = ZipLoadFileStream(pRomFind[i].nPos, nMaxLen, cb, pCtx);
+	ZipClose();
+	return nRet;
+}
+
 static void locate_archive(std::vector<located_archive>& pathList, const char* const romName)
 {
 	static char path[MAX_PATH];
@@ -1155,6 +1173,7 @@ static bool open_archive()
 		}
 
 		BurnExtLoadRom = archive_load_rom;
+		BurnExtLoadRomStream = archive_load_rom_stream;
 		return ret;
 	}
 	else
@@ -2341,6 +2360,8 @@ end:
 	nBurnSoundRate = 48000;
 	nBurnFPS = 6000;
 	AudioBufferInit(nBurnSoundRate, nBurnFPS);
+	BurnExtLoadRom = NULL;
+	BurnExtLoadRomStream = NULL;
 	RomDataExit();
 	IpsPatchExit();
 
@@ -2788,6 +2809,8 @@ void retro_unload_game(void)
 		free(pRomFind);
 		pRomFind = NULL;
 	}
+	BurnExtLoadRom = NULL;
+	BurnExtLoadRomStream = NULL;
 	InputExit();
 	CheevosExit();
 	RomDataExit();
@@ -2834,6 +2857,8 @@ static void retro_incomplete_exit()
 		free(pRomFind);
 		pRomFind = NULL;
 	}
+	BurnExtLoadRom = NULL;
+	BurnExtLoadRomStream = NULL;
 	InputExit();
 	CheevosExit();
 }

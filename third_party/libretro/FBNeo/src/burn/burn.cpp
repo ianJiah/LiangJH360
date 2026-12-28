@@ -1208,6 +1208,7 @@ void BurnNibbleExpand(UINT8 *source, UINT8 *dst, INT32 length, INT32 swap, UINT8
 
 // Application-defined rom loading function:
 INT32 (__cdecl *BurnExtLoadRom)(UINT8 *Dest, INT32 *pnWrote, INT32 i) = NULL;
+INT32 (__cdecl *BurnExtLoadRomStream)(INT32 i, INT32 nMaxLen, INT32 (__cdecl *cb)(const UINT8* pChunk, INT32 nChunkLen, void* pCtx), void* pCtx) = NULL;
 
 // Application-defined colour conversion function
 static UINT32 __cdecl BurnHighColFiller(INT32, INT32, INT32, INT32) { return (UINT32)(~0); }

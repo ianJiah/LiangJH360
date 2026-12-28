@@ -134,6 +134,10 @@ enum BurnCartrigeCommand { CART_INIT_START, CART_INIT_END, CART_EXIT };
 // Application-defined rom loading function
 extern INT32 (__cdecl *BurnExtLoadRom)(UINT8* Dest, INT32* pnWrote, INT32 i);
 
+// Optional streaming ROM loading callback (avoids allocating full ROM temp buffer for interleaved loads).
+// Returns 0 on success, -1 if unsupported (fallback to BurnExtLoadRom), 1 on error, 2 on CRC error.
+extern INT32 (__cdecl *BurnExtLoadRomStream)(INT32 i, INT32 nMaxLen, INT32 (__cdecl *cb)(const UINT8* pChunk, INT32 nChunkLen, void* pCtx), void* pCtx);
+
 // Application-defined progress indicator functions
 extern INT32 (__cdecl *BurnExtProgressRangeCallback)(double dProgressRange);
 extern INT32 (__cdecl *BurnExtProgressUpdateCallback)(double dProgress, const TCHAR* pszText, bool bAbs);

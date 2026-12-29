@@ -3083,7 +3083,7 @@ void PosterWall::RenderSettings(D3D9Canvas& canvas)
                     kColorTextMuted, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 
     RECT ver_rect = { 80, 648, 1200, 692 };
-    canvas.DrawText(20, "LiangJH360 v2.0.2", ver_rect, kColorTextMuted,
+    canvas.DrawText(20, "LiangJH360 v2.1.0", ver_rect, kColorTextMuted,
                     DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 }
 

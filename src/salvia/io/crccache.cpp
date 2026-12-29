@@ -93,11 +93,16 @@ void CrcCache::load() {
 	}
 }
 
-bool CrcCache::getCrc(const std::string& path, uint32_t& crc) {
+bool CrcCache::getCrc(const std::string& path, uint32_t& crc,
+		uint32_t (*reader)(const std::string&)) {
 	crc = 0;
 	uint64_t size, mtime;
-	if (!fileStamp(path, size, mtime))
-		return false;
+	if (!fileStamp(path, size, mtime) || !mtime) {
+		if (reader) { crc = reader(path); return crc != 0; }
+		bool ok = false;
+		crc = dirutil::computeCrcFromFile(path, &ok);
+		return ok;
+	}
 
 	const std::string key = makeKey(path);
 	std::map<std::string, Entry>::iterator it = entries.find(key);
@@ -107,7 +112,8 @@ bool CrcCache::getCrc(const std::string& path, uint32_t& crc) {
 	}
 
 	bool ok = false;
-	uint32_t c = dirutil::computeCrcFromFile(path, &ok);
+	uint32_t c = reader ? reader(path) : dirutil::computeCrcFromFile(path, &ok);
+	if (reader) ok = c != 0;
 	if (!ok)
 		return false;
 

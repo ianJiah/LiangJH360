@@ -12,8 +12,7 @@ set MS_OPTS=/t:Rebuild /p:Platform=%PLATFORM% /v:q /nologo /clp:NoSummary /p:Dep
 set LIBS=wolfssl\IDE\XBOX360\wolfssl.vcxproj ^
 curl\projects\Windows\VC10\lib\libcurl.vcxproj ^
 minizip\minizip.vcxproj ^
-zlib\zlib.vcxproj ^
-rcheevos\rcheevos.vcxproj
+zlib\zlib.vcxproj
 
 echo =======================================================
 echo Compilando %PLATFORM% (Modo Silencioso)

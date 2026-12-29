@@ -36,21 +36,6 @@ public:
 	// per-category submenus in the core options menu.
 	std::vector<std::pair<std::string, std::string> > libretroCategories;
 	std::vector<std::string> musicFiles;
-	/* SoundFonts (.sf2) encontrados en el directorio 'system'.  El primer
-	 * elemento es siempre "ninguno".  Runtime, no se persiste: lo que se guarda
-	 * es el indice elegido (cfg::midiSoundfont). */
-	std::vector<std::string> soundfontFiles;
-	/* Si en 'system' hay ROMs del Roland SC-55, findAllSoundfonts lo anade al
-	 * final de soundfontFiles: este es su indice (-1 si no hay) y el directorio
-	 * donde estan.  Va al final para no mover los indices de los .sf2 ya
-	 * guardados en la configuracion. */
-	int sc55ListIndex;
-	std::string sc55RomDir;
-	/* Lo mismo para el Roland MT-32 y el CM-32L (Munt), detras del SC-55. */
-	int mt32ListIndex;
-	std::string mt32RomDir;
-	int cm32lListIndex;
-	std::string cm32lRomDir;
 
 	std::string saveCoreParams();
 	void loadCoreParams();
@@ -71,7 +56,6 @@ public:
 	std::string saveMainParams();
 	std::string saveCoreOverrideParams(int emuIdx);
 	void findAllBgMusic();
-	void findAllSoundfonts();
 	
 	bool deleteCoreParams();
 	bool deleteGameParams(const std::string& gamePath);

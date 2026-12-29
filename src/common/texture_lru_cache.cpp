@@ -178,9 +178,8 @@ IDirect3DTexture9* TextureLRUCache::Get(const std::string& key,
     if (texture == NULL)
         texture = LoadTextureFile(png_path, &width, &height);
 
-    if (texture == NULL)
-        return NULL;
-
+    // Cache missing artwork too, bounded by the same LRU. A library refresh
+    // invalidates both kinds of entry so newly copied artwork shows up.
     Entry entry;
     entry.texture = texture;
     entry.width = width;
@@ -233,7 +232,7 @@ CacheStats TextureLRUCache::Stats() const
     return stats;
 }
 
-void TextureLRUCache::Shutdown()
+void TextureLRUCache::Clear()
 {
     for (std::map<std::string, Entry>::iterator it = entries_.begin();
          it != entries_.end(); ++it)
@@ -242,5 +241,10 @@ void TextureLRUCache::Shutdown()
     }
     entries_.clear();
     order_.clear();
+}
+
+void TextureLRUCache::Shutdown()
+{
+    Clear();
     device_ = NULL;
 }

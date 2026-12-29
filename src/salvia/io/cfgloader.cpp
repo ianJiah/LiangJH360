@@ -7,8 +7,6 @@
 #include <io/dirutil.h>
 #include <io/fileio.h>
 #include <video/shaderpreset.h>
-#include <audio/sc55synth.h>
-#include <audio/mt32synth.h>
 #include <core_identity.h>
 
 #include <libretro/libretro.h>
@@ -91,9 +89,6 @@ std::string joinDirPath(const std::string& base, const std::string& child){
 }
 
 CfgLoader::CfgLoader(){
-	sc55ListIndex = -1;
-	mt32ListIndex = -1;
-	cm32lListIndex = -1;
 	emuCfgPos = 0;
 	idxRegion = 0;
 	idxIdioma = 0;
@@ -107,7 +102,6 @@ CfgLoader::CfgLoader(){
 	/* LiangJH 独立核心运行器无旧版背景音乐与角色扮演 MIDI 需求，跳过目录扫描加速冷启动。 */
 	if (!CoreIdentity::IsCoreKey(CoreIdentity::StripExtension(Constant::getAppExecutable()))) {
 		findAllBgMusic();
-		findAllSoundfonts();
 	}
 }
 
@@ -235,34 +229,6 @@ void CfgLoader::initMainConfig(){
 										"\n#Used when the active core does not define its own 'music_file'."
 										"\n#Leave empty for no music.";
 
-	/* Sintetizador MIDI del frontend.  Los cores no sintetizan MIDI: los que
-	 * tienen musica MIDI (px68k, dosbox-pure, prboom) mandan bytes crudos y hace
-	 * falta un SoundFont para convertirlos en sonido. */
-	configMain[cfg::midiEnabled] = cfg::t_cfg_props("midiEnabled", true);
-	configMain[cfg::midiEnabled].desc = "#Enable the built-in General MIDI synthesizer."
-										"\n#Needs a .sf2 SoundFont in the system directory; without one it stays off.";
-
-	/* Indice dentro de soundfontFiles, que se rellena escaneando el directorio
-	 * 'system' al arrancar.  0 = ninguno. */
-	configMain[cfg::midiSoundfont] = cfg::t_cfg_props("midiSoundfont", (int)0);
-	configMain[cfg::midiSoundfont].desc = "#Index of the .sf2 SoundFont to use, from the ones found"
-		"\n#in the system directory (0 = none)."
-		"\n#Keep it small on Xbox 360: samples are expanded to float,"
-		"\n#so a bank takes about twice its file size in RAM.";
-
-	configMain[cfg::midiVolume] = cfg::t_cfg_props("midiVolume", (int)8);
-	configMain[cfg::midiVolume].desc = "#MIDI synthesizer volume, in 10% steps"
-										"\n#0 = mute ... 10 = 100%";
-
-	/* Que modulo MIDI cree el juego que tiene delante.  En automatico se deduce
-	 * del SysEx de reset que manda el core, que es lo que quiere el 99% de los
-	 * casos; los otros dos valores son para juegos que no lo mandan. */
-	configMain[cfg::midiModule] = cfg::t_cfg_props("midiModule", (int)0);
-	configMain[cfg::midiModule].desc = "#MIDI module the game expects."
-										"\n#0 = auto-detect from the reset SysEx the core sends"
-										"\n#1 = General MIDI"
-										"\n#2 = Roland MT-32 / LA (translates MT-32 programs to GM)";
-
 	configMain[cfg::animBG] = cfg::t_cfg_props("animBG", (int)BG_TILES);
 	configMain[cfg::animBG].desc = "#Set the frontend background" 
 								"\n#Moving tiles        0"
@@ -292,19 +258,6 @@ void CfgLoader::initMainConfig(){
 	configMain[cfg::scrapOrigin].desc = "#scrapOrigin: Sets the scraper source"
 										"\n#screenscraper.fr 	0"
 										"\n#thegamesdb			1";
-
-	configMain[cfg::enableAchievements] = cfg::t_cfg_props("enableAchievements", true);
-	configMain[cfg::enableAchievements].desc = "#Enable retroachievements";
-
-	/* 默认关闭硬核模式，避免未登录成就账号时读档与连续暂停受冷却限制。 */
-	configMain[cfg::hardcoreRA] = cfg::t_cfg_props("hardcoreRA", false);
-	configMain[cfg::hardcoreRA].desc = "#hardcoreRA: Sets the hardcore mode for retroachievements -> Not validated yet to use from the retroachievements team :(";
-
-	configMain[cfg::raUser] = cfg::t_cfg_props("raUser", "");
-	configMain[cfg::raUser].desc = "#retroachievements username";
-
-	configMain[cfg::raPass] = cfg::t_cfg_props("raPass", "");
-	configMain[cfg::raPass].desc = "#retroachievements password";
 
 	configMain[cfg::scrapUser] = cfg::t_cfg_props("scrapUser", "");
 	configMain[cfg::scrapUser].desc = "#Username for screenscraper.fr";
@@ -1172,59 +1125,6 @@ void CfgLoader::findAllBgMusic(){
 	}
 }
 
-/* SoundFonts disponibles para el sintetizador MIDI.  Se escanea el MISMO
- * directorio que se le anuncia a los cores como system dir
- * (RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY), que es donde el usuario ya deja las
- * BIOS: un sitio menos que explicar.
- *
- * El indice 0 se reserva para "ninguno", que es lo que apaga el sintetizador
- * sin tener que tocar midiEnabled. */
-void CfgLoader::findAllSoundfonts(){
-	dirutil dir;
-	std::vector<std::unique_ptr<FileProps>> files;
-
-	soundfontFiles.clear();
-	/* Los .ini de idioma no viven en el repo, asi que una clave nueva sale como
-	 * "[menu.options.midi.none]" hasta que alguien la anada.  Se detecta igual
-	 * que en GestorMenus::trOrDefault y se cae a un texto en ingles. */
-	{
-		std::string none = LanguageManager::instance()->get("menu.options.midi.none");
-		if (none.empty() || none[0] == '[') none = "None";
-		soundfontFiles.push_back(none);
-	}
-
-	dir.listFiles(configMain[cfg::libretrosystem].valueStr.c_str(), files, ".sf2", "", true, false);
-	for (unsigned int i = 0; i < files.size(); i++){
-		soundfontFiles.push_back(files[i]->filename);
-	}
-
-	/* Roland SC-55 (Nuked-SC55), si estan sus ROMs en 'system' o en una de sus
-	 * subcarpetas habituales (ver Sc55Synth::findRomSet).  Al final de la lista
-	 * para no mover los indices de los .sf2. */
-	sc55ListIndex = -1;
-	sc55RomDir.clear();
-	bool mk2 = false;
-	if (Sc55Synth::findRomSet(configMain[cfg::libretrosystem].valueStr, sc55RomDir, mk2)){
-		sc55ListIndex = (int)soundfontFiles.size();
-		soundfontFiles.push_back(mk2 ? "Roland SC-55mkII" : "Roland SC-55");
-	}
-
-	/* Roland MT-32 y CM-32L (Munt), igual: su par de ROMs (control + PCM) en
-	 * 'system' o en sus subcarpetas (ver Mt32Synth::findRomSet), detras del
-	 * SC-55. */
-	mt32ListIndex = -1;
-	mt32RomDir.clear();
-	if (Mt32Synth::findRomSet(configMain[cfg::libretrosystem].valueStr, Mt32Synth::MODEL_MT32, mt32RomDir)){
-		mt32ListIndex = (int)soundfontFiles.size();
-		soundfontFiles.push_back("Roland MT-32");
-	}
-	cm32lListIndex = -1;
-	cm32lRomDir.clear();
-	if (Mt32Synth::findRomSet(configMain[cfg::libretrosystem].valueStr, Mt32Synth::MODEL_CM32L, cm32lRomDir)){
-		cm32lListIndex = (int)soundfontFiles.size();
-		soundfontFiles.push_back("Roland CM-32L");
-	}
-}
 
 // Metodo para guardar la configuracion en un archivo
 std::string CfgLoader::saveCoreOverrideParams(int emuIdx){

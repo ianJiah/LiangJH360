@@ -15,11 +15,13 @@ param(
     [ValidateSet("pure", "full")]
     [string]$Mode = "pure",
     [string]$Version = "v2.0.2",
-    [switch]$CheckOnly
+    [switch]$CheckOnly,
+    [switch]$Preview
 )
 
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
+. "$PSScriptRoot\core_manifest.ps1"
 $ReleaseRoot = Join-Path $Root "build\release"
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
@@ -66,12 +68,20 @@ function Test-ReleaseConsistency([string]$ExpectedVersion) {
 }
 
 Test-ReleaseConsistency $Version
+$releaseCores = @(Get-LiangJHCore)
+foreach ($job in $releaseCores) {
+    if (!(Test-Path -LiteralPath "$Root\third_party\libretro\$($job.Project)")) { throw "Missing $($job.Project)" }
+}
 if ($CheckOnly) { exit 0 }
+if ($Preview) {
+    $ReleaseRoot = Join-Path $Root ("build\preview-" + [guid]::NewGuid().ToString('N').Substring(0,8))
+    New-Item -ItemType Directory -Path $ReleaseRoot -ErrorAction Stop | Out-Null
+}
 
 $ExcludeFilePatterns = @(
     "*.pdb", "*.ilk", "*.exp", "*.lib", "*.xdb", "*.log",
     "regress_*.png", "core_out.txt", "quick_overlay.bmp", "menu.tmp",
-    "liangjh360.cfg", "salvia.cfg", "CoreRunner_NES.*"
+    "liangjh360.cfg", "salvia.cfg", "CoreRunner_NES.*", "rom_crc.cache", "rom_crc.cache.tmp"
 )
 $ExcludeDirNames = @("log", "logs", "saves", "states", "shadercache", "tmp")
 
@@ -154,7 +164,7 @@ function Export-CleanPackage([string]$SrcDir, [string]$DstDir, [string]$Platform
         @('LiangJH360.exe','SDL.dll','SDL_image.dll','SDL_ttf.dll','libfreetype-6.dll',
           'libjpeg-8.dll','libpng15-15.dll','libtiff-5.dll','libwebp-2.dll','zlib1.dll')
     }
-    foreach ($key in 'nes','sega','gba','snes','arcade','fba','mame','psx','ngp','n64') {
+    foreach ($key in $releaseCores.Key) {
         $runtime += "core_$key.$ext"
     }
     foreach ($name in $runtime) {
@@ -230,7 +240,7 @@ function Export-CleanPackage([string]$SrcDir, [string]$DstDir, [string]$Platform
     [System.IO.File]::WriteAllText((Join-Path $DstDir "README_使用与存放说明.txt"), $ReadmeText, $utf8NoBom)
 
     # 生成 ZIP 压缩包
-    $zipPath = "$DstDir.zip"
+    $zipPath = if ($Preview) { "$DstDir-preview.zip" } else { "$DstDir.zip" }
     if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
     Compress-Archive -Path (Join-Path $DstDir "*") -DestinationPath $zipPath -CompressionLevel Optimal
     $count = (Get-ChildItem -Path $DstDir -Recurse -File).Count

@@ -425,10 +425,6 @@ extern const std::string ROUTE_ASSETS_BGMUSIC;
 extern const std::string PREFIX_DEFAULTS;
 extern const std::string BG_FILENAME;
 extern const std::string TITLE_EMU_FILENAME;
-extern const std::string QUAKE_LIST_URL;
-// Definimos el tamaño exacto a mano
-const int QUAKE_MAPS_COUNT = 1; 
-extern const std::string QUAKE_MAPS_URL[QUAKE_MAPS_COUNT];
 extern const std::string START_FROM_EXCEPTION;
 #define SDL_BTN_TO_XBOX_SIZE 12
 /* Indexada por el "boton virtual" de eje: idx = eje*2 + (valor>0), que es lo que

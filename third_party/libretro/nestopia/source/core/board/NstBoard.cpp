@@ -337,6 +337,13 @@ namespace Nes
 			{
 				prg.Source(0).Set( context.prg );
 
+				if (context.trainer.Size() == 512 && board.GetWram() >= SIZE_8K &&
+					(board == Type::UNL_UXROM || board == Type::KONAMI_VRC4_2))
+				{
+					bootTrainer.Set( 512 );
+					std::memcpy( bootTrainer.Mem(), context.trainer.Mem(), 512 );
+				}
+
 				if (const uint size = board.GetWram())
 				{
 					wrk.Source(0).Set( board.GetSavableWram() ? Ram::NVRAM : Ram::RAM, true, true, size );
@@ -459,6 +466,8 @@ namespace Nes
 				}
 
 				SubReset( hard );
+				if (hard && bootTrainer.Size())
+					std::memcpy( wrk.Source().Mem(0x1000), bootTrainer.Mem(), bootTrainer.Size() );
 			}
 
 			void Board::Save(File& file) const
@@ -1789,7 +1798,7 @@ namespace Nes
 
 					case 25:
 
-						if (submapper == 3 || wram >= SIZE_8K) // VRC2c, but emulated as VRC4
+						if (submapper == 3 || (submapper != 2 && wram >= SIZE_8K)) // VRC2c, but emulated as VRC4
 						{
 							Chips::Type& chip = chips.Add(L"Konami VRC IV");
 							chip.Pin(3) = L"PRG A0";
@@ -1803,7 +1812,7 @@ namespace Nes
 							Chips::Type& chip = chips.Add(L"Konami VRC IV");
 							chip.Pin(3) = L"PRG A2";
 							chip.Pin(4) = L"PRG A3";
-							id = Type::KONAMI_VRC4_0;
+							id = wram >= SIZE_8K ? Type::KONAMI_VRC4_2 : Type::KONAMI_VRC4_0;
 						}
 						else // VRC4b - submapper 1
 						{
@@ -2527,6 +2536,15 @@ namespace Nes
 
 						name = "WHIRLWIND 2706";
 						id = Type::WHIRLWIND_2706;
+						break;
+
+					case 111:
+
+						// Legacy Chinese MMC1 extension with CHR ROM. GTROM uses CHR RAM.
+						if (!chr || chr > SIZE_256K || prg > SIZE_256K)
+							return false;
+						name = "UNL-MMC1-EXT";
+						id = Type::UNL_MMC1_EXT;
 						break;
 
 					case 112:
@@ -3611,6 +3629,7 @@ namespace Nes
 					case Type::STD_SHROM                  :
 					case Type::STD_SJROM                  :
 					case Type::STD_SKROM                  :
+					case Type::UNL_MMC1_EXT               :
 					case Type::STD_SLROM                  :
 					case Type::STD_SNROM                  :
 					case Type::STD_SOROM                  :

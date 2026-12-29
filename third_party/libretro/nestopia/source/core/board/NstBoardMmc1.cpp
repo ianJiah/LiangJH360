@@ -90,7 +90,7 @@ namespace Nes
 							State::Loader::Data<4+2> data( state );
 
 							for (uint i=0; i < 4; ++i)
-								regs[i] = data[i] & 0x1F;
+								regs[i] = data[i] & (board == Type::UNL_MMC1_EXT ? 0x3F : 0x1F);
 
 							serial.buffer = data[4] & 0x1F;
 							serial.shifter = NST_MIN(data[5],5);
@@ -165,8 +165,8 @@ namespace Nes
 
 				chr.SwapBanks<SIZE_4K,0x0000>
 				(
-					regs[CHR0] & (0x1E | mode),
-					(regs[CHR0+mode] & 0x1FU) | (mode^1)
+					regs[CHR0] & ((board == Type::UNL_MMC1_EXT ? 0x3E : 0x1E) | mode),
+					(regs[CHR0+mode] & (board == Type::UNL_MMC1_EXT ? 0x3FU : 0x1FU)) | (mode^1)
 				);
 			}
 
@@ -204,6 +204,14 @@ namespace Nes
 
 			NES_POKE_AD(Mmc1,8000)
 			{
+				if (board == Type::UNL_MMC1_EXT)
+				{
+					const uint index = address >> 13 & 3;
+					regs[index] = data & 0x3F;
+					UpdateRegisters( index );
+					return;
+				}
+
 				if (cpu.GetCycles() >= serial.ready)
 				{
 					if (!(data & Serial::RESET_BIT))

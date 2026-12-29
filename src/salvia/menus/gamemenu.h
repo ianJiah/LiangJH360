@@ -17,7 +17,6 @@
 #include <menus/gestormenus.h>
 #include <engine.h>
 #include <http/scrapper.h>
-#include <http/achievements.h>
 #include <unzip/unziptool_common.h>
 #include "unzip/ZipBrowser.h"
 #include <io/video_common.h>
@@ -77,17 +76,6 @@ enum FILE_NAVIGATION
 	FS_DIR_BACK
 };
 
-struct t_achievement_surface{
-	SDL_Surface *srf;
-	SDL_Rect pos;
-	SDL_Rect lastPos;
-
-	t_achievement_surface(){
-		pos.x = pos.y = pos.w = pos.h = 0;
-		lastPos.x = lastPos.y = lastPos.w = lastPos.h = 0;
-		srf = NULL;
-	}
-};
 
 // Estructura auxiliar para ordenar por frecuencia
 struct WordFreq {
@@ -141,7 +129,7 @@ class GameMenu : public Engine{
 		FILE_STATUS listableDir(ListMenu &listMenu, FILE_NAVIGATION nav);
 		string getSelectedRomFile(const ListMenu &listMenu);
 		FILE_STATUS extractFileFromZip(const std::string& internalPath, const std::string& extractionPath, ZipBrowser& zb, ListMenu &listMenu);
-		std::string GetMD5(const std::string& input);
+		std::string TempFileKey(const std::string& input);
         int saveGameMenuPos(ListMenu &);
         void showMessage(string);
 		bool updateFps();
@@ -175,8 +163,6 @@ class GameMenu : public Engine{
 		void showProgressMessage(std::string, float, uint32_t);
 		void startScrapping();
 		void showScrapProcess(ListMenu &listMenu);
-		void loadGameAchievements(unzippedFileInfo& unzipped);
-		void showAchievementMessage(const std::string &line1Str, const std::string &line2Str, const std::string &line3Str, SDL_Surface *badge);
 		void clearOverlay();
 		void clearOverlayRect(SDL_Rect&);
 		/* Reticula del lightgun: se llama una vez por frame durante la partida.
@@ -203,7 +189,6 @@ class GameMenu : public Engine{
 
     private:
 		std::vector<Message> messages;
-		th_messages messagesAchievement;
 		Scrapper scrapper;
 		
 		Image fsImage;
@@ -228,7 +213,6 @@ class GameMenu : public Engine{
 		bool *mustUpdateFps;
         std::map<std::string, Image> menuImages;
         std::map<std::string, TextArea> menuTextAreas;
-		t_achievement_surface achievement_surface;
 		SDL_Surface *filterAlphaRec;
 		SDL_Surface *infoBtnSrf;
 		int face_h_big;
@@ -243,23 +227,12 @@ class GameMenu : public Engine{
 		bool             m_csInited;
 		MenuAssetLoader  m_menuAssetLoader;
 
-		bool cargarSystemAchievementTranslation(const std::string& nombreArchivo);
-		int translateSystemAchievement();
 		std::string configButtonsJOY();
 		void processMessages();
-		void processMessagesAchievements();
-		void renderTrackers();
-		void renderChallenges();
-		void renderProgress();
 		void selectScalerMode(int);
 		void processKeyUp();
 		void addControlerButtons(Menu*& menuControlesPuerto, int numPlayer);
-		void initAchievements();
         std::string encloseWithCharIfSpaces(std::string, std::string);
-		inline void updateAchievementsState(uint32_t currentTicks);
-		inline void handleMessageQueue(uint32_t currentTicks);
-		void renderCurrentAchievement();
-		void clearLastAchievementArea();
 		void drawSelectedKey(TTF_Font* font, t_keyboard& keyb, int row, int col);
 		void drawKeyboard(TTF_Font* font, t_keyboard& keyb);
 		void drawFilters(ListMenu &listMenu);

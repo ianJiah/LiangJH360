@@ -209,7 +209,7 @@ namespace Nes
 				void Vrc4::SwapChr(uint address,uint subBank) const
 				{
 					ppu.Update();
-					chr.SwapBank<SIZE_1K>( address, (chr.GetBank<SIZE_1K>(address) & 0xF0U >> OFFSET) | ((subBank & 0xF) << OFFSET) );
+					chr.SwapBank<SIZE_1K>( address, (chr.GetBank<SIZE_1K>(address) & (OFFSET ? 0x0F : 0x1F0)) | ((subBank & (OFFSET ? 0x1F : 0x0F)) << OFFSET) );
 				}
 
 				NES_POKE_D(Vrc4,B000) { SwapChr<0>( 0x0000, data ); }

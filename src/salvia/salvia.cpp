@@ -26,6 +26,7 @@
 #include <unzip/unziptool.h>
 #include <utils/langmanager.h>
 #include <io/cfgloader.h>
+#include <io/crccache.h>
 #include <io/dirutil.h>
 #include <io/filelist.h>
 #include <io/inputsmenu.h>
@@ -148,6 +149,32 @@ t_rom_paths romPaths;
 
 /* LiangJH CoreRunner 模式下保存的启动上下文（用于“换个游戏”回跳）。 */
 static bool playedFrame = false;
+static bool nesRunner = false;
+static bool nesCpuJam = false;
+static unsigned nesFirstPicture = 0, nesFrames = 0, nesVideoFrames = 0;
+static bool videoFailure = false;
+
+// Only inspect FC boot frames. Stop reading pixels once the first picture appears.
+static void observeNesFrame(const void* data, unsigned w, unsigned h, size_t pitch)
+{
+    if (!data || !w || !h || pitch < w*4 || fmt != RETRO_PIXEL_FORMAT_XRGB8888)
+        return;
+    if (!nesVideoFrames++)
+        LOG_INFO("FC video %ux%u pitch=%u XRGB8888", w, h, (unsigned)pitch);
+    if (nesFirstPicture || nesFrames >= 900) return;
+    const unsigned step = (nesFrames % 30 == 0) ? 1 : 8;
+    const uint32_t first = *(const uint32_t*)data & 0xFFFFFF;
+    for (unsigned y = 0; y < h; y += step) {
+        const uint32_t* row = (const uint32_t*)((const uint8_t*)data + y*pitch);
+        for (unsigned x = 0; x < w; x += step) {
+            if ((row[x] & 0xFFFFFF) != first) {
+                nesFirstPicture = nesFrames + 1;
+                LOG_INFO("FC first picture frame=%u", nesFirstPicture);
+                return;
+            }
+        }
+    }
+}
 #ifndef _XBOX
 static int coreTestFrame = -1;
 #ifdef LJH_BYTE_CHEATS
@@ -209,21 +236,6 @@ struct t_progress_load{
 static int16_t     g_singleSampleBlock[RETRO_SAMPLE_BLOCK * 2];
 static std::size_t g_singleSampleFrames = 0;
 
-/* Buffer de trabajo para mezclar el sintetizador MIDI con el audio del core.
- * Mismo presupuesto que el temporal del resampler (DRC_MAX_FRAMES): 2048 frames
- * estereo son 8 KB. */
-#define MIDI_MIX_FRAMES 2048
-static int16_t g_midiMixBuf[MIDI_MIX_FRAMES * 2];
-
-/* Unico punto por el que el audio del core entra al resampler.
- *
- * Si el juego no usa MIDI (el caso normal) esto es una rama predecible y el
- * audio va directo, sin copias.  Si lo usa, hay que copiar a un buffer propio
- * porque el del core llega const, y ahi encima se renderiza el sintetizador:
- * tsf_render_short con flag_mixing suma y satura, que es justo el mezclador que
- * el frontend no tiene. */
-/* Flanco de entrada en fast-forward, para cortar el MIDI una sola vez. */
-static bool g_midiFastForwardCut = false;
 
 // ─────────────────────────────────────────────
 // Helper: split "opt1|opt2|opt3" → vector
@@ -350,14 +362,6 @@ namespace {
 	}
 } // anonim namespace
 
-/* Callbacks del retro_midi_interface.  Los llama el CORE desde su hilo de
- * emulacion, dentro de retro_run, asi que van directos al sintetizador sin
- * candados (ver el reparto de hilos en src/audio/midisynth.h).
- *
- * Solo salida: no hay MIDI de entrada, no tenemos de donde sacarlo. */
-static bool salvia_midi_input_enabled(void)  { return false; }
-static bool salvia_midi_output_enabled(void) { return gameMenu->g_midi.isLoaded(); }
-static bool salvia_midi_read(uint8_t* byte)  { (void)byte; return false; }
 
 // CRC32 estilo No-Intro de una ROM en memoria. Salta la cabecera iNES (NES, 16B) y
 // el header de copier (SNES, 512B) para que el CRC cuadre con el de No-Intro.
@@ -407,10 +411,37 @@ static inline uint32_t computeRomCrcFromFile(const std::string& path){
 		std::size_t r;
 		while ((r = fread(buf, 1, sizeof(buf), f)) > 0)
 			c = crc32(c, buf, (uInt)r);
-		crc = (uint32_t)c;
+		if (!ferror(f) && ftell(f) == sz) crc = (uint32_t)c;
 	} while (0);
 	fclose(f);
 	return crc;
+}
+
+// A full-path core may have already read the entire ROM from USB.
+// Only repeat that read when a local hash lookup or explicit download needs it.
+static std::string pendingDiskRom;
+static void ensureDiskRomCrc(){
+	if (pendingDiskRom.empty()) return;
+	if (pendingDiskRom == romPaths.rompath) {
+		CrcCache cache(cheatsDataDir("rom_crc.cache"));
+		cache.getCrc(pendingDiskRom, g_currentRomCrc, computeRomCrcFromFile);
+	} else {
+		// Extracted files reuse the same temporary name.
+		g_currentRomCrc = computeRomCrcFromFile(pendingDiskRom);
+	}
+	pendingDiskRom.clear();
+}
+
+static bool hasLocalHashLookup(const std::string& sys){
+	if (dirutil::fileExists(rdbLocalPath(sys).c_str())) return true;
+	dirutil dir;
+	const std::string mask = dir.getFolder(romPaths.cht) + Constant::getFileSep() +
+		hex8(crcStr(sys)) + "_*.cht";
+	WIN32_FIND_DATAA fd;
+	HANDLE h = FindFirstFileA(mask.c_str(), &fd);
+	if (h != INVALID_HANDLE_VALUE) { FindClose(h); return true; }
+	const DWORD err = GetLastError();
+	return err != ERROR_FILE_NOT_FOUND && err != ERROR_PATH_NOT_FOUND && err != ERROR_NO_MORE_FILES;
 }
 
 static void unescape_newlines(std::string& str) {
@@ -423,6 +454,19 @@ static void unescape_newlines(std::string& str) {
 }
 
 void retro_log_printf(enum retro_log_level level, const char *fmt, ...) {
+    if (nesRunner && level >= RETRO_LOG_WARN && fmt) {
+        if (strstr(fmt, "Cpu: Jammed")) {
+            if (!nesCpuJam) LOG_ERROR("FC CPU jam at frame %u", nesFrames + 1);
+            nesCpuJam = true;
+        } else if (!gameMenu->romLoaded) {
+            char detail[256];
+            va_list args;
+            va_start(args, fmt);
+            _vsnprintf_s(detail, sizeof(detail), _TRUNCATE, fmt, args);
+            va_end(args);
+            LOG_WARN("FC: %s", detail);
+        }
+    }
     #ifndef DEBUG_LOG
     if (level != RETRO_LOG_ERROR && gameMenu->romLoaded) {
         return;
@@ -544,7 +588,6 @@ void initGameAudio(double sampleRate){
 	/* El sintetizador MIDI se mezcla ANTES del resampler, o sea a la tasa del
 	 * core, no a la del dispositivo.  Si el juego nuevo declara otra, hay que
 	 * reafinarlo o sonaria a destiempo y desafinado. */
-	gameMenu->g_midi.setSampleRate((int)sampleRate);
 	LOG_INFO("Audio: core a %.1f Hz -> dispositivo a %d Hz (ratio %.4f)\n",
 		sampleRate, g_audio_device_rate, gameMenu->g_audioRate.getBaseRatio());
 }
@@ -556,7 +599,6 @@ bool extractAndLoadGame(std::string rompath, bool tmpDelete = true){
 	memset(&info, 0, sizeof(info));
 	bool gameLoaded;
 	unzippedFileInfo unzipped;
-	const bool loadAchievement = gameMenu->getCfgLoader()->configMain[cfg::enableAchievements].valueBool;
 	const std::string tempDir = Constant::getTmpDir();
 	const bool bios_only = rompath.compare(BIOS_ONLY) == 0;
 	dirutil dir;
@@ -572,6 +614,9 @@ bool extractAndLoadGame(std::string rompath, bool tmpDelete = true){
 
 	//Loading the rompaths
 	g_currentRompath = rompath;
+	nesRunner = CoreIdentity::ResolveCoreKey(Constant::getAppExecutable()) == "core_nes";
+	nesFirstPicture = nesFrames = nesVideoFrames = 0;
+	videoFailure = nesCpuJam = false;
 
 	//Obtain the valid extensions to be loaded from the core information received
 	retro_get_system_info(&info);
@@ -648,27 +693,26 @@ bool extractAndLoadGame(std::string rompath, bool tmpDelete = true){
 		return false;
 	}
 
-	// CRC32 de la ROM (para resolver el .cht via .rdb por hash; fallback a nombre).
-	// Con buffer en memoria lo hasheamos directo; si el core es need_fullpath y solo
-	// hay fichero extraido en disco, hasheamos ese fichero (unzipped.extractedPath).
-	if (unzipped.memoryBuffer && unzipped.romsize > 0)
-		g_currentRomCrc = computeRomCrc((const uint8_t*)unzipped.memoryBuffer, unzipped.romsize);
-	else
-		g_currentRomCrc = computeRomCrcFromFile(unzipped.extractedPath);
-
-	//Liberar la memoria tras la carga exitosa
-	//La mayoría de los cores de Libretro ya han copiado los datos a su propia RAM interna
-	//Si hay logros habilitados, ya se encarga de liberarse posteriormente
-	if (unzipped.memoryBuffer && !loadAchievement){
+	g_currentRomCrc = 0;
+	pendingDiskRom.clear();
+	if (gameLoaded) {
+		gameMenu->setRomPaths(rompath);
+		const std::string sys = getRdbSystemName();
+		if (!bios_only && !sys.empty()) {
+			if (unzipped.memoryBuffer && unzipped.romsize > 0) {
+				// This buffer is released below, including for single-ROM ZIPs.
+				g_currentRomCrc = computeRomCrc((const uint8_t*)unzipped.memoryBuffer, unzipped.romsize);
+			} else {
+				pendingDiskRom = unzipped.extractedPath;
+				if (hasLocalHashLookup(sys)) ensureDiskRomCrc();
+			}
+		}
+	}
+	if (unzipped.memoryBuffer){
 		free(unzipped.memoryBuffer);
 		unzipped.memoryBuffer = NULL;
 	}
 
-	//After the loading of the game, we load the achievements
-	Achievements::instance()->clearAllData();
-	if (!bios_only && gameLoaded && loadAchievement){
-		gameMenu->loadGameAchievements(unzipped);
-	}
 
 	return gameLoaded;
 }
@@ -742,22 +786,6 @@ bool setParameter(retro_variable* var, std::map<std::string, std::unique_ptr<cfg
 	return true;
 }
 
-static bool salvia_midi_write(uint8_t byte, uint32_t delta_time) {
-	/* delta_time se ignora: los eventos se aplican al sintetizador en el acto y
-	 * el audio del frame se renderiza despues, asi que la cuantizacion es de un
-	 * frame (~16 ms).  Se nota en arpegios muy rapidos y nada mas; partir el
-	 * render en segmentos por evento seria la mejora, pero no hace falta. */
-	(void)delta_time;
-	if (!gameMenu->g_midi.isLoaded())
-		return false;   /* el contrato es "true si se ha escrito el byte" */
-	gameMenu->g_midi.writeByte(byte);
-	return true;
-}
-
-static bool salvia_midi_flush(void) {
-	gameMenu->g_midi.flush();   /* no hay cola que vaciar */
-	return true;
-}
 
 /* Aplica el timing que declara el core: reconfigura el limitador de fps y el
  * ratio del resampler (sin reabrir el dispositivo) y refresca el aspect ratio.
@@ -793,7 +821,6 @@ static void applyCoreAvInfo(const struct retro_system_av_info& av) {
 	gameMenu->sync->setCoreFps(av.timing.fps);
 	gameMenu->g_audioRate.reset();
 	gameMenu->g_audioRate.init(BUFF_SIZE);
-	gameMenu->g_midi.setSampleRate((int)av.timing.sample_rate);
 	/* Con el dispositivo fijo, un cambio de tasa no obliga a reabrir nada:
 	 * basta recalcular el ratio del resampler. */
 	if (av.timing.sample_rate > 0.0){
@@ -942,46 +969,6 @@ static bool retro_environment(unsigned cmd, void *data) {
 			// "Si, puedes pedirme todos los botones de golpe".
 			return true;
 
-		/* Sintetizador MIDI del frontend (ver src/audio/midisynth.h).
-		 *
-		 * OJO con el tipo del payload: la cabecera de libretro documenta
-		 * "struct retro_midi_interface **", pero NO es asi.  RetroArch castea a
-		 * "struct retro_midi_interface *" y rellena la estructura EN SITIO, y
-		 * eso es lo que esperan los cores (px68k y dosbox-pure le pasan la
-		 * direccion de su propia struct).  Seguir el comentario de la cabecera
-		 * pisaria la primera
-		 * palabra de la estructura del core y reventaria en el primer write.
-		 *
-		 * SIEMPRE se entrega el interface, aunque en este momento no haya
-		 * soundfont cargado.  Devolver false aqui era un error: los cores
-		 * preguntan UNA sola vez (en su retro_init) y se quedan con la
-		 * respuesta para toda la sesion -- prboom guarda un midi_iface_valid
-		 * que ya nunca vuelve a revisar.  Con un false, activar el
-		 * sintetizador despues desde el menu no servia de nada.
-		 *
-		 * Para eso esta output_enabled(), que el core SI consulta cada vez
-		 * (prboom en cada I_RegisterSong): ahi es donde se dice "ahora mismo
-		 * no hay salida MIDI", y en cuanto se carga un banco la siguiente
-		 * cancion ya suena sin tener que recargar el juego. */
-		case RETRO_ENVIRONMENT_GET_MIDI_INTERFACE:{
-			struct retro_midi_interface* iface = (struct retro_midi_interface*)data;
-			if (!iface) return false;
-			/* Este es el momento exacto en que se sabe que el core va a usar
-			 * MIDI, y sigue siendo antes de que suene nada: aqui se abre el
-			 * banco si toca (ver la carga perezosa en midisynth.h). */
-			if (!gameMenu->g_midi.isLoaded())
-				applyMidiSoundfont(true);
-			iface->input_enabled  = salvia_midi_input_enabled;
-			iface->output_enabled = salvia_midi_output_enabled;
-			iface->read           = salvia_midi_read;
-			iface->write          = salvia_midi_write;
-			iface->flush          = salvia_midi_flush;
-			LOG_DEBUG("MIDI: interface entregado al core (soundfont: %s)",
-				gameMenu->g_midi.isLoaded()
-					? gameMenu->g_midi.getPath().c_str()
-					: "ninguno todavia; output_enabled lo dira cuando lo haya");
-			return true;
-		}
 
 		case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:{
 			std::string currentPath = gameMenu->getCfgLoader()->configMain[cfg::libretrosystem].valueStr;
@@ -1433,71 +1420,6 @@ static bool retro_environment(unsigned cmd, void *data) {
 			 return false;
 		}
 
-		case 30000: { // RETRO_ENVIRONMENT_GET_SERVERS_JSON
-			// Fetch live server list from quakeservers.net
-			static std::string cached;
-			//if (cached.empty()){
-				//Some default servers
-				cached = gameMenu->getCfgLoader()->getCfgEmu()->network_default_servers;
-				unescape_newlines(cached);
-				//Obtained servers from the internet
-				cached.append(Scrapper::scrapQuakeList());
-			//}
-			*(const char **)data = cached.c_str();
-			return true;
-		}
-
-		case 30001: { // RETRO_ENVIRONMENT_DOWNLOAD_BSP
-			const char *filename = *(const char **)data;
-			if (!filename || !filename[0]) return false;
-
-			const std::string romPathLaunched = listMenu->listDir.dir + listMenu->listDir.getRelativePath();
-			std::string mapsDir = romPathLaunched  + Constant::getFileSep() + "maps";
-			std::string localPath = mapsDir + Constant::getFileSep() + filename;
-
-			LOG_DEBUG("Downloading map in: %s", localPath.c_str());
-
-			dirutil d;
-			if (!d.dirExists(mapsDir.c_str()))
-				d.createDirRecursive(mapsDir.c_str());
-
-			bool ok = false;
-			int i=0;
-
-			do{
-				std::string url = QUAKE_MAPS_URL[i] + filename;
-				CurlClient downloader;
-				float progress = 0.0f;
-				LOG_DEBUG("Downloading BSP: %s", url.c_str());
-				ok = downloader.fetchFile(url, localPath, &progress);
-				LOG_DEBUG("Download %s", ok ? "OK" : "FAILED");
-
-				if (ok) {
-					// Verify the downloaded file looks like a valid BSP (byte-level, endian-neutral)
-					FILE *fp = fopen(localPath.c_str(), "rb");
-					if (fp) {
-						unsigned char header[4] = {0};
-						if (fread(header, 1, 4, fp) == 4) {
-							static const unsigned char bsp29[4]  = {0x1D, 0x00, 0x00, 0x00};
-							static const unsigned char bsp2dp[4] = {'B', 'S', 'P', '2'};
-							static const unsigned char bsp2rmq[4]= {'2', 'S', 'P', 'B'};
-							if (memcmp(header, bsp29, 4) != 0 && memcmp(header, bsp2dp, 4) != 0 && memcmp(header, bsp2rmq, 4) != 0) {
-								LOG_DEBUG("Downloaded file is not a valid BSP (0x%02x%02x%02x%02x), deleting",
-									header[0], header[1], header[2], header[3]);
-								ok = false;
-							}
-						}
-						fclose(fp);
-					}
-					if (!ok)
-						remove(localPath.c_str());
-				}
-				i++;
-			} while (!ok && i < QUAKE_MAPS_COUNT);
-
-			return ok;
-		}
-
 		/* ===================================================================
 		 * 30002 / 30003 - Cores que renderizan con Direct3D (Xenon64)
 		 * ===================================================================
@@ -1850,6 +1772,11 @@ static inline void hw_refresh(const void *data, unsigned width,
         // SIN tocar la ventana ni el backbuffer.
         screen = WinD3D9_SetGameMode(width, height, bpp);
         #endif
+        if (!screen || !screen->pixels || screen->pitch < row_bytes) {
+            LOG_ERROR("Game texture creation failed %ux%u bpp=%d", width, height, bpp);
+            videoFailure = true;
+            return;
+        }
         current_video_settings.sw  = width;
         current_video_settings.sh  = height;
         current_video_settings.bpp = bpp;
@@ -1905,7 +1832,12 @@ static inline void hw_refresh(const void *data, unsigned width,
      * SDL_XBOX_SetDeferredLock en runGameLoop. */
     SDL_XBOX_SyncGameTexture();
     #endif
-    if (SDL_LockSurface(screen) != 0) return;
+    if (!screen || !screen->pixels || screen->pitch < row_bytes || final_pitch < row_bytes ||
+        SDL_LockSurface(screen) != 0) {
+        LOG_ERROR("Game texture lock failed %ux%u pitch=%u", width, height, (unsigned)final_pitch);
+        videoFailure = true;
+        return;
+    }
     uint8_t*       dst     = (uint8_t*)screen->pixels;
     const uint8_t* src     = (const uint8_t*)final_src;
 
@@ -1926,6 +1858,8 @@ static void retro_video_refresh(const void *data, unsigned width,
                                 unsigned height, std::size_t pitch) {
 	/* data == NULL: el core no ha dibujado nada nuevo (frameskip).  Sync no lo
 	 * presenta (ver Sync::shouldPresent). */
+	if (videoFailure) return;
+	if (nesRunner && !nesFirstPicture) observeNesFrame(data, width, height, pitch);
 	gameMenu->sync->onVideoRefresh(data == NULL);
 	#ifdef SALVIA_GPU_VIDEO
 		// Xbox y Windows: la GPU escala la textura nativa y aplica el shader.
@@ -1953,15 +1887,9 @@ void retro_input_poll(void) {
     // Disparo rapido: fase on/off calculada 1 vez por frame (barato). Solo se consulta
     // dentro de retro_run() -> EMU_STARTED, asi que no tiene efecto fuera del juego.
     t_joy_state *in = &gameMenu->joystick->inputs;
-    if (Achievements::instance()->isHardcoreMode()) {
-        // Hardcore RetroAchievements: sin disparo rapido. Forzando la fase a "on", el
-        // gate de retro_input_state nunca suprime -> el boton se comporta normal.
-        in->turboPhaseOn = true;
-    } else {
         static const Uint32 RF_HALF_MS[3] = {66, 44, 33}; // lento/medio/rapido (~7.5/11/15 Hz)
         int r = ((unsigned)in->rapidFireRateIdx < 3) ? in->rapidFireRateIdx : 1;
         in->turboPhaseOn = ((SDL_GetTicks() / RF_HALF_MS[r]) & 1) == 0;
-    }
 
     /* 街机核心快捷投币：未按住 Select(Back) 修饰键时短按右摇杆 R3，或键盘按 5 键。 */
     if (liangjhIsArcadeCore()) {
@@ -2256,76 +2184,6 @@ static std::string resolveMenuMusicPath() {
 	return Constant::getAppDir() + Constant::getFileSep() + rel;
 }
 
-/* Pone (o quita) la musica que corresponde al estado actual de la config.
- *
- * ensureLoaded no hace nada si el fichero ya es el que suena, asi que llamar a
- * esto de mas es barato: al moverse entre cores que comparten musica no se corta
- * ni se reinicia la cancion. */
-/* Abre (o cierra) el SoundFont que toque segun la configuracion.
- *
- * Se llama al arrancar y cada vez que el usuario cambia la opcion en el menu.
- * NUNCA con una partida en marcha: close() libera el tsf* que el hilo de
- * emulacion estaria usando en render().  El menu de audio solo es accesible con
- * el juego pausado o sin ROM, asi que la condicion se cumple sola, pero conviene
- * tenerla escrita.
- *
- * El banco se queda residente toda la sesion, igual que la musica de menu: hay
- * que tenerlo cargado ANTES de que el core pregunte por GET_MIDI_INTERFACE (que
- * ocurre en retro_init, antes incluso de saber la tasa de audio del juego), y
- * releerlo en cada carga seria un tiron notable en la 360. */
-void applyMidiSoundfont(bool loadNow) {
-	CfgLoader* cfg = gameMenu->getCfgLoader();
-	if (!cfg) return;
-
-	std::string path;
-	const int idx = cfg->configMain[cfg::midiSoundfont].valueInt;
-
-	/* El indice 0 es "ninguno" y es lo que apaga el sintetizador sin tocar el
-	 * interruptor general. */
-	if (cfg->configMain[cfg::midiEnabled].valueBool &&
-	    idx > 0 && (std::size_t)idx < cfg->soundfontFiles.size()) {
-		if (idx == cfg->sc55ListIndex)
-			path = std::string(MIDISYNTH_SC55_PREFIX) + cfg->sc55RomDir;   /* Roland SC-55 */
-		else if (idx == cfg->mt32ListIndex)
-			path = std::string(MIDISYNTH_MT32_PREFIX) + cfg->mt32RomDir;   /* Roland MT-32 */
-		else if (idx == cfg->cm32lListIndex)
-			path = std::string(MIDISYNTH_CM32L_PREFIX) + cfg->cm32lRomDir; /* Roland CM-32L */
-		else
-			path = cfg->configMain[cfg::libretrosystem].valueStr +
-			       Constant::getFileSep() + cfg->soundfontFiles[idx];
-	}
-
-	LOG_DEBUG("MIDI: applyMidiSoundfont enabled=%d idx=%d listado=%d cargado=%d ruta='%s'",
-		cfg->configMain[cfg::midiEnabled].valueBool ? 1 : 0, idx,
-		(int)cfg->soundfontFiles.size(), gameMenu->g_midi.isLoaded() ? 1 : 0,
-		path.c_str());
-
-	/* El modulo se aplica siempre, este cargado el banco o no: es estado del
-	 * sintetizador, no del fichero. */
-	gameMenu->g_midi.setModuleMode(cfg->configMain[cfg::midiModule].valueInt);
-
-	if (path.empty()) {
-		gameMenu->g_midi.close();
-		return;
-	}
-	if (gameMenu->g_midi.isLoaded() && gameMenu->g_midi.getPath() == path) {
-		gameMenu->g_midi.setVolumePercent(cfg->configMain[cfg::midiVolume].valueInt * 10);
-		return;   /* ya es el que suena: no releer el fichero */
-	}
-
-	/* Carga perezosa (ver midisynth.h).  Desde el menu solo se abre si hay una
-	 * partida en marcha que pueda estar usandolo; si no la hay, el ajuste se
-	 * queda guardado en la configuracion y se aplicara cuando el proximo core
-	 * pida el interface.  Asi mover el volumen o mirar la lista de bancos no
-	 * reserva decenas de MB por las buenas. */
-	if (!loadNow && !gameMenu->romLoaded)
-		return;
-
-	gameMenu->g_midi.open(path, (int)g_applied_core_sample_rate > 0
-	                             ? (int)g_applied_core_sample_rate : 44100);
-	gameMenu->g_midi.setVolumePercent(cfg->configMain[cfg::midiVolume].valueInt * 10);
-}
-
 void applyMenuMusic() {
 	if (!g_music || !audio_opened) return;
 
@@ -2340,38 +2198,11 @@ void applyMenuMusic() {
 }
 
 static void audioSubmit(const int16_t* data, std::size_t frames, bool blocking) {
-	MidiSynth& midi = gameMenu->g_midi;
-
-	g_midiFastForwardCut = false;   /* llegando audio normal: rearmado */
-
-	if (!midi.isActive()) {
 		gameMenu->g_audioRate.processAndWrite(gameMenu->g_audioBuffer, data, frames, blocking);
-		return;
-	}
-
-	while (frames) {
-		const std::size_t n = (frames > MIDI_MIX_FRAMES) ? (std::size_t)MIDI_MIX_FRAMES : frames;
-		memcpy(g_midiMixBuf, data, n * 2 * sizeof(int16_t));
-		midi.render(g_midiMixBuf, (int)n);
-		gameMenu->g_audioRate.processAndWrite(gameMenu->g_audioBuffer, g_midiMixBuf, n, blocking);
-		data   += n * 2;
-		frames -= n;
-	}
 }
 
-/* Avance rapido por encima de 1x: el audio no se renderiza.  Los eventos MIDI
- * siguen llegando por salvia_midi_write, asi que las notas se acumularian y
- * sonarian todas de golpe al volver a velocidad normal: se cortan una vez, al
- * entrar (panic() recorre los 16 canales y no interesa repetirlo en cada lote).
- * audioSubmit rearma el corte en cuanto vuelve a llegar audio normal. */
 static inline bool audioDescartadoPorAvance() {
-	if (!gameMenu->sync->audioDiscard())
-		return false;
-	if (!g_midiFastForwardCut) {
-		gameMenu->g_midi.panic();
-		g_midiFastForwardCut = true;
-	}
-	return true;
+	return gameMenu->sync->audioDiscard();
 }
 
 void retro_audio_sample(int16_t left, int16_t right) {
@@ -2633,13 +2464,6 @@ void closeGame(){
 		 * proximo juego empieza oyendo la cola del anterior. */
 		g_singleSampleFrames = 0;
 		gameMenu->g_audioRate.reset();
-		/* Notas MIDI colgadas: el core se va sin mandar los note-off, asi que si
-		 * no se cortan aqui el proximo juego arranca con el acorde del anterior.
-		 * El soundfont NO se descarga: es el mismo para toda la sesion y
-		 * releerlo en cada carga seria un tiron en la 360 (mismo criterio que la
-		 * musica de menu). */
-		gameMenu->g_midi.panic();
-		g_midiFastForwardCut = false;
 #ifndef NO_SRAM
 		//Save the sram if needed
 		if (gameMenu->statesSram.saveSram(romPaths.sram.c_str(), false))
@@ -2666,11 +2490,6 @@ void closeGame(){
 		gameMenu->sync->resetGame();
 		gameMenu->romLoaded = false;
 
-		/* El banco MIDI se suelta con el core: el proximo juego lo volvera a
-		 * pedir si lo necesita.  Aqui ya no queda nadie del lado de la
-		 * emulacion que pueda estar dentro de render(). */
-		gameMenu->g_midi.close();
-		gameMenu->g_midi.resetSongState();   /* el siguiente juego no hereda la cancion */
 
 		/* De vuelta al menu: reanudar el dispositivo, que el bloque de audio de
 		 * arriba dejo pausado.  No hay que recargar nada -- la musica sigue en
@@ -2740,10 +2559,6 @@ int launchGame(std::string rompath, bool tmpDelete){
 	}
 
 
-	// En BIOS-only usamos el centinela como rom path: setRomPaths
-	// genera "@bios-only.sav" y "@bios-only.srm" coherentes para que
-	// los savestates del shell de la BIOS no machaquen ningun juego.
-	gameMenu->setRomPaths(rompath);
 
 	// Cargar la lista de cheats del .cht (formato RetroArch). Arrancan TODOS
 	// desactivados y NO se aplica nada en la carga (como RetroArch con "Apply Cheats
@@ -2960,7 +2775,7 @@ bool loadGameAtStart(int argc, char *argv[]){
 				std::string failTitle = LanguageManager::instance()->get("overlay.load_fail.title");
 				if (failTitle.empty() || failTitle[0] == '[')
 					failTitle = "Failed to Launch Game";
-				const char* detailKey = liangjhIsArcadeCore() ? "overlay.load_fail.arcade" : "overlay.load_fail.generic";
+				const char* detailKey = liangjhIsArcadeCore() ? "overlay.load_fail.arcade" : nesRunner ? "overlay.load_fail.nes" : "overlay.load_fail.generic";
 				std::string failDetail = LanguageManager::instance()->get(detailKey);
 				if (failDetail.empty() || failDetail[0] == '[')
 					failDetail = "Check ROM file or BIOS in system\\ folder.";
@@ -3172,6 +2987,7 @@ void liangjhReturnToFrontend()
 		#endif
 	}
 
+	Logger::flush();
 	if (!PlatformLauncher::ReturnToMenu(ctx)) {
 #ifndef _XBOX
 		STARTUPINFOA si;
@@ -3242,6 +3058,15 @@ inline void updateGame() {
 	}
 	CheatManager::instance()->applyMemoryCheats();
 	retro_run();
+	if (videoFailure && g_liangjhHasLaunchContext) {
+		finishedSession = true;
+		liangjhReturnToFrontend();
+		return;
+	}
+	if (nesRunner && ++nesFrames == 900 && !nesFirstPicture) {
+		LOG_WARN("FC: no picture after 900 frames, video=%u jam=%d", nesVideoFrames, nesCpuJam);
+		gameMenu->showLangSystemMessage("overlay.nes.no_picture", 5000);
+	}
 	playedFrame = true;
 #ifndef _XBOX
     // Exercise the linked core in memory without overwriting any player slot.
@@ -3253,7 +3078,7 @@ inline void updateGame() {
         if (coreTestFrame >= 118 && getenv("LIANGJH_CHEAT_TEST"))
             probeByteCheats(coreTestFrame);
 #endif
-        if (coreTestFrame == 120) {
+        if (coreTestFrame >= (nesRunner ? (nesFirstPicture ? 360 : 900) : 120)) {
             struct retro_system_info info = {};
             retro_get_system_info(&info);
             const size_t bytes = retro_serialize_size();
@@ -3261,6 +3086,13 @@ inline void updateGame() {
             bool saved = state && retro_serialize(state, bytes);
             bool loaded = saved && retro_unserialize(state, bytes);
             free(state);
+            if (nesRunner) {
+                FILE* video = fopen("nes-video.txt", "w");
+                if (video) {
+                    fprintf(video, "%u|%u|%d\n", nesFrames, nesFirstPicture, nesCpuJam);
+                    fclose(video);
+                }
+            }
             FILE* report = fopen(liangjhIsArcadeCore() ? "arcade-test.txt" : "core-test.txt", "w");
             if (report) {
                 fprintf(report, "%s|%s|%d|%u|%d|%d\n", liangjhCurrentCoreKey().c_str(),
@@ -3329,7 +3161,7 @@ void processFrontendEvents(){
 	if (hotkey != HK_MAX || gameMenu->statesSram.saveContext.action_postponed.cycles == 0)
 		SDL_XBOX_SyncOverlay();
 #endif
-	if (hotkey == HK_EXIT_GAME && g_liangjhHasLaunchContext && Achievements::instance()->canPause()) {
+	if (hotkey == HK_EXIT_GAME && g_liangjhHasLaunchContext) {
 		liangjhReturnToFrontend();
 		return;
 	}
@@ -3350,7 +3182,6 @@ void closeResources() {
 	}
 	/* El sintetizador es miembro de Engine, no hace falta borrarlo; pero el
 	 * banco son varios MB y se suelta aqui, con el audio ya parado. */
-	gameMenu->g_midi.close();
 
 	Scrapper::ShutdownScrapper();
     if (conversion_buffer != NULL) {
@@ -3455,6 +3286,11 @@ static int LogCrash(DWORD code, EXCEPTION_POINTERS *ep) {
 }
 
 static void __declspec(noinline) printAndDelay(){
+	if (g_liangjhHasLaunchContext) {
+		// Avoid relaunching the failed core or saving the faulted session.
+		PlatformLauncher::ReturnToMenu(g_liangjhLaunchContext);
+		return;
+	}
 	const int face_h_big = Fonts::getLineSkip(Fonts::FONTBIG);
 	gameMenu->fillOverlay(clBackground);
 	Fonts::drawTextCentTransparent(gameMenu->overlay, Fonts::getFont(Fonts::FONTBIG), LanguageManager::instance()->get("msg.error.fatal").c_str(), 0, -face_h_big / 2, true, true, Constant::colors[clWhite].sdlColor, 0);
@@ -3584,17 +3420,11 @@ void initObjects(int argc, char *argv[]){
 		}
 	}
 
-	/* LiangJH: 在构造 GameMenu/加载字体之前应用 LaunchContext 的语言，确保
-	   zh_CN 能加载 assets/fonts/NotoSansSC-Regular.ttf 中文回退字体与 i18n 文案；
-	   同时关闭成就硬核模式与后台成就请求，确保客厅模式下随时可呼出菜单与读档。 */
+	/* Apply the launch language before loading fonts. */
 	/* 独立核心以 LaunchContext 启动时直接进入游戏，跳过旧版菜单 BGM 与 XMB 砖墙贴图加载。 */
 	LaunchContext early_ctx;
 	const bool hasEarlyLaunchCtx = readLiangJHLaunchContext(argc, argv, &early_ctx);
 	if (hasEarlyLaunchCtx) {
-		cfgLoader->configMain[cfg::enableAchievements].valueBool = false;
-		cfgLoader->configMain[cfg::hardcoreRA].valueBool = false;
-		Achievements::instance()->setHardcoreMode(false);
-
 		std::string ctxLang;
 		if (strncmp(early_ctx.lang_code, "zh", 2) == 0)
 			ctxLang = "zh";
@@ -3649,11 +3479,6 @@ void initObjects(int argc, char *argv[]){
 			applyMenuMusic();
 		}
 	}
-
-	/* El SoundFont NO se abre aqui: se abre cuando un core pide el interface
-		* MIDI (ver RETRO_ENVIRONMENT_GET_MIDI_INTERFACE).  Un banco ocupa en RAM el
-		* doble de lo que pesa el fichero, y los hay de 50 MB: no se van a reservar
-		* para una sesion que a lo mejor solo toca la Master System. */
 
 	listMenu = new ListMenu(gameMenu->overlay->w, gameMenu->overlay->h);
 	listMenu->setLayout(LAYBOXES, gameMenu->overlay->w, gameMenu->overlay->h);

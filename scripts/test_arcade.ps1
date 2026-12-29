@@ -6,6 +6,8 @@
 )
 # Supply a common arcade parent ZIP or an uncompressed NGP/N64 cartridge. Use isolated data, never player slots.
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\core_manifest.ps1"
+$table = Get-LiangJHPlatform
 $source = Get-Item -LiteralPath $Rom
 if ($TestCheats) {
     # Known test RAM for the parent set and the synthetic loop cartridge only.
@@ -54,9 +56,10 @@ try {
         [Text.Encoding]::ASCII.GetBytes($romPath).CopyTo($ctx,8)
         [Text.Encoding]::ASCII.GetBytes('zh_CN').CopyTo($ctx,268)
         $ctx[278] = 255
-        $ctx[280] = @{arcade=4;fba=5;mame=6;ngp=10;n64=11}[$sys]
+        $ctx[280] = ($table | Where-Object { $_.Name -eq $sys }).Category
         [IO.File]::WriteAllBytes("$dir\test.bin",$ctx)
         $process = Start-Process "$dir\core_$sys.exe" -WorkingDirectory $dir -WindowStyle Hidden -PassThru -ArgumentList "--launch-context test.bin --$test"
+        $null = $process.Handle  # Keep ExitCode available after WaitForExit on Windows PowerShell.
         if (!$process.WaitForExit(45000)) { $process.Kill(); throw "$sys timeout" }
         $result = [IO.File]::ReadAllBytes("$dir\test.bin")
         if (!(Test-Path "$dir\$test.txt")) {
@@ -64,7 +67,7 @@ try {
         }
         $report = (Get-Content "$dir\$test.txt" -Raw).Trim()
         $expected = [regex]::Escape("core_$sys|$($names[$sys])|120|")
-        if ($process.ExitCode -ne 0 -or $result[4] -ne 2 -or $result[280] -ne $ctx[280] -or
+        if ((Test-Path "$dir\crash.log") -or $process.ExitCode -ne 0 -or $result[4] -ne 2 -or $result[280] -ne $ctx[280] -or
             $report -notmatch "^$expected[1-9]\d*\|1\|1$" -or
             !(Test-Path "$dir\data\states\core_$sys") -or !(Test-Path "$dir\data\saves\core_$sys")) {
             throw "$sys test failed in $dir ($report)"

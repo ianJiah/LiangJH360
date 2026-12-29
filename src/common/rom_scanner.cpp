@@ -335,59 +335,26 @@ const char* RomScanner::SystemDirName(SystemKey sys)
 {
     switch (sys)
     {
-    case SYS_NES:    return "nes";
-    case SYS_SEGA:   return "md";
-    case SYS_GB:     return "gb";
-    case SYS_NGP:    return "ngp";
-    case SYS_N64:    return "n64";
-    case SYS_GBC:    return "gbc";
-    case SYS_GBA:    return "gba";
-    case SYS_SNES:   return "snes";
-    case SYS_ARCADE: return "arcade";
-    case SYS_FBA:    return "fba";
-    case SYS_MAME:   return "mame";
-    case SYS_PSX:    return "psx";
-    default:         return "nes";
+#define LJ_PLATFORM(key, dir, core, ext, icon, zh, en, titleZh, titleEn) case key: return dir;
+#include "platforms.inc"
+#undef LJ_PLATFORM
+    default: return "nes";
     }
 }
 
 bool RomScanner::IsAcceptedExtension(SystemKey sys, const std::string& ext_lower)
 {
-    if (ext_lower.empty() || ext_lower[0] != '.')
+    if (ext_lower.empty() || ext_lower[0] != '.' || ext_lower.find('|') != std::string::npos)
         return false;
-
+    const char* accepted;
     switch (sys)
     {
-    case SYS_NES:
-        return ext_lower == ".nes" || ext_lower == ".zip";
-    case SYS_SEGA:
-        return ext_lower == ".md" || ext_lower == ".bin" ||
-               ext_lower == ".gen" || ext_lower == ".smd" || ext_lower == ".zip";
-    case SYS_GB:
-        return ext_lower == ".gb" || ext_lower == ".zip";
-    case SYS_NGP:
-        return ext_lower == ".ngp" || ext_lower == ".ngc" ||
-               ext_lower == ".ngpc" || ext_lower == ".npc";
-    case SYS_N64:
-        return ext_lower == ".z64" || ext_lower == ".v64" || ext_lower == ".n64";
-    case SYS_GBC:
-        return ext_lower == ".gbc" || ext_lower == ".zip";
-    case SYS_GBA:
-        return ext_lower == ".gba" || ext_lower == ".zip";
-    case SYS_SNES:
-        return ext_lower == ".sfc" || ext_lower == ".smc" ||
-               ext_lower == ".fig" || ext_lower == ".swc" || ext_lower == ".zip";
-    case SYS_ARCADE:
-    case SYS_FBA:
-    case SYS_MAME:
-        return ext_lower == ".zip";
-    case SYS_PSX:
-        /* PS1 仅扫描光盘入口格式，严禁把孤立 .bin 音轨列作独立游戏卡片。 */
-        return ext_lower == ".chd" || ext_lower == ".m3u" ||
-               ext_lower == ".pbp" || ext_lower == ".cue";
-    default:
-        return false;
+#define LJ_PLATFORM(key, dir, core, ext, icon, zh, en, titleZh, titleEn) case key: accepted = ext; break;
+#include "platforms.inc"
+#undef LJ_PLATFORM
+    default: return false;
     }
+    return strstr(accepted, ("|" + ext_lower + "|").c_str()) != NULL;
 }
 
 std::string RomScanner::ResolveRomRoot()

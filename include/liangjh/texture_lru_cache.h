@@ -63,6 +63,7 @@ public:
                     const std::vector<std::string>& png_paths);
 
     CacheStats Stats() const;
+    void Clear();
     void Shutdown();
 
     /* 单文件直载（绕过缓存，供存档缩略图等一次性预览场景）。 */

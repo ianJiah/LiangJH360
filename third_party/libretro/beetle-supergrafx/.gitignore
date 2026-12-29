@@ -1,7 +1,0 @@
-*.o
-*.so
-*.dll
-*.dylib
-/old
-.clang-format
-.vdcode

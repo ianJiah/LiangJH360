@@ -715,10 +715,10 @@ static void NST_CALLBACK nst_cb_event(void *userdata, Api::User::Event event, co
    // Handle special events
    switch (event) {
       case Api::User::EVENT_CPU_JAM:
-         log_cb(RETRO_LOG_WARN, "Cpu: Jammed.");
+         if (log_cb) log_cb(RETRO_LOG_WARN, "Cpu: Jammed.");
          break;
       case Api::User::EVENT_CPU_UNOFFICIAL_OPCODE:
-         log_cb(RETRO_LOG_DEBUG, "Cpu: Unofficial Opcode %s\n", (const char*)data);
+         if (log_cb) log_cb(RETRO_LOG_DEBUG, "Cpu: Unofficial Opcode %s\n", (const char*)data);
          break;
       case Api::User::EVENT_DISPLAY_TIMER:
          display_msg(RETRO_LOG_INFO, 1000, (const char*)data);
@@ -1593,6 +1593,8 @@ static bool content_is_fds(const void *data, size_t size)
 bool retro_load_game(const struct retro_game_info *info)
 {
    const char *dir;
+   if (!info || !info->data || info->size < 4)
+      return false;
    char nestopia_dir[PATH_MAX_LENGTH];
    char db_path[PATH_MAX_LENGTH];
    char palette_path[PATH_MAX_LENGTH];
@@ -1662,6 +1664,7 @@ bool retro_load_game(const struct retro_game_info *info)
    video_buffer = (uint32_t*)malloc(Api::Video::Output::NTSC_WIDTH * Api::Video::Output::HEIGHT * sizeof(uint32_t));
 #endif
 
+   if (!video_buffer) return false;
    machine = new Api::Machine(emulator);
    input = new Api::Input::Controllers;
    Api::User::fileIoCallback.Set(file_io_callback, 0);
@@ -1792,7 +1795,10 @@ bool retro_load_game(const struct retro_game_info *info)
       bool load_error = false;
       try
       {
-         load_error = machine->Load(ss, favsystem) ? true : false;
+         const Result result = machine->Load(ss, favsystem);
+         load_error = NES_FAILED(result);
+         if (result != RESULT_OK && log_cb)
+            log_cb(load_error ? RETRO_LOG_ERROR : RETRO_LOG_WARN, "Nestopia: Machine::Load result=%d", (int)result);
       }
       catch (...)
       {

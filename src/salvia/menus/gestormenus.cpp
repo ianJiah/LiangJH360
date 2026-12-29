@@ -4,7 +4,6 @@
 
 #include <menus/gestormenus.h>
 #include <audio/musicplayer.h>   /* g_music: volumen de la musica en caliente */
-#include <audio/midisynth.h>     /* applyMidiSoundfont: sintetizador MIDI desde el menu */
 #include <const/constant.h>
 #include <const/menuconst.h>
 #include <gfx/gfx_utils.h>
@@ -14,7 +13,6 @@
 #include <utils/langmanager.h>
 #include <video/shaderpreset.h>
 #include <http/httputil.h>
-#include <http/achievements.h>
 #include <so/soutils.h>
 #include <cheats/cheatmanager.h>
 #include <video/HLSLBackground.h>
@@ -174,14 +172,12 @@ void GestorMenus::inicializar(CfgLoader *refConfig, Joystick *joystick) {
 	menuSavestates = new Menu(LanguageManager::instance()->get("menu.main.saves"), face_h_big, this->getW() / 2 - 2 * marginX, menuRaiz);
 	menuScrapper = new Menu(LanguageManager::instance()->get("menu.main.scrapper"), menuRaiz);
 	Menu* menuSearchGamesGuide = new Menu(LanguageManager::instance()->get("menu.guides.title"), face_h_big * 2, this->getW() - marginX, menuRaiz);
-	Menu* parentAchievements = new Menu(LanguageManager::instance()->get("menu.achievement.title"), menuRaiz);
 	Menu* menuUpdater = new Menu(LanguageManager::instance()->get("menu.updater.title"), menuRaiz);
 
 
 	//Rellenamos algunas listas necesarias
 	rellenarVideoShaderStrings();
 	//Poblar Menu de logros
-	poblarMenuLogros(parentAchievements, refConfig);
 	//Este menu no cuelga de ningun lado, pero ponemos partidas guardadas como padre
 	menuAskSavestates = new Menu(LanguageManager::instance()->get("menu.guides.search.title"), menuSavestates);
 	//Poblar Menu Emulacion
@@ -221,7 +217,6 @@ void GestorMenus::inicializar(CfgLoader *refConfig, Joystick *joystick) {
 	menuRaiz->opciones.push_back(new OpcionSubMenu(LanguageManager::instance()->get("menu.main.cheats"), menuCheats, ico_cheats));
 	menuRaiz->opciones.push_back(new OpcionSubMenu(LanguageManager::instance()->get("menu.main.saves"), menuSavestates, ico_savestates));
 	menuRaiz->opciones.push_back(new OpcionSubMenu(LanguageManager::instance()->get("menu.main.scrapper"), menuScrapper, ico_scrapper));
-	menuRaiz->opciones.push_back(new OpcionSubMenu(LanguageManager::instance()->get("menu.achievement.title"), parentAchievements, ico_achievements));
 	menuRaiz->opciones.push_back(submenuSearchGuides);
 	menuRaiz->opciones.push_back(new OpcionSubMenu(LanguageManager::instance()->get("menu.updater.title"), menuUpdater, ico_updater));
 	//Acciones del menu principal para guardar las opciones, volver al juego y salir de Salvia
@@ -243,42 +238,7 @@ void GestorMenus::inicializar(CfgLoader *refConfig, Joystick *joystick) {
 	todosLosMenus.push_back(menuSavestates);
 	todosLosMenus.push_back(menuAskSavestates);
 	todosLosMenus.push_back(menuScrapper);
-	todosLosMenus.push_back(parentAchievements);
 	todosLosMenus.push_back(menuSearchGamesGuide);
-}
-
-void GestorMenus::poblarMenuLogros(Menu* parentAchievements, CfgLoader *refConfig){
-	//Creamos el submenu que contiene la lista de logros
-	const int rowAchHeight = face_h_big * 2;
-	const int menuAchWidth = this->getW() - marginX;
-	menuAchievements = new Menu(LanguageManager::instance()->get("menu.achievement.list.title"), rowAchHeight, menuAchWidth, parentAchievements);
-	OpcionSubMenu *listaLogros = new OpcionSubMenu(LanguageManager::instance()->get("menu.achievement.list.title"), menuAchievements);
-	listaLogros->callback = &GestorMenus::sDescargarLogros;
-    listaLogros->context = this;
-	parentAchievements->opciones.push_back(listaLogros);
-	//Incluimos un indicador para habilitar logros
-	OpcionBool *opcionEnableAchievements = new OpcionBool(LanguageManager::instance()->get("menu.achievement.enable"), &refConfig->configMain[cfg::enableAchievements].getBoolRef());
-	opcionEnableAchievements->callback = &GestorMenus::changeEnableAchievements;
-	parentAchievements->opciones.push_back(opcionEnableAchievements);
-
-	//Incluimos un indicador para habilitar el modo hardcore
-	OpcionBool *opcionHardcore = new OpcionBool(LanguageManager::instance()->get("menu.achievement.hardcore"), &refConfig->configMain[cfg::hardcoreRA].getBoolRef());
-	opcionHardcore->callback = &GestorMenus::changeHardcoreMode;
-	parentAchievements->opciones.push_back(opcionHardcore);
-
-	OpcionTxtAndValue *opcionRAUser = new OpcionTxtAndValue(LanguageManager::instance()->get("menu.achievement.user"), cfg::raUser);
-	opcionRAUser->callback = &GestorMenus::changeRAUser;
-	opcionRAUser->context = refConfig;
-	opcionRAUser->editable = true;
-	parentAchievements->opciones.push_back(opcionRAUser);
-
-	string password = refConfig->configMain[cfg::raPass].getStringRef();
-	OpcionTxtAndValue *opcionRAPassword = new OpcionTxtAndValue(LanguageManager::instance()->get("menu.achievement.password"), cfg::raPass);
-	opcionRAPassword->callback = &GestorMenus::changeRAPassword;
-	opcionRAPassword->context = refConfig;
-	opcionRAPassword->editable = true;
-	opcionRAPassword->setPassword(true);
-	parentAchievements->opciones.push_back(opcionRAPassword);
 }
 
 void GestorMenus::poblarMenuEmulacion(Menu* menuEmulation, CfgLoader *refConfig){
@@ -987,60 +947,6 @@ void GestorMenus::poblarMenuAudio(Menu* menuAudio, CfgLoader *refConfig){
 		menuAudio->opciones.push_back(listaVol);
 	}
 
-	/* Sintetizador General MIDI.  Los cores no sintetizan MIDI: px68k (placa
-	 * CZ-6BM1 del X68000), dosbox-pure y prboom mandan bytes MIDI crudos y sin
-	 * un SoundFont detras se pierden en silencio.  En Xbox 360 no hay
-	 * alternativa: el XDK no trae salida MIDI del sistema. */
-	{
-		OpcionBool *opcionMidi = new OpcionBool(
-			trOrDefault("menu.options.midienabled", "MIDI synthesizer"),
-			&refConfig->configMain[cfg::midiEnabled].getBoolRef());
-		opcionMidi->callback = &GestorMenus::toggleMidiEnabled;
-		menuAudio->opciones.push_back(opcionMidi);
-	}
-
-	{
-		/* La lista sale de escanear el directorio 'system' (el mismo que se les
-		 * anuncia a los cores como system dir), con "None" en el indice 0. */
-		OpcionLista *listaSf = new OpcionLista(
-			trOrDefault("menu.options.midisoundfont", "SoundFont (.sf2)"),
-			refConfig->soundfontFiles,
-			&refConfig->configMain[cfg::midiSoundfont].getIntRef());
-		listaSf->callback = &GestorMenus::selectMidiSoundfont;
-		menuAudio->opciones.push_back(listaSf);
-	}
-
-	{
-		std::vector<std::string> midiVolSteps;
-		for (int v = 0; v <= 100; v += 10){
-			midiVolSteps.push_back(Constant::intToString(v) + "%");
-		}
-		OpcionLista *listaMidiVol = new OpcionLista(
-			trOrDefault("menu.options.midivolume", "MIDI volume"),
-			midiVolSteps,
-			&refConfig->configMain[cfg::midiVolume].getIntRef());
-		listaMidiVol->callback = &GestorMenus::selectMidiVolume;
-		menuAudio->opciones.push_back(listaMidiVol);
-	}
-
-	{
-		/* Modulo que el juego espera.  Con "Auto" se deduce del SysEx de reset
-		 * que manda el core -- eso es lo que hace que px68k_midi_output_type = LA
-		 * tenga por fin efecto.  Los otros dos son para juegos que no lo mandan.
-		 *
-		 * El orden TIENE que coincidir con MidiSynth::ModuleMode, porque lo que
-		 * se persiste es el indice. */
-		std::vector<std::string> modules;
-		modules.push_back(trOrDefault("menu.options.midimodule.auto", "Auto-detect"));
-		modules.push_back(trOrDefault("menu.options.midimodule.gm",   "General MIDI"));
-		modules.push_back(trOrDefault("menu.options.midimodule.mt32", "Roland MT-32 / LA"));
-		OpcionLista *listaModule = new OpcionLista(
-			trOrDefault("menu.options.midimodule", "MIDI module"),
-			modules,
-			&refConfig->configMain[cfg::midiModule].getIntRef());
-		listaModule->callback = &GestorMenus::selectMidiModule;
-		menuAudio->opciones.push_back(listaModule);
-	}
 }
 
 void GestorMenus::checkMultipleSystemCore(CfgLoader *refConfig, Menu *menu, int coreIdx){
@@ -1411,28 +1317,6 @@ void GestorMenus::poblarCdList(std::string ruta){
 	}
 }
 
-void GestorMenus::loadAchievements() {
-    // 1. Limpieza de opciones antiguas
-    for (int i = 0; i < (int)menuAchievements->opciones.size(); i++) {
-        if (menuAchievements->opciones[i]->tipo == OPC_ACHIEVEMENT) {
-            OpcionAchievement* opt = (OpcionAchievement*)menuAchievements->opciones[i];
-            delete opt;
-        }
-    }
-    menuAchievements->opciones.clear();
-
-    // 2. Carga desde la cola thread-safe
-    Achievements& inst = *Achievements::instance();
-    
-    for (std::size_t i = 0; i < inst.achievements.size(); i++) {
-        // Obtenemos una copia del logro sin hacer 'pop' (no se borra de la cola)
-        AchievementState* currentAch = inst.achievements.get_at(i);
-        // Creamos la opcion para el menu
-        menuAchievements->opciones.push_back(new OpcionAchievement(*currentAch));
-    }
-    resetIndexPos();
-}
-
 std::string GestorMenus::selectBackground(void* inst, void *index, void *values) {
 	//Cambio en vivo del fondo del menu (sin salir del menu). El estado retenido
 	//se decide en setEmuStatus/arranque; aqui reflejamos el nuevo animBG.
@@ -1454,42 +1338,6 @@ std::string GestorMenus::toggleMusicEnabled(void* inst, void *value) {
 	 * para un interruptor explicito del usuario no parece necesario. */
 	if (!value) return "";
 	applyMenuMusic();
-	return "";
-}
-
-std::string GestorMenus::toggleMidiEnabled(void* inst, void *value) {
-	/* applyMidiSoundfont() resuelve los dos sentidos: apagado cierra el banco y
-	 * libera sus varios MB; encendido lo vuelve a abrir. */
-	if (!value) return "";
-	applyMidiSoundfont();
-	return "";
-}
-
-std::string GestorMenus::selectMidiSoundfont(void* inst, void *index, void *values) {
-	/* Cambiar de banco RELEE el fichero, asi que no es gratis (unos MB de disco
-	 * y la expansion de las muestras a float).  Es aceptable porque este menu
-	 * solo se alcanza con la partida parada: el hilo de emulacion no puede estar
-	 * dentro de render() mientras se libera el tsf*. */
-	if (!index) return "";
-	applyMidiSoundfont();
-	return "";
-}
-
-std::string GestorMenus::selectMidiVolume(void* inst, void *index, void *values) {
-	/* En vivo, en pasos de 10%.  Se va por applyMidiSoundfont y no por el
-	 * sintetizador directamente porque la instancia vive en Engine y salvia.h no
-	 * se incluye desde aqui; ademas ese camino ya reaplica el volumen y, si el
-	 * banco es el que ya esta cargado, no relee nada. */
-	if (!index) return "";
-	applyMidiSoundfont();
-	return "";
-}
-
-std::string GestorMenus::selectMidiModule(void* inst, void *index, void *values) {
-	/* Igual que el volumen: se va por applyMidiSoundfont, que es quien tiene
-	 * acceso al sintetizador desde salvia.cpp. */
-	if (!index) return "";
-	applyMidiSoundfont();
 	return "";
 }
 
@@ -1553,95 +1401,6 @@ std::string GestorMenus::setDefaultEmu(void* inst, void *index, void *values) {
 		LOG_DEBUG("Seleccionando el emulador %s", cfgEmu->executable.c_str());
 	}
 	return "";
-}
-
-std::string GestorMenus::descargarLogros() { 
-	Achievements::instance()->setShouldRefresh(true);
-	Achievements::instance()->refresh_achievements_menu();
-	loadAchievements();
-	resetIndexPos();
-
-	if (menuAchievements->opciones.size() > 0){
-		BadgeDownloader::instance().start();
-	}
-	return ""; 
-}
-
-std::string GestorMenus::sDescargarLogros(void* inst) {
-    return ((GestorMenus*)inst)->descargarLogros();
-}
-
-std::string GestorMenus::changeHardcoreMode(void* inst, void *value) {
-	bool sendValue = *((bool *)(value));
-	Achievements::instance()->setHardcoreMode(sendValue);
-	if (sendValue){
-		// Hardcore RetroAchievements: los cheats no estan permitidos. Desactivar todos
-		// y quitarlos del core (applyToCore reaplica solo los habilitados = ninguno).
-		// Solo si hay lista cargada (juego en marcha): asi no se llama a retro_cheat_reset
-		// sin core cargado.
-		std::vector<Cheat>& cheats = CheatManager::instance()->list();
-		if (!cheats.empty()){
-			for (std::size_t i = 0; i < cheats.size(); ++i)
-				cheats[i].enabled = false;
-			CheatManager::instance()->applyToCore();
-		}
-	}
-	return "";
-}
-
-std::string GestorMenus::changeEnableAchievements(void* inst, void *value) {
-	bool sendValue = *((bool *)(value));
-	Achievements::instance()->logout();
-	if (sendValue){
-		const std::string user = CfgLoader::configMain[cfg::raUser].valueStr;
-		const std::string pass = CfgLoader::configMain[cfg::raPass].valueStr;
-		Achievements::instance()->login(user.c_str(), pass.c_str());
-	}
-	return "";
-}
-
-void GestorMenus::onRAUserText(const std::string& text, void* userData) {
-	AskUserData* data = (AskUserData*)userData;
-	if (!text.empty()) {
-		*data->valorPtr = text;
-		data->config->configMain[cfg::raUser].setPropValue(text);
-		Achievements::instance()->logout();
-		const std::string pass = data->config->configMain[cfg::raPass].valueStr;
-		Achievements::instance()->login(text.c_str(), pass.c_str(), true);
-	}
-	delete data;
-}
-
-void GestorMenus::onRAPasswordText(const std::string& text, void* userData) {
-	AskUserData* data = (AskUserData*)userData;
-	if (!text.empty()) {
-		*data->valorPtr = PASS_MASK;
-		data->config->configMain[cfg::raPass].setPropValue(text);
-		Achievements::instance()->logout();
-		const std::string user = data->config->configMain[cfg::raUser].valueStr;
-		Achievements::instance()->login(user.c_str(), text.c_str());
-	} 
-	delete data;
-}
-
-std::string GestorMenus::changeRAUser(void* inst, void *value) {
-	AskUserData* data = new AskUserData();
-	data->valorPtr = (std::string*)value;
-	data->config = (CfgLoader*)inst;
-
-	SOUtils::pedirTextoAsync("RetroAchievements", LanguageManager::instance()->get("menu.achievement.ask.user"),
-			data->config->configMain[cfg::raUser].valueStr, &onRAUserText, data);
-    return "";
-}
-
-std::string GestorMenus::changeRAPassword(void* inst, void *value) {
-	AskUserData* data = new AskUserData();
-	data->valorPtr = (std::string*)value;
-	data->config = (CfgLoader*)inst;
-
-	SOUtils::pedirTextoAsync("RetroAchievements", LanguageManager::instance()->get("menu.achievement.ask.password"),
-			data->config->configMain[cfg::raPass].valueStr, &onRAPasswordText, data);
-    return "";
 }
 
 std::string GestorMenus::changeRomPath(void* inst, void *value) {
@@ -2008,13 +1767,6 @@ std::string GestorMenus::descargarCheats(CfgLoader *refConfig){
 */
 std::string GestorMenus::sApplyCheats(void* inst, void* value){
 	(void)inst;
-	if (Achievements::instance()->isHardcoreMode()){
-		// Hardcore RetroAchievements: no se permite activar cheats. Revertir el toggle
-		// (el menu ya invirtio *value antes de llamar a este callback).
-		if (value != NULL) *((bool*)value) = false;
-		CheatManager::instance()->applyToCore();
-		return "";
-	}
 	CheatManager::instance()->applyToCore();
 	return "";
 }
@@ -2752,9 +2504,6 @@ void GestorMenus::draw(SDL_Surface *video_page){
 		if (option->tipo == OPC_SAVESTATE){
 			drawSavestateWithImage(listPos, (OpcionSavestate *) option, video_page);
 			continue;
-		} else if (option->tipo == OPC_ACHIEVEMENT){
-			drawAchievement(listPos, (OpcionAchievement *) option, video_page);
-			continue;
 		} else if (option->tipo == OPC_FAQ_SEARCH){
 			drawFaqSearch(listPos, (OpcionGameFaq *) option, video_page);
 			continue;
@@ -3202,67 +2951,6 @@ void GestorMenus::drawImage(int i, OpcionImage *opcion, SDL_Surface *video_page)
 	imageFaq.printImage(video_page);
 }
 
-/**
-*
-*/
-void GestorMenus::drawAchievement(int i, OpcionAchievement *opcion, SDL_Surface *video_page){
-	SDL_Color lineTextColor = i == this->curPos ? Constant::colors[clBlack].sdlColor : Constant::colors[clWhite].sdlColor;
-	drawSelectionBox(i, video_page, lineTextColor);
-
-	TTF_Font *fontMenu = Fonts::getFont(Fonts::FONTBIG);
-	TTF_Font *fontSmall = Fonts::getFont(Fonts::FONTSMALL);
-
-	const int screenPos = i - this->iniPos;
-	const int fontHeightRect = screenPos * menuActual->rowHeight;
-	const int marginImg = 2;
-	const int imgH = menuActual->rowHeight - 2*marginImg;
-
-	const int position = this->getY() + fontHeightRect;
-	if (opcion->achievement.isSection){
-		const std::string s = "----- " + opcion->achievement.title + " -----";
-		Fonts::drawTextTransparent(video_page, fontMenu, s.c_str(), 
-			this->getX() + imgH + marginImg * 3, 
-			position + menuActual->rowHeight / 2 - face_h_big / 2, 
-			i == this->curPos ? Constant::colors[clBlack].sdlColor : Constant::colors[clBlue].sdlColor);
-	} else {
-		std::string firstLine = opcion->achievement.title;
-		if (opcion->achievement.points > 0){
-			firstLine += " (" + Constant::TipoToStr(opcion->achievement.points) + " point" + (opcion->achievement.points > 1 ? "s" : "") + ")";
-		}
-		//Drawing the first line of text on big font
-		Fonts::drawTextTransparent(video_page, fontMenu, firstLine.c_str(), this->getX() + imgH + marginImg * 3, position, lineTextColor);
-		//Drawing the second line of text on a smaller font
-		Fonts::drawTextTransparent(video_page, fontSmall, opcion->achievement.description.c_str(), this->getX() + imgH + marginImg * 3, position + face_h_big, lineTextColor);
-	}
-
-    // Solo intentamos anyadir a la cola si NO tiene imagen Y NO se esta descargando ya
-    if (opcion->achievement.badge == NULL && 
-        !opcion->achievement.isDownloading && 
-        !opcion->achievement.badgeUrl.empty()) {
-        opcion->achievement.isDownloading = true; // Marcamos como "en proceso"
-		BadgeDownloader::instance().add_to_deque(opcion->achievement, imgH, imgH);
-		return;
-    }
-
-	// Elegimos el puntero pre-calculado
-	SDL_Surface *surfaceToDraw = (opcion->achievement.locked) ? 
-                                opcion->achievement.badgeLocked : 
-                                opcion->achievement.badge;
-
-	// Dibujar el badge si ya esta descargado
-    if (surfaceToDraw != NULL && !opcion->achievement.isDownloading) {
-        SDL_Rect dest;
-        dest.x = this->getX() + marginImg;
-        dest.y = position + marginImg;
-		if (surfaceToDraw) {
-			SDL_BlitSurface(surfaceToDraw, NULL, video_page, &dest);
-		}
-    }
-}
-
-/**
-*
-*/
 void GestorMenus::drawSavestateWithImage(int i, OpcionSavestate *opcion, SDL_Surface *video_page){
 	TTF_Font *fontMenu = Fonts::getFont(Fonts::FONTBIG);
 	TTF_Font *fontSmall = Fonts::getFont(Fonts::FONTSMALL);

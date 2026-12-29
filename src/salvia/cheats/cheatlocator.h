@@ -23,6 +23,7 @@ static char          g_cheatResult[520] = {0}; // ruta del .cht descargado (o va
 static char          g_cheatSourceName[260] = {0}; // nombre REAL del .cht en GitHub (basename)
 // CRC32 de la ROM cargada (0 si desconocido). Para resolver el .cht por hash via .rdb.
 uint32_t g_currentRomCrc = 0;
+static void ensureDiskRomCrc();
 
 extern GameMenu *gameMenu;
 
@@ -469,6 +470,7 @@ std::string downloadCheatWithProgress(){
 	return "";
 #endif
 
+	ensureDiskRomCrc();
 	g_cheatProgress  = 0.0f;
 	g_cheatResult[0] = '\0';
 	InterlockedExchange(&g_cheatDone, 0);

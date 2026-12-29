@@ -38,7 +38,7 @@ namespace Nes
 		{
 			namespace Unlicensed
 			{
-				class NST_NO_VTABLE Mmc3BigPrgRom : public Mmc3
+				class Mmc3BigPrgRom : public Mmc3
 				{
 				public:
 

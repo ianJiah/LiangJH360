@@ -69,8 +69,11 @@ namespace Nes
 
 					banks.prg[0] = 0x00;
 					banks.prg[1] = 0x01;
-					banks.prg[2] = 0x3E;
-					banks.prg[3] = 0x3F;
+					// Extended boards fix the reset vector in the last physical bank.
+					const unsigned count = prg.Source().Size() / SIZE_8K;
+					const bool extended = board == Type::UNL_MMC3BIGPRGROM || board == Type::WAIXING_TYPE_A;
+					banks.prg[2] = extended && count > 64 ? count - 2 : 0x3E;
+					banks.prg[3] = extended && count > 64 ? count - 1 : 0x3F;
 
 					for (uint i=0; i < 8; ++i)
 						banks.chr[i] = i;
@@ -139,8 +142,8 @@ namespace Nes
 
 								regs.ctrl0   = data[0];
 								regs.ctrl1   = data[1];
-								banks.prg[0] = data[2] & 0x3FU;
-								banks.prg[1] = data[3] & 0x3FU;
+								banks.prg[0] = data[2] & PrgMask();
+								banks.prg[1] = data[3] & PrgMask();
 								banks.chr[0] = (data[6] & 0x7FU) << 1;
 								banks.chr[1] = banks.chr[0] | 0x01U;
 								banks.chr[2] = (data[7] & 0x7FU) << 1;
@@ -173,8 +176,8 @@ namespace Nes
 					static_cast<byte>(regs.ctrl1),
 					banks.prg[0],
 					banks.prg[1],
-					0x3E,
-					0x3F,
+					banks.prg[2],
+					banks.prg[3],
 					static_cast<byte>(banks.chr[0] >> 1),
 					static_cast<byte>(banks.chr[2] >> 1),
 					banks.chr[4],
@@ -239,7 +242,7 @@ namespace Nes
 				}
 				else
 				{
-					UpdatePrg( (address == 6) ? (regs.ctrl0 << 8 & 0x4000) : 0x2000, (banks.prg[address-6] = data & 0x3F) );
+					UpdatePrg( (address == 6) ? (regs.ctrl0 << 8 & 0x4000) : 0x2000, (banks.prg[address-6] = data & PrgMask()) );
 				}
 			}
 

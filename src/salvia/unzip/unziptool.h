@@ -159,7 +159,7 @@ inline unzippedFileInfo unzipOrLoad(const std::string& rompath, const std::strin
         return ret;
     }
     uint32_t magic = 0;
-    fread(&magic, 4, 1, fTest);
+    if (fread(&magic, 4, 1, fTest) != 1) { fclose(fTest); return ret; }
     fclose(fTest);
 
     // En Xbox (Big Endian), el magic de PKZip (0x50 0x4B 0x03 0x04) 
@@ -170,11 +170,14 @@ inline unzippedFileInfo unzipOrLoad(const std::string& rompath, const std::strin
 
     // --- CASO 1: NO ES UN ZIP (Carga directa) ---
     if (magic != 0x04034b50) {
+        // Full-path cores read the file themselves, including large CD images.
+        if (!toMemory) { ret.extractedPath = rompath; ret.errorCode = 0; return ret; }
         FILE* f = fopen(rompath.c_str(), "rb");
         if (f) {
-            fseek(f, 0, SEEK_END);
-            ret.romsize = ftell(f);
-            fseek(f, 0, SEEK_SET);
+            if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return ret; }
+            const long length = ftell(f);
+            if (length <= 0 || fseek(f, 0, SEEK_SET) != 0) { fclose(f); return ret; }
+            ret.romsize = (size_t)length;
 
             if (toMemory) {
                 if (ret.romsize > MAX_MEM_SIZE) {
@@ -184,7 +187,12 @@ inline unzippedFileInfo unzipOrLoad(const std::string& rompath, const std::strin
                     return ret;
                 }
                 ret.memoryBuffer = malloc(ret.romsize);
-                if (ret.memoryBuffer) fread(ret.memoryBuffer, 1, ret.romsize, f);
+                if (!ret.memoryBuffer || fread(ret.memoryBuffer, 1, ret.romsize, f) != ret.romsize) {
+                    free(ret.memoryBuffer);
+                    ret.memoryBuffer = NULL;
+                    fclose(f);
+                    return ret;
+                }
             }
             ret.extractedPath = rompath;
             ret.errorCode = 0;
@@ -204,7 +212,13 @@ inline unzippedFileInfo unzipOrLoad(const std::string& rompath, const std::strin
     while (res == UNZ_OK) {
         char filenameInZip[256];
         unz_file_info fileInfo;
-        unzGetCurrentFileInfo(uf, &fileInfo, filenameInZip, sizeof(filenameInZip), NULL, 0, NULL, 0);
+        if (unzGetCurrentFileInfo(uf, &fileInfo, filenameInZip, sizeof(filenameInZip), NULL, 0, NULL, 0) != UNZ_OK)
+            break;
+        if (fileInfo.size_filename >= sizeof(filenameInZip) || !fileInfo.uncompressed_size) {
+            res = unzGoToNextFile(uf);
+            continue;
+        }
+        filenameInZip[fileInfo.size_filename] = 0;
 
         std::string currentFile = filenameInZip;
         std::string currentExt = "";
@@ -244,30 +258,31 @@ inline unzippedFileInfo unzipOrLoad(const std::string& rompath, const std::strin
                     if (fout) {
                         // Buffer de 64KB: Óptimo para el DMA del HDD de Xbox 360
                         char writeBuf[WRITE_BUFFER_SIZE]; 
+                        size_t written = 0;
                         int bytesRead;
                         while ((bytesRead = unzReadCurrentFile(uf, writeBuf, WRITE_BUFFER_SIZE)) > 0) {
 							if (fwrite(writeBuf, 1, bytesRead, fout) != (size_t)bytesRead) {
 								LOG_DEBUG("Error de escritura en disco (disco lleno?)\n");
 								break;
 							}
-						}
-						if (bytesRead < 0) {
-							LOG_DEBUG("Error en la descompresión: %d\n", bytesRead);
-							found = false;
-						} else {
-							found = true;
-						}
-                        // SYNC CRÍTICO: Asegurar que el Core vea el archivo completo
-                        fflush(fout);
-                        #ifdef _XBOX
-                            _commit(_fileno(fout)); 
-                        #endif
-                        fclose(fout);
+                            written += bytesRead;
+                        }
+                        found = bytesRead == 0 && written == ret.romsize && fflush(fout) == 0;
+#ifdef _XBOX
+                        if (found && _commit(_fileno(fout)) != 0) found = false;
+#endif
+                        if (fclose(fout) != 0) found = false;
                     } else {
 						LOG_DEBUG("Error extracting to file\n");
 					}
                 }
-                unzCloseCurrentFile(uf); 
+                if (unzCloseCurrentFile(uf) != UNZ_OK) found = false;
+                if (!found) {
+                    free(ret.memoryBuffer);
+                    ret.memoryBuffer = NULL;
+                    if (!ret.extractedPath.empty()) remove(ret.extractedPath.c_str());
+                    ret.extractedPath.clear();
+                }
                 if (found || ret.errorCode == -2) break;
             }
         }

@@ -46,13 +46,6 @@ const std::string ROUTE_SCRAP_TRANSLATIONS = "\\assets\\extra\\scrap_translation
 const std::string ROUTE_ASSETS_BGMUSIC = "assets\\music";
 const std::string PREFIX_DEFAULTS = "defaults_";
 const std::string BG_FILENAME = "background";
-//Url to obtain a list of available quake  servers
-const std::string QUAKE_LIST_URL = "https://www.quakeservers.net/quake/servers/";
-//Urls to download maps
-const std::string QUAKE_MAPS_URL[QUAKE_MAPS_COUNT] = {
-    "https://quakeone.com/qrack/maps/" 
-	//,"https://maps.quakeworld.nu/all/"
-};
 const std::string START_FROM_EXCEPTION = "%$_START_FROMEXCEPTION_$%";
 const std::string SCRAPPING_DAT = "images.bin";
 const std::string TITLE_EMU_FILENAME = "title.png";

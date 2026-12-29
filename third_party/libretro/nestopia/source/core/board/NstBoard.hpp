@@ -184,6 +184,7 @@ namespace Nes
 						STD_SHROM                  = MakeId<    1,   32,  128,  0,  0, CRM_0,  NMT_H,  0 >::ID,
 						STD_SJROM                  = MakeId<    1,  256,   64,  8,  0, CRM_0,  NMT_H,  0 >::ID,
 						STD_SKROM                  = MakeId<    1,  256,  128,  8,  0, CRM_0,  NMT_H,  0 >::ID,
+						UNL_MMC1_EXT               = MakeId<  111,  256,  256,  8,  0, CRM_0,  NMT_H,  0 >::ID,
 						STD_SLROM                  = MakeId<    1,  256,  128,  0,  0, CRM_0,  NMT_H,  0 >::ID,
 						STD_SNROM                  = MakeId<    1,  256,    0,  8,  0, CRM_8,  NMT_H,  0 >::ID,
 						STD_SOROM                  = MakeId<    1,  256,    0,  8,  8, CRM_8,  NMT_H,  0 >::ID,
@@ -442,11 +443,11 @@ namespace Nes
 						KONAMI_VRC3                = MakeId<   73,  128,    0,  8,  0, CRM_8,  NMT_X,  0 >::ID,
 						KONAMI_VRC4_0              = MakeId<   21,  256,  256,  0,  0, CRM_0,  NMT_V,  0 >::ID,
 						KONAMI_VRC4_1              = MakeId<   21,  256,  256,  2,  0, CRM_0,  NMT_V,  0 >::ID,
-						KONAMI_VRC4_2              = MakeId<   21,  256,  256,  8,  0, CRM_0,  NMT_V,  0 >::ID,
+						KONAMI_VRC4_2              = MakeId<   21,  256,  512,  8,  0, CRM_0,  NMT_V,  0 >::ID,
 						KONAMI_VRC6_0              = MakeId<   24,  256,  256,  0,  0, CRM_0,  NMT_V,  0 >::ID,
 						KONAMI_VRC6_1              = MakeId<   24,  256,  256,  8,  0, CRM_0,  NMT_V,  0 >::ID,
-						KONAMI_VRC7_0              = MakeId<   85,  512,  256,  0,  0, CRM_0,  NMT_V,  0 >::ID,
-						KONAMI_VRC7_1              = MakeId<   85,  512,  256,  8,  0, CRM_0,  NMT_V,  0 >::ID,
+						KONAMI_VRC7_0              = MakeId<   85, 1024,  256,  0,  0, CRM_0,  NMT_V,  0 >::ID,
+						KONAMI_VRC7_1              = MakeId<   85, 1024,  256,  8,  0, CRM_0,  NMT_V,  0 >::ID,
 						KONAMI_VSSYSTEM            = MakeId<  151,   64,   64,  0,  0, CRM_0,  NMT_4,  0 >::ID,
 						//Magic Kid Googoo
 						MAGICKIDGOOGOO             = MakeId<  190,  256,  128,  8,  0, CRM_0,  NMT_V,  0 >::ID,
@@ -734,6 +735,7 @@ namespace Nes
 				Wrk wrk;
 				const Vram vram;
 				const Type board;
+				Ram bootTrainer;
 
 			private:
 

@@ -27,6 +27,7 @@
 #include "NstPatcher.hpp"
 #include "NstStream.hpp"
 #include "NstChecksum.hpp"
+#include "NstCrc32.hpp"
 #include "NstImageDatabase.hpp"
 #include "NstCartridge.hpp"
 #include "NstCartridgeInes.hpp"
@@ -148,6 +149,18 @@ namespace Nes
 
 				if (Load( chr, 16 + prg.Size() ))
 					Log::Flush( "Ines: CHR-ROM was patched" NST_LINEBREAK );
+
+				// Two localized dumps declare MMC3 but use different bank controllers.
+				// Match the complete PRG+CHR payload; don't rewrite the image or other hacks.
+				if (profile.board.mapper == 4 && !profile.board.subMapper && trainerSetup == TRAINER_NONE)
+				{
+					if (prg.Size() == SIZE_128K && chr.Size() == SIZE_256K &&
+						Crc32::Compute(chr.Mem(),chr.Size(),Crc32::Compute(prg.Mem(),prg.Size())) == 0xFDEC419FUL)
+						profile.board.mapper = 83; // Cony
+					else if (prg.Size() == 640UL * 1024 && !chr.Size() &&
+						Crc32::Compute(prg.Mem(),prg.Size()) == 0xAD730AF3UL)
+						profile.board.mapper = 198; // Waixing F
+				}
 			}
 
 		private:
@@ -363,7 +376,7 @@ namespace Nes
 				{
 					trainerSetup = TRAINER_NONE;
 				}
-				else if (setup.mapper == FFE_MAPPER_6 || setup.mapper == FFE_MAPPER_8 || setup.mapper == FFE_MAPPER_17)
+				else if (setup.mapper == 2 || setup.mapper == 25 || setup.mapper == FFE_MAPPER_6 || setup.mapper == FFE_MAPPER_8 || setup.mapper == FFE_MAPPER_17)
 				{
 					trainerSetup = TRAINER_READ;
 					log << title << "trainer set" NST_LINEBREAK;

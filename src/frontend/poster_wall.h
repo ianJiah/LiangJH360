@@ -9,6 +9,7 @@
 #include "ui_audio.h"
 
 #include <set>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -63,7 +64,7 @@ public:
     void SetShapeProbe(bool enable) { shape_probe_ = enable; }
     bool IsShapeProbe() const { return shape_probe_; }
     void ApplyReturnContext(const LaunchContext& ctx);
-    void Update(float delta_seconds);
+    void Update(float delta_seconds, bool poll_input = true);
 #ifndef _XBOX
     void ScrollSidebar(int steps, int client_x, int client_width);
 #endif
@@ -100,7 +101,16 @@ private:
     void LoadConfig();
     void SaveConfig();
     const char* CoreKeyForCategory(int category) const;
-    std::string ResolveStateBase(const DisplayCard& card) const;
+    struct StateDirectory {
+        std::set<std::string> names;
+        bool complete;
+        StateDirectory() : complete(false) {}
+    };
+    void ResetStateIndex();
+    std::vector<std::string> state_dirs_;
+    mutable std::map<std::string, StateDirectory> state_index_;
+    mutable unsigned state_scans_, state_probes_;
+    std::string ResolveStateBase(const DisplayCard& card, bool direct = false) const;
     bool CardHasAnySave(const DisplayCard& card) const;
     void ChangeCategory(int delta);
     void MoveFocus(int dx, int dy);
@@ -198,6 +208,8 @@ private:
     bool               guide_tex_attempted_;
     IDirect3DTexture9* btn_tex_[4];           /* 0=A, 1=X, 2=Y, 3=B */
     bool               btn_tex_attempted_[4];
+    IDirect3DTexture9* placeholder_[SYS_COUNT + 1];
+    bool placeholder_attempted_[SYS_COUNT + 1];
     IDirect3DTexture9* platform_tex_[SYS_COUNT];
     bool               platform_tex_attempted_[SYS_COUNT];
     IDirect3DTexture9* fav_tex_;

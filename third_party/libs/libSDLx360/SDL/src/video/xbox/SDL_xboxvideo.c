@@ -1901,7 +1901,11 @@ void SDL_XBOX_SyncGameTexture(void)
 
 	if (g_xboxFlipCSInit) EnterCriticalSection(&g_xboxFlipCS);
 	if (!g_primary_locked) {
-		IDirect3DTexture9_LockRect(this->hidden->SDL_primary, 0, &d3dlr, NULL, 0);
+		if (IDirect3DTexture9_LockRect(this->hidden->SDL_primary, 0, &d3dlr, NULL, 0) != D3D_OK) {
+			if (this->screen) this->screen->pixels = NULL;
+			if (g_xboxFlipCSInit) LeaveCriticalSection(&g_xboxFlipCS);
+			return;
+		}
 		if (this->screen) {
 			this->screen->pixels = d3dlr.pBits;
 			this->screen->pitch = d3dlr.Pitch;
@@ -1941,7 +1945,7 @@ SDL_Surface *XBOX_SetVideoMode(_THIS, SDL_Surface *current,
 
 	/* Cleanup previous D3D texture if re-setting video mode */
 	if (this->hidden->SDL_primary) {
-		IDirect3DTexture9_UnlockRect(this->hidden->SDL_primary, 0);
+		if (g_primary_locked) IDirect3DTexture9_UnlockRect(this->hidden->SDL_primary, 0);
 		g_primary_locked = 0;
 		IDirect3DDevice9_SetTexture(D3D_Device, 0, NULL);
 		IDirect3DTexture9_Release(this->hidden->SDL_primary);

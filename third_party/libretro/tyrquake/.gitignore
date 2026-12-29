@@ -1,9 +1,0 @@
-*.o
-*.a
-*.so
-**/Debug/**
-**/Release/**
-*.ipch
-*.suo
-*.sdf
-*.opensdf

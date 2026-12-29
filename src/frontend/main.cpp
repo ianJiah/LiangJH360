@@ -2,6 +2,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <algorithm>
+#include <vector>
 
 #ifdef _XBOX
 #include <xtl.h>
@@ -423,6 +425,8 @@ int main(int argc, char* argv[])
     bool dump_cache = false;
     bool input_log = false;
     bool stats = false;
+    bool cycle_pages = false;
+    bool no_input = false;
     bool dump_launch = false;
     bool test_pixel_swizzle = false;
     bool test_dir_repeater = false;
@@ -460,6 +464,10 @@ int main(int argc, char* argv[])
             dump_cache = true;
         else if (strcmp(argv[i], "--input-log") == 0)
             input_log = true;
+        else if (strcmp(argv[i], "--no-input") == 0)
+            no_input = true;
+        else if (strcmp(argv[i], "--cycle-pages") == 0)
+            cycle_pages = true;
         else if (strcmp(argv[i], "--stats") == 0)
             stats = true;
         else if (strcmp(argv[i], "--dump-launch") == 0)
@@ -643,6 +651,9 @@ int main(int argc, char* argv[])
         return 2;
 #endif
 
+    LARGE_INTEGER frequency, init_start, frame_begin, frame_finish;
+    const bool precise = stats && QueryPerformanceFrequency(&frequency) &&
+                         frequency.QuadPart > 0 && QueryPerformanceCounter(&init_start);
     PosterWall wall;
     wall.SetHeadlessAudio(max_frames > 0 || screenshot_path != NULL || shape_probe);
     LaunchContext return_ctx;
@@ -669,6 +680,8 @@ int main(int argc, char* argv[])
     bool running = true;
     double total_frame_ms = 0.0;
     double max_frame_ms = 0.0;
+    double first_ms = 0.0, startup_ms = 0.0;
+    std::vector<double> samples;
 
 #ifndef _XBOX
     int wheel_delta = 0;
@@ -699,13 +712,15 @@ int main(int argc, char* argv[])
 #endif
 
         DWORD frame_start = GetTickCount();
-        DWORD now = GetTickCount();
+        if (precise) QueryPerformanceCounter(&frame_begin);
+        DWORD now = frame_start;
         float dt = (float)(now - last_tick) / 1000.0f;
         if (dt > 0.1f) dt = 0.1f;
         if (dt <= 0.0f) dt = 0.001f;
         last_tick = now;
 
-        wall.Update(dt);
+        if (cycle_pages && frames > 0) wall.SetPage(frames % 2);
+        wall.Update(dt, !no_input);
         if (wall.WantsExit())
             running = false;
 
@@ -713,6 +728,7 @@ int main(int argc, char* argv[])
         wall.Render(canvas);
         canvas.EndFrame();
 
+        if (precise) QueryPerformanceCounter(&frame_finish);
         if (shape_stats)
             canvas.DumpShapeStats(frames);
 
@@ -725,9 +741,16 @@ int main(int argc, char* argv[])
         }
 
         DWORD frame_end = GetTickCount();
-        double frame_ms = (double)(frame_end - frame_start);
-        if (frames > 0)
+        double frame_ms = precise
+            ? 1000.0 * (frame_finish.QuadPart - frame_begin.QuadPart) / frequency.QuadPart
+            : (double)(frame_end - frame_start);
+        if (frames == 0) {
+            first_ms = frame_ms;
+            if (precise) startup_ms = 1000.0 * (frame_finish.QuadPart - init_start.QuadPart) / frequency.QuadPart;
+        }
+        else if (stats)
         {
+            if (samples.size() < 10000) samples.push_back(frame_ms);
             total_frame_ms += frame_ms;
             if (frame_ms > max_frame_ms)
                 max_frame_ms = frame_ms;
@@ -746,7 +769,10 @@ int main(int argc, char* argv[])
     if (stats)
     {
         double avg_ms = (frames > 1) ? (total_frame_ms / (frames - 1)) : 0.0;
-        printf("[stats] frames=%d avg_ms=%.2f max_ms=%.2f\n", frames, avg_ms, max_frame_ms);
+        std::sort(samples.begin(), samples.end());
+        const double p95 = samples.empty() ? 0 : samples[(samples.size() * 95 - 1) / 100];
+        printf("[stats] frames=%d avg_ms=%.2f max_ms=%.2f p95_ms=%.2f first_ms=%.2f wall_startup_ms=%.2f\n",
+               frames, avg_ms, max_frame_ms, p95, first_ms, startup_ms);
     }
 
     /* 阶段五遗漏修复：--dump-cache 解析后未消费，退出前输出封面 LRU 统计。 */

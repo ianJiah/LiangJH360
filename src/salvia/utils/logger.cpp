@@ -17,6 +17,22 @@ int Logger::errorLevel = L_DEBUG;
 
 static CRITICAL_SECTION logSync;
 static bool csInitialized = false;
+#ifdef _XBOX
+static FILE* xboxLog = NULL;
+static DWORD lastFlush = 0;
+#endif
+
+void Logger::flush()
+{
+#ifdef _XBOX
+    if (!csInitialized) return;
+    EnterCriticalSection(&logSync);
+    if (xboxLog) fflush(xboxLog);
+    numLogs = 0;
+    lastFlush = GetTickCount();
+    LeaveCriticalSection(&logSync);
+#endif
+}
 
 Logger::Logger(const char* filename) {
     if (!csInitialized) {
@@ -108,18 +124,22 @@ void Logger::write(int level, const char* fmt, ...) {
 #ifdef _XBOX
 		/* Release 版没有调试器时保留一份可从 HDD1 取出的核心日志：
 		 * 句柄只打开一次并在只读介质上缓存失败状态，避免每条日志反复 fopen/fclose 抖动 FATX。 */
-		static FILE* s_xboxLogFile = NULL;
 		static bool  s_xboxLogTried = false;
 		if (!s_xboxLogTried) {
 			s_xboxLogTried = true;
-			s_xboxLogFile = fopen("game:\\liangjh_core.log", "a");
-			if (s_xboxLogFile == NULL)
-				s_xboxLogFile = fopen("liangjh_core.log", "a");
+			xboxLog = fopen("game:\\liangjh_core.log", "a");
+			if (xboxLog == NULL)
+				xboxLog = fopen("liangjh_core.log", "a");
 		}
-		if (s_xboxLogFile != NULL) {
-			fprintf(s_xboxLogFile, "%s%s%s%s", timestamp, levelStr, finalBuffer,
+		if (xboxLog != NULL) {
+			fprintf(xboxLog, "%s%s%s%s", timestamp, levelStr, finalBuffer,
 					(ptr == nullptr) ? "\n" : "");
-			fflush(s_xboxLogFile);
+			const DWORD now = GetTickCount();
+			if (level >= L_WARN || ++numLogs >= NUM_LOGS_TO_FLUSH || now - lastFlush >= 2000) {
+				fflush(xboxLog);
+				numLogs = 0;
+				lastFlush = now;
+			}
 		}
 #endif
 

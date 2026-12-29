@@ -342,7 +342,8 @@ static double i960_logb( double x )
 	int e;
 	if( i960_isnan( x ) ) return x;
 	if( i960_isinf( x ) ) return fabs( x );
-	if( x == 0.0 ) return -HUGE_VAL;
+	/* The VS2010 Win32 runner does not link the static CRT _HUGE object. */
+	if( x == 0.0 ) return u2d( (UINT64)0xfff00000U << 32 );
 	frexp( x, &e );
 	return (double)( e - 1 );
 }
@@ -391,7 +392,7 @@ static double extended_to_double(const UINT32 *words)
 	{
 		if(!(frac << 1))    /* integer bit only: infinity */
 		{
-			val = HUGE_VAL;
+			val = u2d(I960_U64(0x7ff00000, 0));
 		}
 		else                /* NaN: keep whatever payload fits, always quiet */
 		{

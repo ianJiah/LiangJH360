@@ -12,7 +12,7 @@
 #include <menus/mameparser.h>
 #include <io/keyboard.h>
 #include "unzip/unziptool.h"
-#include "rhash/md5.h" // To generate a filename hash
+#include <zlib.h>
 #include <video/shaderpreset.h>
 #include <io/progress_bar.h>
 #include <menus/quickoverlay.h>
@@ -111,8 +111,6 @@ GameMenu::GameMenu(CfgLoader *cfgLoader) : m_csInited(false)
 	infoBtnSrf = NULL;
 	lastFpsUpdate = 0;
 	lastMemUpdate = 0;
-	cargarSystemAchievementTranslation(Constant::getAppDir() + ROUTE_ACHIEVEMENT_TRANSLATIONS);
-	initAchievements();
 	Launcher::initDrives();
 	joystick->setInfoButtons();
 };
@@ -144,13 +142,11 @@ GameMenu::~GameMenu(){
 	}
 		
 	if (bg_screenshot) SDL_FreeSurface(bg_screenshot);
-	clearLastAchievementArea();
 
 	#if !defined(_XBOX) && !defined(SALVIA_GPU_VIDEO)
 		hqxClose();
 	#endif
 
-	Achievements::instance()->shutdown();
 }
 
 /**
@@ -713,122 +709,6 @@ std::string GameMenu::reduceWords(const std::string &sentence1, const std::strin
 }
 
 
-void GameMenu::initAchievements(){
-	const bool loadAchievement = getCfgLoader()->configMain[cfg::enableAchievements].valueBool;
-	if (loadAchievement){
-		Achievements::instance()->setHardcoreMode(getCfgLoader()->configMain[cfg::hardcoreRA].valueBool);
-		const std::string user = getCfgLoader()->configMain[cfg::raUser].valueStr;
-		const std::string pass = getCfgLoader()->configMain[cfg::raPass].valueStr;
-		Achievements::instance()->login(user.c_str(), pass.c_str());
-	}
-}
-
-/**
-* se traduce el id del sistema, que debe corresponder a la lista de consolas definidas en #include <rc_consoles.h>
-*/
-int GameMenu::translateSystemAchievement(){
-	vector<string> v = Constant::splitChar(getCfgLoader()->getCfgEmu()->system, '_');
-	int system = 0;
-	if (v.size() > 0){
-		system = Constant::strToTipo<int>(v.at(0));
-		return gsTogdGameid[system];
-	}
-	return 0;
-}
-
-/**
-* se obtienen los id's de las traducciones del sistema de logros, que debe corresponder a la 
-* lista de consolas definidas en #include <rc_consoles.h>
-*/
-bool GameMenu::cargarSystemAchievementTranslation(const std::string& nombreArchivo) {
-    std::ifstream file(nombreArchivo.c_str());
-    std::string line;
-    bool seccionEncontrada = false;
-
-    if (!file.is_open()) return false;
-
-    while (std::getline(file, line)) {
-        // Eliminar espacios en blanco al inicio/final si fuera necesario (opcional)
-            
-        // 1. Buscamos el inicio de la seccion
-        if (line == "[SCREENSCRAPPER_TO_ACHIEVEMENTS]") {
-            seccionEncontrada = true;
-            continue; // Pasamos a la siguiente linea
-        }
-
-        // 2. Si ya estamos en la seccion correcta, procesamos los datos
-        if (seccionEncontrada) {
-            // Si encontramos otra seccion (empieza por [), dejamos de leer
-            if (!line.empty() && line[0] == '[') {
-                break; 
-            }
-
-            // Ignorar comentarios o lineas vacias
-            if (line.empty() || line[0] == '#') {
-                continue;
-            }
-
-            // 3. Extraer clave=valor
-            std::size_t pos = line.find('=');
-            if (pos != std::string::npos) {
-                std::string keyStr = line.substr(0, pos);
-                std::string valueStr = line.substr(pos + 1);
-
-				int key = Constant::strToTipo<int>(keyStr);
-                int value = Constant::strToTipo<int>(valueStr);
-
-                gsTogdGameid[key] = value;
-            }
-        }
-    }
-    file.close();
-    return seccionEncontrada;
-}
-
-/**
-*
-*/
-void GameMenu::loadGameAchievements(unzippedFileInfo& unzipped){
-	LOG_DEBUG("Unload achievements");
-    // 1. Limpiar SIEMPRE antes de configurar nada nuevo
-    Achievements::instance()->doUnload();
-
-	LOG_DEBUG("Checking hardcore mode");
-    // 2. Configurar el modo (Hardcore/Softcore)
-    Achievements::instance()->setHardcoreMode(getCfgLoader()->configMain[cfg::hardcoreRA].valueBool);
-
-	LOG_DEBUG("Getting libretro memory");
-    // 3. Obtener punteros de memoria (Asegarate de que el Core ya esta cargado)
-    uint8_t* w_data = (uint8_t*)retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
-    std::size_t w_size = retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM);
-    uint8_t* s_data = (uint8_t*)retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
-    std::size_t s_size = retro_get_memory_size(RETRO_MEMORY_SAVE_RAM);
-
-	LOG_DEBUG("Setting memory sources");
-    // 4. Pasar a la clase de logros
-    Achievements::instance()->set_memory_sources(w_data, w_size, s_data, s_size);
-
-	LOG_DEBUG("getting memory descriptors");
-	// 4b. Pasar los descriptores de memoria del core (si los envio via SET_MEMORY_MAPS)
-	{
-		unsigned desc_count = 0;
-		const struct retro_memory_descriptor* descs = get_core_memory_descriptors(&desc_count);
-		/* Siempre actualizar si desc_count==0 sobreescribimos cualquier
-		 * descriptor heredado de la carga anterior (defensa en profundidad
-		 * frente a cores que no reemiten SET_MEMORY_MAPS entre juegos). */
-		Achievements::instance()->set_core_descriptors(desc_count > 0 ? descs : NULL, desc_count);
-	}
-
-	LOG_DEBUG("Translating achievements");
-    // 5. Cargar logica del juego
-    int system = translateSystemAchievement();
-    std::string pathToRom = unzipped.extractedPath.empty() ? unzipped.originalPath : unzipped.extractedPath;
-
-	Achievements::instance()->setScreenFormat(this->overlay->format);
-	LOG_DEBUG("Loading achievements from game");
-    Achievements::instance()->load_game((uint8_t *)unzipped.memoryBuffer, unzipped.romsize, pathToRom, system, messagesAchievement);
-	
-}
 
 std::string GameMenu::configButtonsJOY(){
     bool salir = false;
@@ -1353,7 +1233,7 @@ FILE_STATUS GameMenu::listableZip(ListMenu &listMenu, FILE_NAVIGATION nav){
 			// Extracting the file. We try to extract the file as is, with it's original name, but it can cause filesystem
 			// issues due to illegal characters. In order to address that, first we try the original name. If it was 
 			// unsuccesfull, we try removing those illegal characters. If after all, we have another error, we try to generate
-			// a MD5 hash and extract it with that name.
+			// a short key and extract it with that name.
 			// We are on the need to generate a unique name to don't affect to the sram file save, since the name is used to 
 			// store the information and therefore, we will lose the data after loading a different game
 
@@ -1369,9 +1249,9 @@ FILE_STATUS GameMenu::listableZip(ListMenu &listMenu, FILE_NAVIGATION nav){
 			}
 
 			if (ret != FS_ZIP_FILE_EXTRACTED){
-				//Extract the file generating an md5 hash of the full filename path "\1 US - Q-Z\Sonic The Hedgehog 3 (USA).md"
-				LOG_ERROR("Error extracting %s Trying to generate an md5 hash...", extractionPath.c_str());
-				extractionPath = Constant::getTmpDir() + Constant::getFileSep() + GetMD5(internalPath) + dir.getExtension(internalPath);
+				//Extract the file generating an short key of the full filename path "\1 US - Q-Z\Sonic The Hedgehog 3 (USA).md"
+				LOG_ERROR("Error extracting %s Trying to generate an short key...", extractionPath.c_str());
+				extractionPath = Constant::getTmpDir() + Constant::getFileSep() + TempFileKey(internalPath) + dir.getExtension(internalPath);
 				ret = extractFileFromZip(internalPath, extractionPath, zb, listMenu);
 			}
 			
@@ -1442,24 +1322,11 @@ FILE_STATUS GameMenu::listableDir(ListMenu &listMenu, FILE_NAVIGATION nav){
 	return ret;
 }
 
-std::string GameMenu::GetMD5(const std::string& input)
+std::string GameMenu::TempFileKey(const std::string& input)
 {
-    md5_state_t state;
-    md5_byte_t  digest[16];   // 128 bits = 16 bytes
-
-    md5_init(&state);
-    md5_append(&state,
-               reinterpret_cast<const md5_byte_t*>(input.c_str()),
-               (int)input.size());
-    md5_finish(&state, digest);
-
-    // Convertir los 16 bytes a cadena hexadecimal (32 caracteres)
-    char hex[33];
-    for (int i = 0; i < 16; ++i)
-        sprintf_s(hex + i*2, 3, "%02x", digest[i]);   // sprintf_s para VS2010
-    hex[32] = '\0';
-
-    return std::string(hex);
+    char key[9];
+    sprintf_s(key, sizeof(key), "%08X", (unsigned)crc32(0, (const Bytef*)input.data(), (uInt)input.size()));
+    return key;
 }
 
 /**
@@ -1669,7 +1536,6 @@ void GameMenu::processFrontendEventsAfter(){
 	//Mostramos mensajes
 	processMessages();
 	//Mostramos mensajes de los logros
-	processMessagesAchievements();
 	//Actualizamos para detectar cuando soltamos un boton
 	processKeyUp();
 	if (isOnscreenKeybEnabled()){
@@ -1790,10 +1656,6 @@ void GameMenu::processHotkeys(HOTKEYS_LIST hotkey){
 			#endif
 			break;
 		case HK_EXIT_GAME:
-			if (!Achievements::instance()->canPause()){
-				showLangSystemMessage(LanguageManager::instance()->get("msg.error.hardcore.pause"), 3000);
-				break;
-			} 
 
 			if (bg_screenshot){
 				SDL_FreeSurface(bg_screenshot);
@@ -1806,10 +1668,6 @@ void GameMenu::processHotkeys(HOTKEYS_LIST hotkey){
 			setEmuStatus(EMU_MENU);
 			break;
 		case HK_VIEW_MENU:
-			if (!Achievements::instance()->canPause()){
-				showLangSystemMessage(LanguageManager::instance()->get("msg.error.hardcore.pause"), 3000);
-				break;
-			} 
 
 			setEmuStatus(getEmuStatus() == EMU_MENU_OVERLAY ? getLastStatus() : EMU_MENU_OVERLAY);
 			if (bg_screenshot){
@@ -1821,15 +1679,9 @@ void GameMenu::processHotkeys(HOTKEYS_LIST hotkey){
 				clonarPantallaOrTextura(gameScreen, 96);
 				liangjhQuickOverlayInvalidate();
 				
-				//Si hay mensajes de logros en curso, mostramos el menu de logros
-				if (!messagesAchievement.empty() && messagesAchievement.get_at(0)->type == ACH_UNLOCKED){
-					configMenus->setAchievementsAsSelected();
-					configMenus->descargarLogros();
-				} else if (!configMenus->obtenerMenuActual()->opciones.empty()){
+				if (!configMenus->obtenerMenuActual()->opciones.empty()){
 					auto option = configMenus->obtenerMenuActual()->opciones.front();
-					if (option->tipo == OPC_ACHIEVEMENT){
-						configMenus->descargarLogros();
-					} else if (option->tipo == OPC_SAVESTATE){
+					if (option->tipo == OPC_SAVESTATE){
 						configMenus->poblarPartidasGuardadas(getCfgLoader(), romPaths.rompath);
 					}
 				}
@@ -1844,8 +1696,7 @@ void GameMenu::processHotkeys(HOTKEYS_LIST hotkey){
 				}
 			}
 			break;
-		case HK_FAST_FORWARD:
-			if (!Achievements::instance()->isHardcoreMode()){
+		case HK_FAST_FORWARD: {
 				const float speed = CfgLoader::configMain[cfg::fastForwardMult].valueInt / (float)10;
 				if (speed == 0){
 					showLangSystemMessage("msg.fastfoward.speed.wrong", 3000);
@@ -1861,11 +1712,9 @@ void GameMenu::processHotkeys(HOTKEYS_LIST hotkey){
 					sync->setFastForward(false, 1.0f);
 					showLangSystemMessage("msg.fastfoward.reset", 3000);
 				}
-			} else {
-				showLangSystemMessage("msg.fastfoward.hardcore", 3000);
-			}
 			break;
 
+		}
 		case HK_SAVESTATE:
 			#ifdef NO_SAVEGAMES
 				showLangSystemMessage("msg.filesave.forbidden", 3000);
@@ -1930,7 +1779,6 @@ void GameMenu::setEmuStatus(int tmpStat){
 	}
 
 	if (status == EMU_STARTED && lastStatus != EMU_STARTED){
-		BadgeDownloader::instance().stop();
 		//Restauramos el shader porque parece haber algun problema con HLSLBackground::draw
 		checkDisplayOptions();
 	}
@@ -2233,223 +2081,7 @@ void GameMenu::showProgressMessage(std::string text, float progress, uint32_t du
 	}
 }
 
-void GameMenu::renderTrackers() {
-    Achievements* ach = Achievements::instance();
-    if (ach->trackers.empty()) return;
-
-    TTF_Font* font = Fonts::getFont(Fonts::FONTSMALL);
-	int posX = rectFps.x;
-    int posY = 5;
-
-	if (*this->mustUpdateFps) {
-		posY += rectFps.h +  rectFps.y;
-	}
-
-    ach->trackers.render(this->overlay, font, posX, posY);
-}
-
-
-void GameMenu::renderChallenges() {
-    Achievements* ach = Achievements::instance();
-    if (ach->challenges.empty()) return;
-	ach->challenges.render(this->overlay, 0);
-}
-
-void GameMenu::renderProgress() {
-	Achievements::instance()->progress.render(overlay, 0, Constant::colors[clBackground]);
-}
-
-void GameMenu::processMessagesAchievements(){
-	if (!getCfgLoader()->configMain[cfg::enableAchievements].valueBool)
-		return;
-
-	const uint32_t currentTicks = SDL_GetTicks();
-
-	// 2. Solo procesar si realmente ha pasado tiempo (Throttle)
-    // No necesitas actualizar la logica de logros cada 16ms (60fps). 
-    // Hacerlo cada 33ms o 100ms libera muchisima CPU.
-    static uint32_t lastUpdate = 0;
-    if (currentTicks - lastUpdate > 33) { 
-		// Actualizar estado interno de los logros
-		updateAchievementsState(currentTicks);
-		// Gestion de la cola de mensajes (Expiracion y carga)
-		handleMessageQueue(currentTicks);
-		lastUpdate = currentTicks;
-	}
-    
-	// 3. Renderizado condicional: Solo entra si hay algo que dibujar
-	// Renderizado (Si hay mensajes)
-	if (!messagesAchievement.empty()) {
-		renderCurrentAchievement();
-	}
-    
-	// Renderizado de trackers
-	renderTrackers();
-	// Renderizado de challenges
-	renderChallenges();
-	// Renderizado de progresos
-	renderProgress();
-}
-
-inline void GameMenu::updateAchievementsState(uint32_t currentTicks) {
-    if (getEmuStatus() == EMU_STARTED) {
-		Achievements* ach = Achievements::instance();
-        ach->doFrame();
-        // Load new messages to the list
-		while (!ach->messages.empty()) {
-			AchievementState msg;
-			if (ach->messages.pop_with_new_surfaces(msg, this->overlay->format)){
-				messagesAchievement.add(msg);
-			}
-			//Liberamos para que no se haga un doble free por si acaso
-			msg.badge = NULL;
-			msg.badgeLocked = NULL;
-		}
-    } else {
-        // 1second logic when we are on the emulator's menu
-        static uint32_t lastIdleTick = 0;
-        if (currentTicks - lastIdleTick > 1000) {
-            Achievements::instance()->doIdle();
-            lastIdleTick = currentTicks;
-        }
-    }
-}
-
-inline void GameMenu::handleMessageQueue(uint32_t currentTicks) {
-    if (messagesAchievement.empty()) return;
-
-    // Obtenemos referencia al primer mensaje
-	AchievementState* ach = messagesAchievement.get_at(0);
-    
-    if (ach->ticks == 0) {
-        messagesAchievement.update_ticks(currentTicks); // Iniciar temporizador
-    } else if (currentTicks - ach->ticks > ach->timeout) {
-		//Limpiamos el ultimo mensaje
-		ach->clearSurfaces();
-		AchievementState msg;
-        messagesAchievement.pop(msg);
-		clearLastAchievementArea();
-    }
-}
-
-
-void GameMenu::clearLastAchievementArea() {
-    // Solo limpiamos si el area tiene dimensiones validas
-	if (achievement_surface.lastPos.w > 0 && achievement_surface.lastPos.h > 0) {
-		clearOverlayRect(achievement_surface.lastPos);
-    }
-
-	if (achievement_surface.srf){
-		SDL_FreeSurface(achievement_surface.srf);
-		achievement_surface.srf = NULL;
-	}
-}
-
-void GameMenu::renderCurrentAchievement() {
-	if (messagesAchievement.empty())
-		return;
-
-    AchievementState* msg = messagesAchievement.get_at(0); 
-
-	if (msg->type == ACH_LOAD_GAME) {
-        showAchievementMessage(Constant::string_format(LanguageManager::instance()->get("msg.achievement.loaded.title"), msg->title.c_str()), 
-							   Constant::string_format(LanguageManager::instance()->get("msg.achievement.loaded.points"), msg->achvTotal, msg->scoreTotal), 
-							   Constant::string_format(LanguageManager::instance()->get("msg.achievement.loaded.unlocked"), msg->achvUnlocked), 
-                               msg->badge);
-    } else if (msg->type == ACH_UNLOCKED){
-		Achievements::instance()->setShouldRefresh(true);
-        showAchievementMessage(LanguageManager::instance()->get("msg.achievement.unlocked.title"), msg->title, msg->description, msg->badge);
-    } else if (msg->type == ACH_WARNING){
-        showAchievementMessage(LanguageManager::instance()->get("msg.achievement.warning.title"), msg->title, msg->description, msg->badge);
-    }
-}
-
-void GameMenu::showAchievementMessage(const std::string &line1Str, const std::string &line2Str, const std::string &line3Str, SDL_Surface *badge){
-
-	if (achievement_surface.srf == NULL){
-		SDL_Surface *line1 = Fonts::renderUtf8Blended(Fonts::getFont(Fonts::FONTSMALL), line1Str.c_str(), Constant::colors[clWhite].sdlColor);
-		SDL_Surface *line2 = Fonts::renderUtf8Blended(Fonts::getFont(Fonts::FONTSMALL), line2Str.c_str(), Constant::colors[clYellow].sdlColor);
-		SDL_Surface *line3 = Fonts::renderUtf8Blended(Fonts::getFont(Fonts::FONTSMALL), line3Str.c_str(), Constant::colors[clBlue].sdlColor);
-
-		const int paddingBottom = 10;
-		int maxW = line1->w > line2->w ? line1->w : line2->w;
-		maxW = maxW > line3->w ? maxW : line3->w; 
-		int line_height, badgeW, badgeH, badgePad;
-		Fonts::getBadgeSize(badgeW, badgeH, badgePad, line_height);
-		maxW = paddingBottom + maxW + badgePad * 3 > overlay->w ? (paddingBottom + maxW + badgePad * 3) - overlay->w : maxW;
-		const int maxH = this->overlay->h -paddingBottom -line_height * 3;
-		SDL_Rect rect = {10 + badgeW, 0, 0, line_height};
-		achievement_surface.pos.x = rect.x - badgeW;
-		achievement_surface.pos.y = maxH;
-		achievement_surface.pos.w = maxW + badgeW + badgePad * 3;
-		achievement_surface.pos.h = this->overlay->h - maxH - paddingBottom;
-
-		Achievements& self = *Achievements::instance();
-
-		//Limpiamos el espacio ocupado por la superficie anterior
-		clearLastAchievementArea();
-		achievement_surface.lastPos = achievement_surface.pos;
-		//La creamos de nuevo (superficie intermedia para blits posteriores)
-		achievement_surface.srf = SDL_CreateRGBSurface(SDL_SWSURFACE, achievement_surface.pos.w, achievement_surface.pos.h, 
-															overlay->format->BitsPerPixel,
-															overlay->format->Rmask, 
-															overlay->format->Gmask, 
-															overlay->format->Bmask, 
-															overlay->format->Amask);
-
-		if (achievement_surface.srf == NULL)
-			return;
-
-		// Fondo semitransparente: el alpha va escrito en los propios píxeles.
-		// El overlay es una textura ARGB que D3D compone sobre el juego usando
-		// su canal alpha (D3DBLEND_SRCALPHA/INVSRCALPHA), así que un píxel con
-		// alpha 0xC0 se ve al ~75 % de opacidad sobre el juego.
-		Uint32 bkg = SDL_MapRGBA(achievement_surface.srf->format,
-								 Constant::colors[clPaleBlue].sdlColor.r,
-								 Constant::colors[clPaleBlue].sdlColor.g,
-								 Constant::colors[clPaleBlue].sdlColor.b,
-								 0xC0);   // 0xC0 ≈ 75 % opaco
-		SDL_FillRect(achievement_surface.srf, NULL, bkg);
-
-		/* Mezclamos texto y badge nosotros mismos para que queden opacos:
-		 * SDL_BlitSurface conservaria el alfa 0xC0 del fondo. */
-		Image::blendSurfaceOver(line1, achievement_surface.srf, badgeW + badgePad * 2, 0);
-		Image::blendSurfaceOver(line2, achievement_surface.srf, badgeW + badgePad * 2, line_height);
-		Image::blendSurfaceOver(line3, achievement_surface.srf, badgeW + badgePad * 2, line_height * 2);
-	
-		SDL_FreeSurface(line1);
-		SDL_FreeSurface(line2);
-		SDL_FreeSurface(line3);
-
-		if (badge != NULL){
-			Image::blendSurfaceOver(badge, achievement_surface.srf, badgePad, badgePad);
-		}
-
-		// Copia directa (sin SDL_SRCALPHA): el blit debe copiar también el canal
-		// alpha de la superficie al overlay. Si se usara blending, SDL compondría
-		// contra el overlay (que está a alpha 0) y el cartel quedaría invisible.
-		SDL_SetAlpha(achievement_surface.srf, SDL_RLEACCEL, 0xFF);
-	}
-
-	if (achievement_surface.srf != NULL){
-		SDL_BlitSurface(achievement_surface.srf, NULL, overlay, &achievement_surface.pos);
-	}
-}
-
-/**
-*
-*/
 void GameMenu::processMessages() {
-	//Se anyaden mensajes recibidos desde achievements para el login
-	Achievements& ach = *Achievements::instance();
-	//EnterCriticalSection(&ach.m_csMessages);
-	while (!ach.messagesToInform.empty()){
-		// 1. Obtener el mensaje mas antiguo (el primero que entro)
-		showSystemMessage(ach.messagesToInform.front(), 3000);
-		// 2. Eliminarlo del deque de forma definitiva
-		ach.messagesToInform.pop_front();
-	}
-	//LeaveCriticalSection(&ach.m_csMessages); // Liberamos el candado inmediatamente
 
     if (messages.empty()) return;
 

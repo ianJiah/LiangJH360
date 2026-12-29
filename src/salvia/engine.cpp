@@ -1,7 +1,6 @@
 #include <engine.h>
 #include <io/joystick.h>
 #include <io/keyboard.h>
-#include <http/badgedownloader.h>
 #include <image/icons.h>
 #include <video/shaderpreset.h>
 
@@ -203,7 +202,6 @@ void Engine::stopEngine(){
 		overlay = NULL;
 	}
 #endif
-	BadgeDownloader::instance().stop();
 	//No llamamos a SDL_Quit porque los subsistemas ya los hemos ido cerrando uno a uno
 	SDL_CloseAudio();
 }

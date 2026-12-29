@@ -129,6 +129,11 @@ namespace Nes
 				void SubLoad(State::Loader&,dword);
 				void Sync(Event,Input::Controllers*);
 
+				uint PrgMask() const
+				{
+					return board == Type::WAIXING_TYPE_A && prg.Source().Size() > SIZE_512K ? 0x7F : 0x3F;
+				}
+
 				void UpdatePrg();
 				void UpdateChr() const;
 

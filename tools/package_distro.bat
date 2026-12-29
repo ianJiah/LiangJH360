@@ -14,130 +14,16 @@ rem   6. FATX 42 字符文件名检查（真机 U 盘兼容）
 rem ============================================================
 
 set ROOT=%~dp0..
-if "%MSBUILD%"=="" set MSBUILD=D:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\MSBuild.exe
 
-set XBOX_OUT=%ROOT%\build\bin\Xbox 360
 set DEPLOY_XBOX=%ROOT%\build\bin\Xbox360\Release
 set DEPLOY_WIN=%ROOT%\build\bin\Win32\Release
-set SALVIA_PROJ=%ROOT%\src\salvia\Salvia.vcxproj
-set FRONT_PROJ=%ROOT%\src\frontend\LiangJH360.vcxproj
 set LIBS_DIR=%ROOT%\third_party\libs
-
-if /I "%~1"=="--skip-build" (
-    echo [1/6] 跳过编译（--skip-build）...
-    goto :sync_bins
-)
-
-echo [1/6] 构建双端前端 + 十核心（增量）...
-rem Build the core libraries before linking the runners.
-set "FBNEO_DIR=%ROOT%\third_party\libretro\FBNeo\projectfiles\visualstudio-2010-libretro-360"
-set "FBA_DIR=%ROOT%\third_party\libretro\fbanext\projectfiles\visualstudio-2010-libretro-360"
-set "MAME_DIR=%ROOT%\third_party\libretro\mame-2003-plus"
-set "NGP_DIR=%ROOT%\third_party\libretro\beetle-ngp-libretro"
-set "N64_DIR=%ROOT%\third_party\libretro\xbox64\360\Xdk\xbox64"
-set "PCSXR_DIR=%ROOT%\third_party\libretro\pcsxr-360\360\Xdk"
-for %%P in (Win32 "Xbox 360") do (
-    "%MSBUILD%" "%NGP_DIR%\beetle-ngp-libretro.vcxproj" "/p:SolutionDir=%NGP_DIR%/" /p:Configuration=Release "/p:Platform=%%~P" /m /v:q /nologo
-    if errorlevel 1 goto :fail
-    "%MSBUILD%" "%N64_DIR%\xbox64.vcxproj" /p:Configuration=Release "/p:Platform=%%~P" /m /v:q /nologo
-    if errorlevel 1 goto :fail
-    "%MSBUILD%" "%FBNEO_DIR%\fba_vs2010_libretro_360.vcxproj" "/p:SolutionDir=%FBNEO_DIR%/" /p:Configuration=Release "/p:Platform=%%~P" /m /v:q /nologo
-    if errorlevel 1 goto :fail
-    "%MSBUILD%" "%FBA_DIR%\fba_vs2010_libretro_360.vcxproj" "/p:SolutionDir=%FBA_DIR%/" /p:Configuration=Release "/p:Platform=%%~P" /m /v:q /nologo
-    if errorlevel 1 goto :fail
-    "%MSBUILD%" "%MAME_DIR%\mame2003_plus_libretro.vcxproj" "/p:SolutionDir=%MAME_DIR%/" /p:Configuration=Release "/p:Platform=%%~P" /m /v:q /nologo
-    if errorlevel 1 goto :fail
-    "%MSBUILD%" "%PCSXR_DIR%\cdrom\cdrom.vcxproj" "/p:SolutionDir=%PCSXR_DIR%\pcsxr/" /p:Configuration=Release "/p:Platform=%%~P" /m /v:q /nologo
-    if errorlevel 1 goto :fail
-    "%MSBUILD%" "%PCSXR_DIR%\pcsxr\pcsxr.vcxproj" "/p:SolutionDir=%PCSXR_DIR%\pcsxr/" /p:Configuration=Release "/p:Platform=%%~P" /m /v:q /nologo
-    if errorlevel 1 goto :fail
-)
-rem --- Win32 ---
-"%MSBUILD%" "%FRONT_PROJ%" /t:Build /p:Configuration=Release /p:Platform=Win32 /p:DeployOnBuild=false /m /v:q /nologo
+set "SKIP="
+if /I "%~1"=="--skip-build" set "SKIP=-SkipBuild"
+echo [1/6] Building the core libraries and runners...
+powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT%\scripts\build_cores.ps1" -Deploy %SKIP%
 if errorlevel 1 goto :fail
-"%MSBUILD%" "%SALVIA_PROJ%" /t:Build /p:Configuration=Release /p:Platform=Win32 /m /v:q /nologo
-if errorlevel 1 goto :fail
-"%MSBUILD%" "%SALVIA_PROJ%" /t:Build /p:Configuration=Release_Nestopia /p:Platform=Win32 /m /v:q /nologo
-if errorlevel 1 goto :fail
-"%MSBUILD%" "%SALVIA_PROJ%" /t:Build /p:Configuration=Release_mgba /p:Platform=Win32 /m /v:q /nologo
-if errorlevel 1 goto :fail
-"%MSBUILD%" "%SALVIA_PROJ%" /t:Build /p:Configuration=Release_Snes9x_latest /p:Platform=Win32 /m /v:q /nologo
-if errorlevel 1 goto :fail
-"%MSBUILD%" "%SALVIA_PROJ%" /t:Build /p:Configuration=Release_finalburn /p:Platform=Win32 /m /v:q /nologo
-if errorlevel 1 goto :fail
-"%MSBUILD%" "%SALVIA_PROJ%" /t:Build /p:Configuration=Release_fbanext /p:Platform=Win32 /m /v:q /nologo
-if errorlevel 1 goto :fail
-"%MSBUILD%" "%SALVIA_PROJ%" /t:Build /p:Configuration=Release_beetle_ngp /p:Platform=Win32 /m /v:q /nologo
-if errorlevel 1 goto :fail
-"%MSBUILD%" "%SALVIA_PROJ%" /t:Build /p:Configuration=Release_xbox64 /p:Platform=Win32 /m /v:q /nologo
-if errorlevel 1 goto :fail
-"%MSBUILD%" "%SALVIA_PROJ%" /t:Build /p:Configuration=Release_mame /p:Platform=Win32 /m /v:q /nologo
-if errorlevel 1 goto :fail
-"%MSBUILD%" "%SALVIA_PROJ%" /t:Build /p:Configuration=Release_pcsxr_360 /p:Platform=Win32 /m /v:q /nologo
-if errorlevel 1 goto :fail
-rem --- Xbox 360 ---
-"%MSBUILD%" "%FRONT_PROJ%" /t:Build /p:Configuration=Release /p:Platform="Xbox 360" /p:DeployOnBuild=false /m /v:q /nologo
-if errorlevel 1 goto :fail
-"%MSBUILD%" "%SALVIA_PROJ%" /t:Build /p:Configuration=Release /p:Platform="Xbox 360" /p:DeployOnBuild=false /m /v:q /nologo
-if errorlevel 1 goto :fail
-"%MSBUILD%" "%SALVIA_PROJ%" /t:Build /p:Configuration=Release_Nestopia /p:Platform="Xbox 360" /p:DeployOnBuild=false /m /v:q /nologo
-if errorlevel 1 goto :fail
-"%MSBUILD%" "%SALVIA_PROJ%" /t:Build /p:Configuration=Release_mgba /p:Platform="Xbox 360" /p:DeployOnBuild=false /m /v:q /nologo
-if errorlevel 1 goto :fail
-"%MSBUILD%" "%SALVIA_PROJ%" /t:Build /p:Configuration=Release_Snes9x_latest /p:Platform="Xbox 360" /p:DeployOnBuild=false /m /v:q /nologo
-if errorlevel 1 goto :fail
-"%MSBUILD%" "%SALVIA_PROJ%" /t:Build /p:Configuration=Release_finalburn /p:Platform="Xbox 360" /p:DeployOnBuild=false /m /v:q /nologo
-if errorlevel 1 goto :fail
-"%MSBUILD%" "%SALVIA_PROJ%" /t:Build /p:Configuration=Release_fbanext /p:Platform="Xbox 360" /p:DeployOnBuild=false /m /v:q /nologo
-if errorlevel 1 goto :fail
-"%MSBUILD%" "%SALVIA_PROJ%" /t:Build /p:Configuration=Release_beetle_ngp /p:Platform="Xbox 360" /p:DeployOnBuild=false /m /v:q /nologo
-if errorlevel 1 goto :fail
-"%MSBUILD%" "%SALVIA_PROJ%" /t:Build /p:Configuration=Release_xbox64 /p:Platform="Xbox 360" /p:DeployOnBuild=false /m /v:q /nologo
-if errorlevel 1 goto :fail
-"%MSBUILD%" "%SALVIA_PROJ%" /t:Build /p:Configuration=Release_mame /p:Platform="Xbox 360" /p:DeployOnBuild=false /m /v:q /nologo
-if errorlevel 1 goto :fail
-"%MSBUILD%" "%SALVIA_PROJ%" /t:Build /p:Configuration=Release_pcsxr_360 /p:Platform="Xbox 360" /p:DeployOnBuild=false /m /v:q /nologo
-if errorlevel 1 goto :fail
-
-:sync_bins
-echo [2/6] 同步双端产物与 Win32 运行时 DLL 到部署目录...
-if not exist "%DEPLOY_XBOX%" mkdir "%DEPLOY_XBOX%"
-if not exist "%DEPLOY_WIN%" mkdir "%DEPLOY_WIN%"
-
-rem --- Xbox 360 前端与核心（必须与 assets/Roms 同在根目录，保证 game:\ 挂载一致；前端输出 default.xex 供 Aurora 扫描） ---
-copy /Y "%XBOX_OUT%\Release\default.xex" "%DEPLOY_XBOX%\default.xex" >nul
-copy /Y "%XBOX_OUT%\Release\core_sega.xex" "%DEPLOY_XBOX%\core_sega.xex" >nul
-copy /Y "%XBOX_OUT%\Release_Nestopia\core_nes.xex" "%DEPLOY_XBOX%\core_nes.xex" >nul
-copy /Y "%XBOX_OUT%\Release_mgba\core_gba.xex" "%DEPLOY_XBOX%\core_gba.xex" >nul
-copy /Y "%XBOX_OUT%\Release_Snes9x_latest\core_snes.xex" "%DEPLOY_XBOX%\core_snes.xex" >nul
-copy /Y "%XBOX_OUT%\Release_finalburn\core_arcade.xex" "%DEPLOY_XBOX%\core_arcade.xex" >nul
-if errorlevel 1 goto :fail
-copy /Y "%XBOX_OUT%\Release_fbanext\core_fba.xex" "%DEPLOY_XBOX%\core_fba.xex" >nul
-if errorlevel 1 goto :fail
-copy /Y "%XBOX_OUT%\Release_beetle_ngp\core_ngp.xex" "%DEPLOY_XBOX%\core_ngp.xex" >nul
-if errorlevel 1 goto :fail
-copy /Y "%XBOX_OUT%\Release_xbox64\core_n64.xex" "%DEPLOY_XBOX%\core_n64.xex" >nul
-if errorlevel 1 goto :fail
-copy /Y "%XBOX_OUT%\Release_mame\core_mame.xex" "%DEPLOY_XBOX%\core_mame.xex" >nul
-if errorlevel 1 goto :fail
-copy /Y "%XBOX_OUT%\Release_pcsxr_360\core_psx.xex" "%DEPLOY_XBOX%\core_psx.xex" >nul
-
-rem --- Win32：core_sega.exe 由默认 Release 配置直接输出到 DEPLOY_WIN，无需拷贝 ---
-copy /Y "%ROOT%\build\bin\Win32\Release_Nestopia\core_nes.exe" "%DEPLOY_WIN%\core_nes.exe" >nul
-copy /Y "%ROOT%\build\bin\Win32\Release_mgba\core_gba.exe" "%DEPLOY_WIN%\core_gba.exe" >nul
-copy /Y "%ROOT%\build\bin\Win32\Release_Snes9x_latest\core_snes.exe" "%DEPLOY_WIN%\core_snes.exe" >nul
-copy /Y "%ROOT%\build\bin\Win32\Release_finalburn\core_arcade.exe" "%DEPLOY_WIN%\core_arcade.exe" >nul
-if errorlevel 1 goto :fail
-copy /Y "%ROOT%\build\bin\Win32\Release_fbanext\core_fba.exe" "%DEPLOY_WIN%\core_fba.exe" >nul
-if errorlevel 1 goto :fail
-copy /Y "%ROOT%\build\bin\Win32\Release_beetle_ngp\core_ngp.exe" "%DEPLOY_WIN%\core_ngp.exe" >nul
-if errorlevel 1 goto :fail
-copy /Y "%ROOT%\build\bin\Win32\Release_xbox64\core_n64.exe" "%DEPLOY_WIN%\core_n64.exe" >nul
-if errorlevel 1 goto :fail
-copy /Y "%ROOT%\build\bin\Win32\Release_mame\core_mame.exe" "%DEPLOY_WIN%\core_mame.exe" >nul
-if errorlevel 1 goto :fail
-copy /Y "%ROOT%\build\bin\Win32\Release_pcsxr_360\core_psx.exe" "%DEPLOY_WIN%\core_psx.exe" >nul
-
+echo [2/6] Installing Win32 runtime DLLs...
 rem --- Win32 运行时 DLL（从 third_party/libs 自动收集） ---
 copy /Y "%LIBS_DIR%\SDL-1.2.14\lib\SDL.dll" "%DEPLOY_WIN%\SDL.dll" >nul
 copy /Y "%LIBS_DIR%\SDL_image-1.2.12\lib\x86\SDL_image.dll" "%DEPLOY_WIN%\SDL_image.dll" >nul

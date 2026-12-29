@@ -388,12 +388,8 @@ class StateSram{
 
 			// 1. Obtener tamanyos de ambos estados
 			std::size_t core_state_size = retro_serialize_size();
-			std::size_t ra_state_size = 0;
-
-			rc_client_t* ra_client = Achievements::instance()->getClient();
-			if (ra_client) {
-				ra_state_size = rc_client_progress_size(ra_client);
-			}
+			// Keep the empty RCHV trailer for compatibility with earlier readers.
+			const std::size_t ra_state_size = 0;
 
 			// 2. Buffer: Core + Marcador(4) + TamanyoRA(4) + DatosRA.  Este MISMO
 			// buffer es el que se entrega al hilo, que lo libera con free(): antes
@@ -429,11 +425,6 @@ class StateSram{
 			ra_ptr[6] = (uint8_t)((ra_state_size >> 8) & 0xFF);
 			ra_ptr[7] = (uint8_t)(ra_state_size & 0xFF);
 
-			if (ra_state_size > 0 && ra_client) {
-				/* La version con tamano, igual que la carga
-				 * (rc_client_deserialize_progress_sized): la otra esta obsoleta. */
-				rc_client_serialize_progress_sized(ra_client, ra_ptr + 8, ra_state_size);
-			}
 
 			// 5. Entregar el trabajo al hilo de guardado (I/O thread)
 			std::string targetPath = getSlotPath(romPaths.savestate, saveContext.g_currentSlot);
@@ -488,12 +479,6 @@ class StateSram{
 		 * Load a savestate directly. We don't need a thread for this
 		 */
 		std::string loadState(){
-			cfg::t_cfg_props* cfg = CfgLoader::configMain;
-
-			if (cfg[cfg::enableAchievements].valueBool && cfg[cfg::hardcoreRA].valueBool){
-				return LanguageManager::instance()->get("msg.error.hardcore.loadstate");
-			}
-
 			const std::string slotPath = getSlotPath(romPaths.savestate, saveContext.g_currentSlot);
 			const std::string state_path = Constant::checkPath(slotPath);
 			const std::string errorLoad = texto("msg.error.loadstate", "Error loading savestate: ");
@@ -543,47 +528,6 @@ class StateSram{
 				return errorLoad + state_path;
 			}
 
-			{
-				// 4. Intentar cargar el bloque de RetroAchievements (Cabecera de 8 bytes)
-				char ra_marker[4];
-				uint32_t ra_data_size = 0;
-        
-				uint8_t* ra_buffer = NULL;
-				// Intentamos leer el marcador "RCHV" y el tamanyo de los datos
-				if (gzread(file, ra_marker, 4) == 4 && memcmp(ra_marker, "RCHV", 4) == 0) {
-					/* Tamano en big-endian explicito: ver saveState.  Un estado viejo de
-						* PC lo traia en little-endian y aqui sale un numero enorme; con el
-						* tope (los datos de rcheevos ocupan KB) se trata como "sin datos de
-						* logros", que es lo mismo que un estado sin bloque RCHV. */
-					uint8_t ra_size_be[4];
-					if (gzread(file, ra_size_be, 4) == 4) {
-						ra_data_size = ((uint32_t)ra_size_be[0] << 24) | ((uint32_t)ra_size_be[1] << 16) |
-										((uint32_t)ra_size_be[2] << 8)  |  (uint32_t)ra_size_be[3];
-						if (ra_data_size > 16u * 1024u * 1024u)
-							ra_data_size = 0;
-					}
-					if (ra_data_size > 0) {
-						ra_buffer = (uint8_t*)malloc(ra_data_size);
-						if (ra_buffer && gzread(file, ra_buffer, (unsigned)ra_data_size) != (int)ra_data_size) {
-							free(ra_buffer);
-							ra_buffer = NULL;
-						}
-					}
-				} 
-
-				rc_client_t* ra_client = Achievements::instance()->getClient();
-				if (ra_client) {
-					//When loading a save state that does not have runtime state information,
-					//rc_client_deserialize_progress should be called with NULL to reset the runtime state.
-					/* La version con tamano (la otra esta obsoleta en rcheevos y pasa un
-						* tamano ilimitado): nunca lee mas alla de lo que trae el estado, ni
-						* siquiera si el tamano leido no cuadra (estados viejos de PC). */
-					rc_client_deserialize_progress_sized(ra_client, ra_buffer, ra_buffer ? ra_data_size : 0);
-				}
-
-				if (ra_buffer)
-					free(ra_buffer);
-			}
 
 			// Limpieza final
 			free(core_buffer);

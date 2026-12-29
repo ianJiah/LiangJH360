@@ -6,7 +6,6 @@
 #include <uiobjects/image.h>
 #include <beans/structures.h>
 #include <font/fonts.h>
-#include <http/badgedownloader.h>
 #include <const/cfgconst.h>
 #include <http/gamefaqs.h>
 #include <io/crccache.h>
@@ -231,30 +230,6 @@ public:
     }
 };
 
-class OpcionAchievement : public Opcion {
-public:
-	AchievementState achievement;
-
-	OpcionAchievement(AchievementState ach) : Opcion(ach.title, OPC_ACHIEVEMENT) {
-		achievement = ach;
-	}
-
-	~OpcionAchievement(){
-		//Liberamos las dos memorias
-		if (achievement.badgeLocked != NULL){
-			SDL_FreeSurface(achievement.badgeLocked);
-			achievement.badgeLocked = NULL;
-		}
-		if (achievement.badge != NULL){
-			SDL_FreeSurface(achievement.badge);
-			achievement.badge = NULL;
-		}
-	}
-
-	std::string ejecutar() override {
-        return "";
-    }
-};
 
 class OpcionSavestate : public Opcion {
 public:
@@ -531,7 +506,6 @@ private:
 	Menu* menuSavestates;
 	Menu* menuAskSavestates;
 	Menu* menuScrapper;
-	Menu* menuAchievements;
 	Menu* menuAssignRetro;
 	Menu* menuAssignFrontend;
 	int askNumOptions;
@@ -582,7 +556,6 @@ private:
 	void drawBooleanSwitch(int, OpcionBool *, SDL_Surface *);
 	void drawAskMenu(SDL_Surface *video_page);
 	void drawKeys(int i, OpcionKey *opt, SDL_Surface *video_page);
-	void drawAchievement(int, OpcionAchievement *, SDL_Surface *);
 	void drawFaqSearch(int i, OpcionGameFaq *opcion, SDL_Surface *video_page);
 	void drawFaqSelect(int i, OpcionFaq *opcion, SDL_Surface *video_page);
 	void drawImage(int i, OpcionImage *opcion, SDL_Surface *video_page);
@@ -600,7 +573,6 @@ private:
 	void poblarMenuPad(Menu* menuEntrada, CfgLoader *refConfig, Joystick *joystick);
 	void poblarMenuEmulacion(Menu* menuEmulation, CfgLoader *refConfig);
 	void poblarMenuAudio(Menu* menuLightgun, CfgLoader *refConfig);
-	void poblarMenuLogros(Menu* parentAchievements, CfgLoader *refConfig);
 	void poblarMenuLightgun(Menu* menuAudio, CfgLoader *refConfig);
 	void poblarMenuUpdater(Menu* menuEntrada, CfgLoader *refConfig);
 	void checkMultipleSystemCore(CfgLoader *refConfig, Menu *menu, int coreIdx);
@@ -649,7 +621,6 @@ public:
 	void resetIndexPos();
     // Metodo simple para obtener que dibujar
     Menu* obtenerMenuActual();
-	void setAchievementsAsSelected(){menuActual = menuAchievements;}
 	void draw(SDL_Surface *video_page);
 	void updateButton(const SDL_Event &event, TipoKey);
 	void updateAxis(const SDL_Event &event);
@@ -673,7 +644,6 @@ public:
 	void iniciarFiltros(GameDataFields& gameDataFieldsFilter);
 
 	std::string stopScrapping(CONFIG_STATUS *st);
-	void loadAchievements();
 
 	 // True si estamos en el menu de opciones de core O en cualquiera de sus submenus
 	 // de categoria (todos cuelgan de menuCoreOptions via ->padre). Necesario para que
@@ -729,10 +699,6 @@ public:
 		}
 	}
 	
-	std::string descargarLogros();
-    static std::string sDescargarLogros(void* inst);
-	static std::string changeHardcoreMode(void* inst, void *value);
-	static std::string changeEnableAchievements(void* inst, void *value);
 	static std::string sApplyCheats(void* inst, void *value);
 	static std::string setDefaultEmu(void* inst, void *index, void *values);
 	static std::string setControllerType(void* inst, void *index, void *values);
@@ -740,8 +706,6 @@ public:
 	static std::string cdromNextSelected(void* inst, void *value);
 	static std::string cdromListAction(void* inst);
 	static std::string bootWithoutDisk(void* inst, void *value);
-	static std::string changeRAUser(void* inst, void *value);
-	static std::string changeRAPassword(void* inst, void *value);
 	static std::string changeRomPath(void* inst, void *value);
 	static std::string changeScrapUser(void* inst, void *value);
 	static std::string changeScrapPassword(void* inst, void *value);
@@ -751,10 +715,6 @@ public:
 	static std::string selectBackground(void* inst, void *index, void *values);
 	static std::string selectMusicVolume(void* inst, void *index, void *values);
 	static std::string toggleMusicEnabled(void* inst, void *value);
-	static std::string toggleMidiEnabled(void* inst, void *value);
-	static std::string selectMidiSoundfont(void* inst, void *index, void *values);
-	static std::string selectMidiVolume(void* inst, void *index, void *values);
-	static std::string selectMidiModule(void* inst, void *index, void *values);
 	static std::string selectResolution(void* inst, void *index, void *values);
 	static std::string selectLang(void* inst, void *index, void *values);
 	static std::string selectSync(void* inst, void *index, void *values);
@@ -762,8 +722,6 @@ public:
 	static std::string fillSbiMenuAction(void* inst);
 	static void onUserText(const std::string& text, void* userData);
 	static void onScrapPasswordText(const std::string& text, void* userData);
-	static void onRAUserText(const std::string& text, void* userData);
-	static void onRAPasswordText(const std::string& text, void* userData);
 	static void onRomPath(const std::string& text, void* userData);
 };
 

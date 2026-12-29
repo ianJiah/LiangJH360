@@ -17,8 +17,7 @@ libSDLx360\libSDLx360.vcxproj ^
 wolfssl\IDE\XBOX360\wolfssl.vcxproj ^
 curl\projects\Windows\VC10\lib\libcurl.vcxproj ^
 minizip\minizip.vcxproj ^
-zlib\zlib.vcxproj ^
-rcheevos\rcheevos.vcxproj
+zlib\zlib.vcxproj
 
 echo =======================================================
 echo Compilando %PLATFORM% (Modo Silencioso)

@@ -122,12 +122,6 @@
     <ClCompile Include="utils\langmanager.cpp">
       <Filter>Source Files\frontend</Filter>
     </ClCompile>
-    <ClCompile Include="http\badgedownloader.cpp">
-      <Filter>Source Files\http</Filter>
-    </ClCompile>
-    <ClCompile Include="http\achievements.cpp">
-      <Filter>Source Files\http</Filter>
-    </ClCompile>
     <ClCompile Include="io\joystick.cpp">
       <Filter>Source Files\io</Filter>
     </ClCompile>
@@ -236,12 +230,6 @@
     <ClCompile Include="cheats\rdbreader.cpp">
       <Filter>Source Files\cheats</Filter>
     </ClCompile>
-    <ClCompile Include="retroachievements\CHDHashed.cpp">
-      <Filter>Source Files\retroachievements</Filter>
-    </ClCompile>
-    <ClCompile Include="retroachievements\HashCHD.cpp">
-      <Filter>Source Files\retroachievements</Filter>
-    </ClCompile>
     <ClCompile Include="const\constant.cpp">
       <Filter>Source Files\frontend</Filter>
     </ClCompile>
@@ -263,29 +251,8 @@
     <ClCompile Include="$(SolutionDir)third_party\libs\libretro-common\formats\mp3\rmp3.c">
       <Filter>Source Files\audio</Filter>
     </ClCompile>
-    <ClCompile Include="audio\midisynth.cpp">
-      <Filter>Source Files\audio</Filter>
-    </ClCompile>
-    <ClCompile Include="audio\sc55synth.cpp">
-      <Filter>Source Files\audio</Filter>
-    </ClCompile>
-    <ClCompile Include="audio\sc55_frontend.c">
-      <Filter>Source Files\audio</Filter>
-    </ClCompile>
     <ClCompile Include="io\presentclock.cpp">
       <Filter>Source Files\io</Filter>
-    </ClCompile>
-    <ClCompile Include="db\sqlite3.c">
-      <Filter>Source Files\db</Filter>
-    </ClCompile>
-    <ClCompile Include="audio\mt32_frontend.cpp">
-      <Filter>Source Files\audio</Filter>
-    </ClCompile>
-    <ClCompile Include="audio\mt32_frontend2.cpp">
-      <Filter>Source Files\audio</Filter>
-    </ClCompile>
-    <ClCompile Include="audio\mt32synth.cpp">
-      <Filter>Source Files\audio</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
@@ -409,9 +376,6 @@
     <ClInclude Include="libretro\libretro.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="http\achievements.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="io\inputscore.h">
       <Filter>Source Files\io</Filter>
     </ClInclude>
@@ -480,27 +444,6 @@
     </ClInclude>
     <ClInclude Include="audio\musicplayer.h">
       <Filter>Source Files\audio</Filter>
-    </ClInclude>
-    <ClInclude Include="audio\midisynth.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="audio\midireplay.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="audio\sc55synth.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="audio\sc55_frontend.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="$(SolutionDir)third_party\libs\tinysoundfont\tsf.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="audio\mt32map.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="$(SolutionDir)third_party\libs\rcheevos\include\rc_consoles.h">
-      <Filter>Source Files\retroachievements</Filter>
     </ClInclude>
     <ClInclude Include="io\statesram.h">
       <Filter>Source Files\io</Filter>

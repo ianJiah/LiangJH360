@@ -54,18 +54,10 @@ static const D3DCOLOR kColorButtonB     = D3DCOLOR_XRGB(0xD1, 0x28, 0x19);
  */
 static const SystemPlatformSpec kPlatforms[] =
 {
-    { SYS_NES,    "nes",    "core_nes",    "assets\\ui\\platform_nes.png",    "红白机", "NES",   "红白机 · FC / NES",            "Famicom · NES" },
-    { SYS_SEGA,   "md",     "core_sega",   "assets\\ui\\platform_md.png",     "世嘉",   "SEGA",  "世嘉 MD · Mega Drive",         "SEGA Mega Drive" },
-    { SYS_GBA,    "gba",    "core_gba",    "assets\\ui\\platform_gba.png",    "GBA",    "GBA",   "GBA 掌机 · Game Boy Advance", "Game Boy Advance" },
-    { SYS_SNES,   "snes",   "core_snes",   "assets\\ui\\platform_snes.png",   "超任",   "SFC",   "超级任天堂 · SFC / SNES",     "Super Famicom · SNES" },
-    { SYS_ARCADE, "arcade", "core_arcade", "assets\\ui\\platform_arcade.png", "FBNeo",  "FBNeo", "街机 · FBNeo",                "Arcade · FBNeo" },
-    { SYS_FBA,    "fba",    "core_fba",    "assets\\ui\\platform_fba.png",    "FBA",    "FBA",   "街机 · FinalBurn Alpha",      "Arcade · FinalBurn Alpha" },
-    { SYS_MAME,   "mame",   "core_mame",   "assets\\ui\\platform_mame.png",   "MAME",   "MAME",  "街机 · MAME 2003-Plus",       "Arcade · MAME 2003-Plus" },
-    { SYS_PSX,    "psx",    "core_psx",    "assets\\ui\\platform_psx.png",    "PS1",    "PS1",   "PS1 · PlayStation",           "PlayStation · PS1" },
-    { SYS_GB,     "gb",     "core_gba",    "assets\\ui\\platform_gb.png",     "GB",     "GB",    "GB 掌机 · Game Boy",          "Game Boy" },
-    { SYS_GBC,    "gbc",    "core_gba",    "assets\\ui\\platform_gbc.png",    "GBC",    "GBC",   "GBC 掌机 · Game Boy Color",   "Game Boy Color" },
-    { SYS_NGP,    "ngp",    "core_ngp",    "assets\\ui\\platform_ngp.png",    "NGP",    "NGP",   "NGP / NGPC 掌机",             "Neo Geo Pocket / Color" },
-    { SYS_N64,    "n64",    "core_n64",    "assets\\ui\\platform_n64.png",    "N64",    "N64",   "任天堂 64",                   "Nintendo 64" }
+#define LJ_PLATFORM(sys, dir, core, ext, icon, zh, en, titleZh, titleEn) \
+    {sys, dir, core, icon, zh, en, titleZh, titleEn},
+#include "platforms.inc"
+#undef LJ_PLATFORM
 };
 static const int kPlatformCount = (int)(sizeof(kPlatforms) / sizeof(kPlatforms[0]));
 static const int kCatRecent = kPlatformCount;
@@ -438,7 +430,8 @@ void DrawRecentIcon(D3D9Canvas& canvas, float x, float y, D3DCOLOR color, float 
                            2.5f * s, color);
 }
 
-void DrawPixelAdventureCover(D3D9Canvas& canvas, SystemKey sys, bool jungle,
+template<class Canvas>
+void DrawPixelAdventureCover(Canvas& canvas, SystemKey sys, bool jungle,
                              float x, float y, float w, float h)
 {
     D3DCOLOR sky = jungle ? D3DCOLOR_XRGB(0x54, 0xB8, 0xD2) : D3DCOLOR_XRGB(0x62, 0xB7, 0xF5);
@@ -609,6 +602,80 @@ void DrawPixelAdventureCover(D3D9Canvas& canvas, SystemKey sys, bool jungle,
     }
 }
 
+// Rasterize the existing artwork once. A 128-square linear texture costs 64 KiB
+// and keeps the pixel style when scaled up. Use the same dimensions for focus.
+struct CoverRaster
+{
+    enum { Size = 128 };
+    D3DLOCKED_RECT pixels;
+
+    D3DCOLOR* Row(int y) {
+        return (D3DCOLOR*)((unsigned char*)pixels.pBits + y * pixels.Pitch);
+    }
+
+    static int Limit(float v) {
+        return v <= 0 ? 0 : v >= Size ? Size : (int)(v + 0.5f);
+    }
+
+    void FillRoundedRect(float x, float y, float w, float h, float radius, D3DCOLOR color)
+    {
+        const float k = Size / 216.0f;
+        const float cx = (x + w * .5f) * k, cy = (y + h * .5f) * k;
+        const float r = radius * k, dx = w * k * .5f - r, dy = h * k * .5f - r;
+        const int right = Limit((x+w)*k), bottom = Limit((y+h)*k);
+        for (int j = Limit(y*k); j < bottom; ++j) {
+            D3DCOLOR* row = Row(j);
+            const float b = fabsf(j + .5f - cy) - dy;
+            for (int i = Limit(x*k); i < right; ++i) {
+                const float a = fabsf(i + .5f - cx) - dx;
+                if (a <= 0 || b <= 0 || a*a + b*b <= r*r) row[i] = color;
+            }
+        }
+    }
+
+    // All the mountains and pillars have a horizontal base.
+    void FillTriangle(float left, float base, float topX, float topY,
+                      float right, float, D3DCOLOR color)
+    {
+        const float k = Size / 216.0f;
+        const int bottom = Limit(base*k);
+        for (int j = Limit(topY*k); j < bottom; ++j) {
+            const float t = (j + .5f - topY*k) / (base - topY);
+            const int start = Limit(topX*k + (left-topX)*t);
+            const int end = Limit(topX*k + (right-topX)*t);
+            D3DCOLOR* row = Row(j);
+            for (int i = start; i < end; ++i) row[i] = color;
+        }
+    }
+};
+
+IDirect3DTexture9* CreatePlaceholder(IDirect3DDevice9* device, SystemKey sys, bool jungle)
+{
+    IDirect3DTexture9* tex = NULL;
+    if (!device) return NULL;
+    HRESULT hr = device->CreateTexture(CoverRaster::Size, CoverRaster::Size, 1, 0,
+#ifdef _XBOX
+        D3DFMT_LIN_A8R8G8B8, D3DPOOL_DEFAULT,
+#else
+        D3DFMT_A8R8G8B8, D3DPOOL_MANAGED,
+#endif
+        &tex, NULL);
+    if (FAILED(hr) || !tex) return NULL;
+    CoverRaster raster;
+    if (FAILED(tex->LockRect(0, &raster.pixels, NULL, 0))) {
+        tex->Release();
+        return NULL;
+    }
+    const bool valid = raster.pixels.pBits && raster.pixels.Pitch >= CoverRaster::Size * 4;
+    if (valid) {
+        memset(raster.pixels.pBits, 0, raster.pixels.Pitch * CoverRaster::Size);
+        DrawPixelAdventureCover(raster, sys, jungle, 0, 0, 216, 216);
+    }
+    tex->UnlockRect(0);
+    if (!valid) { tex->Release(); return NULL; }
+    return tex;
+}
+
 float Clamp01(float v)
 {
     if (v < 0.0f) return 0.0f;
@@ -717,6 +784,8 @@ PosterWall::PosterWall()
         platform_tex_[i] = NULL;
         platform_tex_attempted_[i] = false;
     }
+    memset(placeholder_, 0, sizeof(placeholder_));
+    memset(placeholder_attempted_, 0, sizeof(placeholder_attempted_));
 }
 
 void PosterWall::Init(IDirect3DDevice9* device, int category, int page,
@@ -769,6 +838,8 @@ void PosterWall::Init(IDirect3DDevice9* device, int category, int page,
         platform_tex_[i] = NULL;
         platform_tex_attempted_[i] = false;
     }
+    memset(placeholder_, 0, sizeof(placeholder_));
+    memset(placeholder_attempted_, 0, sizeof(placeholder_attempted_));
     fav_tex_ = NULL;
     fav_tex_attempted_ = false;
     recent_tex_ = NULL;
@@ -780,6 +851,8 @@ void PosterWall::Init(IDirect3DDevice9* device, int category, int page,
     cover_cache_.Init(device, 24);
 
     asset_dir_ = ResolveAssetDirectory(app_dir_);
+    state_scans_ = state_probes_ = 0;
+    ResetStateIndex();
     LoadConfig();
     LoadFavorites();
     ui_audio_.Init(asset_dir_, ui_sound_enabled_ != 0, headless_audio_ || (device == NULL));
@@ -799,6 +872,10 @@ void PosterWall::Shutdown()
 {
     ui_audio_.Shutdown();
     cover_cache_.Shutdown();
+    for (int i = 0; i <= SYS_COUNT; ++i) {
+        if (placeholder_[i]) placeholder_[i]->Release();
+        placeholder_[i] = NULL;
+    }
     if (guide_tex_ != NULL)
     {
         guide_tex_->Release();
@@ -888,6 +965,7 @@ void PosterWall::ApplyReturnContext(const LaunchContext& ctx)
     if (ctx.magic != LJ_LAUNCH_MAGIC)
         return;
 
+    ResetStateIndex();
     bool cfg_changed = false;
     int ret_aspect = NormalizeAspectRatioMode((int)ctx.aspect_ratio);
     int ret_scan = (ctx.scanlines_enabled == 1) ? 1 : 0;
@@ -1048,12 +1126,11 @@ const char* PosterWall::CoreKeyForCategory(int category) const
     return PlatformAt(category).core_key;
 }
 
-std::string PosterWall::ResolveStateBase(const DisplayCard& card) const
+void PosterWall::ResetStateIndex()
 {
-    std::string rel = std::string("\\states\\") +
-                      CoreIdentity::SaveKey(PlatformForSys(card.sys).core_key, card.full_path) + "\\" +
-                      card.short_name + ".state";
-    std::vector<std::string> dirs = CoreIdentity::GetCandidateDataDirs(app_dir_);
+    state_index_.clear();
+    std::vector<std::string>& dirs = state_dirs_;
+    dirs = CoreIdentity::GetCandidateDataDirs(app_dir_);
     if (!asset_dir_.empty())
     {
         std::string asset_data = asset_dir_;
@@ -1071,13 +1148,63 @@ std::string PosterWall::ResolveStateBase(const DisplayCard& card) const
             dirs.push_back(asset_data);
     }
 
-    for (size_t d = 0; d < dirs.size(); ++d)
+}
+
+// Fold ASCII only. Preserve the byte representation used by the ROM scanner.
+static std::string StateKey(std::string name)
+{
+    for (size_t i = 0; i < name.size(); ++i)
+        if (name[i] >= 'A' && name[i] <= 'Z') name[i] += 'a' - 'A';
+    return name;
+}
+
+std::string PosterWall::ResolveStateBase(const DisplayCard& card, bool direct) const
+{
+    const std::string rel = std::string("\\states\\") +
+        CoreIdentity::SaveKey(PlatformForSys(card.sys).core_key, card.full_path) + "\\";
+    const std::string name = card.short_name + ".state";
+    const std::string key = StateKey(name);
+    for (size_t d = 0; d < state_dirs_.size(); ++d)
     {
-        std::string base = dirs[d] + rel;
+        const std::string dir = state_dirs_[d] + rel;
+        const std::string base = dir + name;
+        if (!direct)
+        {
+            std::map<std::string, StateDirectory>::iterator it = state_index_.find(dir);
+            if (it == state_index_.end())
+            {
+                ++state_scans_;
+                StateDirectory& entry = state_index_[dir];
+                WIN32_FIND_DATAA fd;
+                HANDLE handle = FindFirstFileA((dir + "*").c_str(), &fd);
+                if (handle == INVALID_HANDLE_VALUE) {
+                    const DWORD error = GetLastError();
+                    entry.complete = error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND ||
+                                     error == ERROR_NO_MORE_FILES;
+                } else {
+                    do {
+                        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+                        std::string file = StateKey(fd.cFileName);
+                        const size_t dot = file.rfind('.');
+                        if (dot == std::string::npos) continue;
+                        const std::string suffix = file.substr(dot);
+                        if (suffix == ".state" || suffix == ".state1" || suffix == ".state2")
+                            entry.names.insert(file.substr(0, dot + 6));
+                    } while (FindNextFileA(handle, &fd));
+                    entry.complete = GetLastError() == ERROR_NO_MORE_FILES;
+                    FindClose(handle);
+                }
+                it = state_index_.find(dir);
+            }
+            if (it->second.names.count(key)) return base;
+            if (it->second.complete) continue;
+        }
+        // Opening the panel and incomplete filesystem enumeration use real slots.
         for (int s = 0; s < 3; ++s)
         {
             char suffix[4] = "";
             if (s > 0) sprintf(suffix, "%d", s);
+            ++state_probes_;
             FILE* fp = fopen((base + suffix).c_str(), "rb");
             if (fp != NULL) { fclose(fp); return base; }
         }
@@ -1354,6 +1481,8 @@ const std::vector<RomEntry>& PosterWall::Library(SystemKey sys)
 
 void PosterWall::RefreshLibrary()
 {
+    cover_cache_.Clear();
+    ResetStateIndex();
     for (int i = 0; i < SYS_COUNT; ++i)
     {
         scanned_[i] = false;
@@ -1575,7 +1704,7 @@ bool PosterWall::KeyDown(int virtual_key) const
 }
 #endif
 
-void PosterWall::Update(float delta_seconds)
+void PosterWall::Update(float delta_seconds, bool poll_input)
 {
     /* 焦点缩放平滑过渡：普通卡片 1.0，焦点卡片 1.05。 */
     float target_scale = in_sidebar_ ? 1.0f : 1.05f;
@@ -1595,7 +1724,7 @@ void PosterWall::Update(float delta_seconds)
         toast_timer_ -= delta_seconds;
 
     ui_audio_.Update();
-    PollInput();
+    if (poll_input) PollInput();
 }
 
 void PosterWall::PollInput()
@@ -2039,6 +2168,11 @@ void PosterWall::DumpRoms()
 
 void PosterWall::DumpCache()
 {
+    unsigned placeholders = 0, saves = 0;
+    for (int i = 0; i <= SYS_COUNT; ++i) if (placeholder_[i]) ++placeholders;
+    for (size_t i = 0; i < cards_.size(); ++i) if (cards_[i].has_save) ++saves;
+    printf("[wall] placeholders=%u scans=%u probes=%u saves=%u\n",
+           placeholders, state_scans_, state_probes_, saves);
     CacheStats stats = cover_cache_.Stats();
     printf("[dump-cache] entries=%d hit=%ld miss=%ld created=%ld released=%ld\n",
            stats.entries, stats.hit, stats.miss, stats.created, stats.released);
@@ -2334,8 +2468,18 @@ void PosterWall::RenderCards(D3D9Canvas& canvas)
         {
             /* 资源缺失时绘制有场景层次的复古插画，部分卡片切换丛林配色丰富视觉。 */
             const bool jungle_style = (card.sys == SYS_NES && ((i + page_) % 3 == 1));
-            DrawPixelAdventureCover(canvas, card.sys, jungle_style,
-                                    x + pad, y + pad, cover_w, cover_h);
+            int key = jungle_style ? SYS_COUNT : card.sys;
+            if (key == SYS_GB || key == SYS_GBC) key = SYS_GBA;
+            if (key == SYS_FBA || key == SYS_MAME) key = SYS_ARCADE;
+            if (!placeholder_attempted_[key]) {
+                placeholder_attempted_[key] = true;
+                placeholder_[key] = CreatePlaceholder(canvas.Device(), card.sys, jungle_style);
+            }
+            if (placeholder_[key])
+                canvas.DrawTexture(placeholder_[key], x + pad, y + pad, cover_w, cover_h, 0xFFFFFFFF);
+            else
+                DrawPixelAdventureCover(canvas, card.sys, jungle_style,
+                                        x + pad, y + pad, cover_w, cover_h);
         }
         /* 用白色抗锯齿圆角遮罩柔化封面四角，与卡片外圆角（16 - 8 ≈ 8~9px）保持同心过渡。 */
         canvas.DrawRoundedCornerCutout(x + pad, y + pad, cover_w, cover_h, 9.0f, kColorCard);
@@ -2521,7 +2665,9 @@ void PosterWall::OpenSavePanel()
     }
 
     /* 按当前聚焦游戏精确定位 data\states\<core>\<short_name>.state{,1,2} 与缩略图 */
-    std::string state_base = ResolveStateBase(card);
+    state_index_.clear();
+    std::string state_base = ResolveStateBase(card, true);
+    cards_[focus_].has_save = !state_base.empty();
     if (state_base.empty())
         return;
     int first_existing = -1;

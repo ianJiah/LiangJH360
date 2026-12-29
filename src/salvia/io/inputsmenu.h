@@ -574,7 +574,7 @@ void updateMenuScreen(TileMap*& tileMap, GameMenu*& gameMenu, ListMenu &listMenu
 			}
 		} else if (bgType == BG_IMAGE && gameMenu->bg_image.hasImage()){
 			gameMenu->bg_image.printImage(gameMenu->overlay);
-		} else if ((cfg[cfg::enableAchievements].valueBool && cfg[cfg::hardcoreRA].valueBool) || !gameMenu->bg_screenshot){
+		} else if (!gameMenu->bg_screenshot){
 			gameMenu->fillOverlay(clBackground);
 		} else if (gameMenu->bg_screenshot){
 			SDL_BlitSurface(gameMenu->bg_screenshot, NULL, gameMenu->overlay, NULL);
@@ -598,7 +598,7 @@ void updateMenuOverlay(GameMenu*& gameMenu, ListMenu &listMenu){
 	if (gameMenu->getEmuStatus() == EMU_MENU_OVERLAY){
 		cfg::t_cfg_props* cfg = gameMenu->getCfgLoader()->configMain;
 		//Si el modo hardcore esta activado, o no hay captura de pantalla, mostramos el menu en negro
-		if ((cfg[cfg::enableAchievements].valueBool && cfg[cfg::hardcoreRA].valueBool) || !gameMenu->bg_screenshot){
+		if (!gameMenu->bg_screenshot){
 			gameMenu->fillOverlay(clBackground);
 		} else if (gameMenu->bg_screenshot){
 			SDL_BlitSurface(gameMenu->bg_screenshot, NULL, gameMenu->overlay, NULL);

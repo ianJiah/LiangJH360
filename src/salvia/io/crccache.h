@@ -26,7 +26,8 @@ public:
 
 	/* CRC32 del fichero completo. Devuelve false si el fichero no existe o
 	 * no se puede leer (crc queda a 0). */
-	bool getCrc(const std::string& path, uint32_t& crc);
+	bool getCrc(const std::string& path, uint32_t& crc,
+		uint32_t (*reader)(const std::string&) = NULL);
 
 	/* Escribe la cache a disco si hubo cambios. Devuelve false si no se pudo. */
 	bool save();

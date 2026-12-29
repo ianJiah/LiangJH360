@@ -28,8 +28,10 @@ private:
 public:
     Logger(const char* filename);
     ~Logger() {
+		flush();
 		delete [] logFilepath;
     }
+    static void flush();
     static void write(int level, const char* fmt, ...);
 	static int errorLevel;
 };

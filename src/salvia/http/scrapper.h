@@ -134,7 +134,6 @@ class Scrapper{
 		static void StartScrappingAsync(std::vector<ConfigEmu>& emu, ScrapperConfig cfg);
 		static void ShutdownScrapper();
 		static bool userAuthenticated();
-		static std::string scrapQuakeList(); // returns pipe-delimited "name|map|address|gametype|players|max\n"
 	private:
 		static volatile LONG scrapping;
 		static HANDLE hMainThread;

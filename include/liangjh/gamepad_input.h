@@ -13,13 +13,16 @@ struct InputSnapshot
     bool favorite;
     bool lb;
     bool rb;
+    bool lt;
+    bool rt;
+    bool search;
     bool lang;
     bool quit;
 
     InputSnapshot()
         : up(false), down(false), left(false), right(false),
           accept(false), back(false), save(false), favorite(false), lb(false), rb(false),
-          lang(false), quit(false)
+          lt(false), rt(false), search(false), lang(false), quit(false)
     {
     }
 };

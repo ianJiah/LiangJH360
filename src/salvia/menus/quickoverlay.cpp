@@ -35,7 +35,9 @@ enum OverlayMode
     MODE_OPTIONS = 3,
     MODE_CHEATS = 4,
     MODE_DISC_SELECT = 5,
-    MODE_CONTROLLER_GUIDE = 6
+    MODE_CONTROLLER_GUIDE = 6,
+    MODE_PSX_OPTIONS = 7,
+    MODE_CONTROLS = 8
 };
 
 enum MainAction
@@ -106,6 +108,40 @@ enum OverlayKeyId
     OK_DISC_ITEM,
     OK_DISC_CURRENT,
     OK_DISC_HINT,
+    OK_OPT_FILTER,
+    OK_OPT_PSX,
+    OK_OPT_CONTROLS,
+    OK_PSX_TITLE,
+    OK_PSX_RES,
+    OK_PSX_PGXP,
+    OK_PSX_PGXP_OFF,
+    OK_PSX_PGXP_LITE,
+    OK_PSX_PGXP_FULL,
+    OK_PSX_TEX,
+    OK_PSX_TEX_NEAREST,
+    OK_PSX_TEX_BILINEAR,
+    OK_PSX_TEX_JINC2,
+    OK_PSX_TEX_XBR,
+    OK_PSX_TRUECOLOR,
+    OK_PSX_AUTO,
+    OK_PSX_WIDESCREEN,
+    OK_PSX_SAVE_GAME,
+    OK_PSX_SAVE_CORE,
+    OK_PSX_SAVED_GAME,
+    OK_PSX_SAVED_CORE,
+    OK_PSX_HINT,
+    OK_CTRL_TITLE,
+    OK_CTRL_WAITING,
+    OK_CTRL_SAVE_GAME,
+    OK_CTRL_SAVE_CORE,
+    OK_CTRL_RESET,
+    OK_CTRL_SAVED_GAME,
+    OK_CTRL_SAVED_CORE,
+    OK_CTRL_RESET_DONE,
+    OK_CTRL_TURBO_ON,
+    OK_CTRL_TURBO_OFF,
+    OK_CTRL_UNBOUND,
+    OK_CTRL_HINT,
     OK_COUNT
 };
 
@@ -157,7 +193,41 @@ const char* kOverlayKeys[OK_COUNT] = {
     "overlay.disc.title",
     "overlay.disc.item",
     "overlay.disc.current",
-    "overlay.disc.hint"
+    "overlay.disc.hint",
+    "overlay.opt.filter",
+    "overlay.opt.psx",
+    "overlay.opt.controls",
+    "overlay.psx.title",
+    "overlay.psx.res",
+    "overlay.psx.pgxp",
+    "overlay.psx.pgxp.off",
+    "overlay.psx.pgxp.lite",
+    "overlay.psx.pgxp.full",
+    "overlay.psx.tex",
+    "overlay.psx.tex.nearest",
+    "overlay.psx.tex.bilinear",
+    "overlay.psx.tex.jinc2",
+    "overlay.psx.tex.xbr",
+    "overlay.psx.truecolor",
+    "overlay.psx.auto",
+    "overlay.psx.widescreen",
+    "overlay.psx.save_game",
+    "overlay.psx.save_core",
+    "overlay.psx.saved_game",
+    "overlay.psx.saved_core",
+    "overlay.psx.hint",
+    "overlay.ctrl.title",
+    "overlay.ctrl.waiting",
+    "overlay.ctrl.save_game",
+    "overlay.ctrl.save_core",
+    "overlay.ctrl.reset",
+    "overlay.ctrl.saved_game",
+    "overlay.ctrl.saved_core",
+    "overlay.ctrl.reset_done",
+    "overlay.ctrl.turbo_on",
+    "overlay.ctrl.turbo_off",
+    "overlay.ctrl.unbound",
+    "overlay.ctrl.hint"
 };
 
 const char* kFallbackEn[OK_COUNT] = {
@@ -208,7 +278,41 @@ const char* kFallbackEn[OK_COUNT] = {
     "SELECT DISC",
     "Disc %u",
     "Active",
-    "A Swap Disc    B Back"
+    "A Swap Disc    B Back",
+    "Video Filter",
+    "PS1 Graphics",
+    "Button Remap",
+    "PS1 GRAPHICS",
+    "Internal Resolution",
+    "PGXP Geometry",
+    "Off",
+    "Lite (Recommended)",
+    "Full",
+    "Texture Filter",
+    "Nearest",
+    "Bilinear",
+    "JINC2",
+    "xBR",
+    "24-bit True Color",
+    "Auto",
+    "16:9 Widescreen FOV",
+    "Save for This Game",
+    "Save as PS1 Default",
+    "Saved for game (Res/PGXP/Wide apply on restart)",
+    "Saved PS1 default (Res/PGXP/Wide apply on restart)",
+    "Left/Right Change    A Confirm / Save    B Back",
+    "BUTTON REMAP",
+    "Press new button on gamepad... (Back to cancel)",
+    "Save for This Game",
+    "Save for This Core",
+    "Reset to Default",
+    "Saved per-game button map",
+    "Saved per-core button map",
+    "Buttons reset to default",
+    "Turbo:ON",
+    "Turbo:OFF",
+    "Unbound",
+    "A Bind    X Turbo    Y Save Game    LB/RB Page    B Back"
 };
 
 std::string g_overlay_texts[OK_COUNT];
@@ -330,6 +434,9 @@ struct OverlayRenderState
     int          opt_selected;
     int          cheat_selected;
     int          disc_selected;
+    int          psx_selected;
+    int          ctrl_selected;
+    bool         ctrl_waiting;
     bool         confirm_overwrite;
     int          button_count;
     int          ratio;
@@ -339,14 +446,17 @@ struct OverlayRenderState
     std::size_t  cheat_count;
     std::size_t  cheat_skipped;
     Uint32       cheat_enabled_hash;
+    Uint32       sub_state_hash;
+    std::string  status_msg;
     std::string  lang;
 
     OverlayRenderState()
         : valid(false), surface(NULL), surface_pixels(NULL), surface_w(0), surface_h(0),
           bg_screenshot(NULL), mode(0), selected(0), slot_selected(0), opt_selected(0),
-          cheat_selected(0), disc_selected(0), confirm_overwrite(false), button_count(0),
+          cheat_selected(0), disc_selected(0), psx_selected(0), ctrl_selected(0),
+          ctrl_waiting(false), confirm_overwrite(false), button_count(0),
           ratio(0), shader(0), disc_cur(0), disc_total(0), cheat_count(0), cheat_skipped(0),
-          cheat_enabled_hash(0)
+          cheat_enabled_hash(0), sub_state_hash(0)
     {
     }
 
@@ -364,6 +474,9 @@ struct OverlayRenderState
                opt_selected == o.opt_selected &&
                cheat_selected == o.cheat_selected &&
                disc_selected == o.disc_selected &&
+               psx_selected == o.psx_selected &&
+               ctrl_selected == o.ctrl_selected &&
+               ctrl_waiting == o.ctrl_waiting &&
                confirm_overwrite == o.confirm_overwrite &&
                button_count == o.button_count &&
                ratio == o.ratio &&
@@ -373,6 +486,8 @@ struct OverlayRenderState
                cheat_count == o.cheat_count &&
                cheat_skipped == o.cheat_skipped &&
                cheat_enabled_hash == o.cheat_enabled_hash &&
+               sub_state_hash == o.sub_state_hash &&
+               status_msg == o.status_msg &&
                lang == o.lang;
     }
 };
@@ -985,23 +1100,192 @@ int AspectTextIdForSalviaRatio(int salvia_ratio)
     return OK_OPT_ASPECT_43;
 }
 
+enum OptionsRowAction
+{
+    OPT_ROW_ASPECT = 0,
+    OPT_ROW_FILTER,
+    OPT_ROW_PSX,
+    OPT_ROW_CONTROLS,
+    OPT_ROW_CHEATS,
+    OPT_ROW_GUIDE,
+    OPT_ROW_BACK
+};
+
+static const int kRemapButtons[12] = {
+    RETRO_DEVICE_ID_JOYPAD_A,
+    RETRO_DEVICE_ID_JOYPAD_B,
+    RETRO_DEVICE_ID_JOYPAD_X,
+    RETRO_DEVICE_ID_JOYPAD_Y,
+    RETRO_DEVICE_ID_JOYPAD_L,
+    RETRO_DEVICE_ID_JOYPAD_R,
+    RETRO_DEVICE_ID_JOYPAD_L2,
+    RETRO_DEVICE_ID_JOYPAD_R2,
+    RETRO_DEVICE_ID_JOYPAD_SELECT,
+    RETRO_DEVICE_ID_JOYPAD_START,
+    RETRO_DEVICE_ID_JOYPAD_L3,
+    RETRO_DEVICE_ID_JOYPAD_R3
+};
+
+static const char* kRemapDefaultLabels[12] = {
+    "A", "B", "X", "Y", "L", "R", "L2", "R2", "Select", "Start", "L3", "R3"
+};
+
+static const char* kPsxOptionKeys[5] = {
+    "pcsxr360_hw_resolution_scale",
+    "pcsxr360_pgxp",
+    "pcsxr360_hw_texture_filter",
+    "pcsxr360_true_color",
+    "pcsxr360_widescreen"
+};
+
+static std::string GetCoreOptRawValue(CfgLoader* cfg, const char* key)
+{
+    if (cfg == NULL || key == NULL) return "";
+    std::map<std::string, std::unique_ptr<cfg::t_emu_props> >::iterator it =
+        cfg->startupLibretroParams.find(key);
+    if (it == cfg->startupLibretroParams.end() || it->second->values.empty())
+        return "";
+    int sel = it->second->selected;
+    if (sel < 0 || sel >= (int)it->second->values.size()) sel = 0;
+    return it->second->values[sel];
+}
+
+static bool StepCoreOpt(CfgLoader* cfg, const char* key, int delta)
+{
+    if (cfg == NULL || key == NULL) return false;
+    std::map<std::string, std::unique_ptr<cfg::t_emu_props> >::iterator it =
+        cfg->startupLibretroParams.find(key);
+    if (it == cfg->startupLibretroParams.end() || it->second->values.empty())
+        return false;
+    int n = (int)it->second->values.size();
+    int sel = it->second->selected;
+    if (sel < 0 || sel >= n) sel = 0;
+    sel = (sel + delta) % n;
+    if (sel < 0) sel += n;
+    it->second->selected = sel;
+    it->second->cachedValue = it->second->values[sel];
+    return true;
+}
+
+static std::string FormatPsxOptValue(CfgLoader* cfg, int row)
+{
+    if (row < 0 || row >= 5) return "";
+    std::string raw = GetCoreOptRawValue(cfg, kPsxOptionKeys[row]);
+    if (raw.empty()) return "-";
+    if (row == 0)
+    {
+        return raw;
+    }
+    else if (row == 1)
+    {
+        if (raw == "disabled") return TText(OK_PSX_PGXP_OFF);
+        if (raw == "lite")     return TText(OK_PSX_PGXP_LITE);
+        if (raw == "enabled")  return TText(OK_PSX_PGXP_FULL);
+    }
+    else if (row == 2)
+    {
+        if (raw == "Nearest")  return TText(OK_PSX_TEX_NEAREST);
+        if (raw == "Bilinear") return TText(OK_PSX_TEX_BILINEAR);
+        if (raw == "JINC2")    return TText(OK_PSX_TEX_JINC2);
+        if (raw == "xBR")      return TText(OK_PSX_TEX_XBR);
+    }
+    else if (row == 3)
+    {
+        if (raw == "auto")     return TText(OK_PSX_AUTO);
+        if (raw == "enabled")  return TText(OK_OPT_ON);
+        if (raw == "disabled") return TText(OK_OPT_OFF);
+    }
+    else if (row == 4)
+    {
+        if (raw == "enabled")  return TText(OK_OPT_ON);
+        if (raw == "disabled") return TText(OK_OPT_OFF);
+    }
+    return raw;
+}
+
+static std::string FormatPhysicalPadBinding(t_joy_mapper& mapper, int port, int retro_id)
+{
+    const int sdl_btn = mapper.getSdlBtn(port, retro_id);
+    if (sdl_btn >= 0)
+    {
+        if (sdl_btn == sdlBtnOf(JOY_BUTTON_A))      return "A";
+        if (sdl_btn == sdlBtnOf(JOY_BUTTON_B))      return "B";
+        if (sdl_btn == sdlBtnOf(JOY_BUTTON_X))      return "X";
+        if (sdl_btn == sdlBtnOf(JOY_BUTTON_Y))      return "Y";
+        if (sdl_btn == sdlBtnOf(JOY_BUTTON_L))      return "LB";
+        if (sdl_btn == sdlBtnOf(JOY_BUTTON_R))      return "RB";
+        if (sdl_btn == sdlBtnOf(JOY_BUTTON_SELECT)) return "Back";
+        if (sdl_btn == sdlBtnOf(JOY_BUTTON_START))  return "Start";
+        if (sdl_btn == sdlBtnOf(JOY_BUTTON_L3))     return "L3";
+        if (sdl_btn == sdlBtnOf(JOY_BUTTON_R3))     return "R3";
+#ifdef _XBOX
+        if (sdl_btn == 10) return "LT";
+        if (sdl_btn == 11) return "RT";
+#endif
+        char buf[24];
+        _snprintf(buf, sizeof(buf) - 1, "Btn %d", sdl_btn);
+        buf[sizeof(buf) - 1] = '\0';
+        return buf;
+    }
+
+    const int sdl_axis = mapper.getSdlAxis(port, retro_id);
+    if (sdl_axis >= 0)
+    {
+#ifndef _XBOX
+        if (sdl_axis == 4) return "RT";
+        if (sdl_axis == 5) return "LT";
+#endif
+        char buf[24];
+        _snprintf(buf, sizeof(buf) - 1, "Axis %d", sdl_axis);
+        buf[sizeof(buf) - 1] = '\0';
+        return buf;
+    }
+
+    return TText(OK_CTRL_UNBOUND);
+}
+
+static void BuildOptionsRows(std::vector<int>& actions)
+{
+    actions.clear();
+    actions.push_back(OPT_ROW_ASPECT);
+    actions.push_back(OPT_ROW_FILTER);
+    if (liangjhIsPsxCore())
+        actions.push_back(OPT_ROW_PSX);
+    actions.push_back(OPT_ROW_CONTROLS);
+    actions.push_back(OPT_ROW_CHEATS);
+    actions.push_back(OPT_ROW_GUIDE);
+    actions.push_back(OPT_ROW_BACK);
+}
+
 void DrawOptionsPanel(SDL_Surface* surface, GameMenu* gameMenu, int opt_sel,
                       SDL_Color text_color, SDL_Color muted_color, SDL_Color green_color)
 {
     DrawTopPill(surface, TText(OK_OPT_TITLE), text_color);
 
-    const int panel_w = 680;
-    const int panel_h = 436;
+    std::vector<int> rows;
+    BuildOptionsRows(rows);
+    const int row_count = (int)rows.size();
+    const bool dense = (row_count >= 7);
+    const int row_h = dense ? 50 : 54;
+    const int row_step = dense ? 58 : 64;
+
+    const int panel_w = 740;
+    const int panel_h = 22 + row_count * row_step + 40;
     const int panel_x = (surface->w - panel_w) / 2;
-    const int panel_y = 132;
+    const int panel_y = (surface->h - panel_h) / 2 + 12;
     DrawRoundedCard(surface, panel_x, panel_y, panel_w, panel_h, 20, 0xF7, 0xF6, 0xF2, true);
 
     int cur_ratio = (gameMenu->current_ratio != NULL) ? *gameMenu->current_ratio : RATIO_4_3;
-    const char* ratio_text = TText(AspectTextIdForSalviaRatio(cur_ratio));
-    bool scanlines_on = false;
+    std::string ratio_text = TText(AspectTextIdForSalviaRatio(cur_ratio));
+    std::string filter_text = "-";
     #ifdef SALVIA_GPU_VIDEO
     if (gameMenu->current_shader != NULL)
-        scanlines_on = (ShaderRegistry::instance()->idAt(*gameMenu->current_shader) == "04-scanlines");
+    {
+        ShaderRegistry* shaders = ShaderRegistry::instance();
+        filter_text = shaders->displayName(*gameMenu->current_shader);
+        if (filter_text.empty())
+            filter_text = shaders->idAt(*gameMenu->current_shader);
+    }
     #endif
 
     CheatManager* cm = CheatManager::instance();
@@ -1033,27 +1317,37 @@ void DrawOptionsPanel(SDL_Surface* surface, GameMenu* gameMenu, int opt_sel,
         cheat_val_str = oss.str();
     }
 
-    const char* labels[5] = {
-        TText(OK_OPT_ASPECT),
-        TText(OK_OPT_SCANLINE),
-        TText(OK_OPT_CHEATS),
-        TText(OK_OPT_GUIDE),
-        TText(OK_OPT_BACK)
-    };
-    const char* values[5] = {
-        ratio_text,
-        scanlines_on ? TText(OK_OPT_ON) : TText(OK_OPT_OFF),
-        cheat_val_str.c_str(),
-        ">",
-        ""
-    };
-
-    for (int i = 0; i < 5; ++i)
+    std::string psx_summary = ">";
+    if (liangjhIsPsxCore() && gameMenu->getCfgLoader() != NULL)
     {
+        std::string res = GetCoreOptRawValue(gameMenu->getCfgLoader(), kPsxOptionKeys[0]);
+        if (!res.empty())
+            psx_summary = res + " >";
+    }
+
+    TTF_Font* row_font = Fonts::getFont(dense ? Fonts::FONTSMALL : Fonts::FONTBIG);
+    if (row_font == NULL) row_font = Fonts::getFont(Fonts::FONTBIG);
+
+    for (int i = 0; i < row_count; ++i)
+    {
+        const int act = rows[i];
+        const char* label = "";
+        std::string val;
+        switch (act)
+        {
+            case OPT_ROW_ASPECT:   label = TText(OK_OPT_ASPECT);   val = "< " + ratio_text + " >"; break;
+            case OPT_ROW_FILTER:   label = TText(OK_OPT_FILTER);   val = "< " + filter_text + " >"; break;
+            case OPT_ROW_PSX:      label = TText(OK_OPT_PSX);      val = psx_summary; break;
+            case OPT_ROW_CONTROLS: label = TText(OK_OPT_CONTROLS); val = ">"; break;
+            case OPT_ROW_CHEATS:   label = TText(OK_OPT_CHEATS);   val = cheat_val_str; break;
+            case OPT_ROW_GUIDE:    label = TText(OK_OPT_GUIDE);    val = ">"; break;
+            case OPT_ROW_BACK:     label = TText(OK_OPT_BACK);     val = ""; break;
+        }
+
         int rx = panel_x + 28;
-        int ry = panel_y + 24 + i * 72;
+        int ry = panel_y + 20 + i * row_step;
         int rw = panel_w - 56;
-        int rh = 58;
+        int rh = row_h;
         bool sel = (i == opt_sel);
 
         DrawRoundedCard(surface, rx, ry, rw, rh, 12,
@@ -1063,19 +1357,200 @@ void DrawOptionsPanel(SDL_Surface* surface, GameMenu* gameMenu, int opt_sel,
         else
             DrawBorderOutline(surface, rx, ry, rw, rh, 12, 0xD6, 0xD2, 0xC8);
 
-        DrawTextLeftVCenter(surface, Fonts::getFont(Fonts::FONTBIG),
-                            labels[i], rx + 24, ry + rh / 2, text_color);
-        if (values[i][0] != '\0')
+        DrawTextLeftVCenter(surface, row_font, label, rx + 22, ry + rh / 2, text_color);
+        if (!val.empty())
         {
-            DrawTextRightVCenter(surface, Fonts::getFont(Fonts::FONTBIG),
-                                 values[i], rx + rw - 24, ry + rh / 2,
+            DrawTextRightVCenter(surface, row_font,
+                                 val.c_str(), rx + rw - 22, ry + rh / 2,
                                  sel ? green_color : muted_color);
         }
     }
 
     DrawTextCenteredInBox(surface, Fonts::getFont(Fonts::FONTSMALL),
                           TText(OK_SLOT_HINT),
-                          surface->w / 2, panel_y + panel_h - 24, muted_color);
+                          surface->w / 2, panel_y + panel_h - 22, muted_color);
+}
+
+void DrawPsxOptionsPanel(SDL_Surface* surface, GameMenu* gameMenu, int psx_sel,
+                         const std::string& status_msg,
+                         SDL_Color text_color, SDL_Color muted_color, SDL_Color green_color)
+{
+    DrawTopPill(surface, TText(OK_PSX_TITLE), text_color);
+
+    const int row_count = 7;
+    const int row_h = 48;
+    const int row_step = 56;
+    const int panel_w = 780;
+    const int panel_h = 22 + row_count * row_step + (status_msg.empty() ? 42 : 68);
+    const int panel_x = (surface->w - panel_w) / 2;
+    const int panel_y = (surface->h - panel_h) / 2 + 16;
+    DrawRoundedCard(surface, panel_x, panel_y, panel_w, panel_h, 20, 0xF7, 0xF6, 0xF2, true);
+
+    const char* labels[7] = {
+        TText(OK_PSX_RES),
+        TText(OK_PSX_PGXP),
+        TText(OK_PSX_TEX),
+        TText(OK_PSX_TRUECOLOR),
+        TText(OK_PSX_WIDESCREEN),
+        TText(OK_PSX_SAVE_GAME),
+        TText(OK_PSX_SAVE_CORE)
+    };
+
+    TTF_Font* small_font = Fonts::getFont(Fonts::FONTSMALL);
+    if (small_font == NULL) small_font = Fonts::getFont(Fonts::FONTBIG);
+    CfgLoader* cfg = gameMenu->getCfgLoader();
+
+    for (int i = 0; i < row_count; ++i)
+    {
+        int rx = panel_x + 28;
+        int ry = panel_y + 20 + i * row_step;
+        int rw = panel_w - 56;
+        int rh = row_h;
+        bool sel = (i == psx_sel);
+
+        DrawRoundedCard(surface, rx, ry, rw, rh, 12,
+                        sel ? 0xFF : 0xEF, sel ? 0xFF : 0xEC, sel ? 0xFF : 0xE6, sel);
+        if (sel)
+            DrawFocusOutline(surface, rx, ry, rw, rh, 12);
+        else
+            DrawBorderOutline(surface, rx, ry, rw, rh, 12, 0xD6, 0xD2, 0xC8);
+
+        DrawTextLeftVCenter(surface, small_font, labels[i], rx + 22, ry + rh / 2, text_color);
+
+        std::string val;
+        if (i < 5)
+            val = "< " + FormatPsxOptValue(cfg, i) + " >";
+        else
+            val = "A";
+
+        DrawTextRightVCenter(surface, small_font, val.c_str(), rx + rw - 22, ry + rh / 2,
+                             sel ? green_color : muted_color);
+    }
+
+    if (!status_msg.empty())
+    {
+        DrawTextCenteredInBox(surface, small_font, status_msg.c_str(),
+                              surface->w / 2, panel_y + panel_h - 46, green_color);
+    }
+
+    DrawTextCenteredInBox(surface, small_font, TText(OK_PSX_HINT),
+                          surface->w / 2, panel_y + panel_h - 20, muted_color);
+}
+
+void DrawControlsPanel(SDL_Surface* surface, GameMenu* gameMenu, int ctrl_sel,
+                       bool ctrl_waiting, const std::string& status_msg,
+                       SDL_Color text_color, SDL_Color muted_color, SDL_Color green_color)
+{
+    DrawTopPill(surface, TText(OK_CTRL_TITLE), text_color);
+
+    const int total = 15; /* 12 buttons + 3 action rows */
+    const int visible = 6;
+    const int panel_w = 860;
+    const int panel_h = 490;
+    const int panel_x = (surface->w - panel_w) / 2;
+    const int panel_y = 112;
+    DrawRoundedCard(surface, panel_x, panel_y, panel_w, panel_h, 20, 0xF7, 0xF6, 0xF2, true);
+
+    TTF_Font* small_font = Fonts::getFont(Fonts::FONTSMALL);
+    if (small_font == NULL) small_font = Fonts::getFont(Fonts::FONTBIG);
+
+    int start = 0;
+    if (ctrl_sel >= visible)
+        start = ctrl_sel - visible + 1;
+    if (start > total - visible)
+        start = total - visible;
+    if (start < 0) start = 0;
+
+    t_joy_state& inputs = gameMenu->joystick->inputs;
+    const int rw = panel_w - 72;
+
+    for (int row = 0; row < visible && (start + row) < total; ++row)
+    {
+        const int idx = start + row;
+        const int rx = panel_x + 28;
+        const int ry = panel_y + 24 + row * 64;
+        const int rh = 52;
+        const bool sel = (idx == ctrl_sel);
+
+        DrawRoundedCard(surface, rx, ry, rw, rh, 12,
+                        sel ? 0xFF : 0xEF, sel ? 0xFF : 0xEC, sel ? 0xFF : 0xE6, sel);
+        if (sel)
+            DrawFocusOutline(surface, rx, ry, rw, rh, 12);
+        else
+            DrawBorderOutline(surface, rx, ry, rw, rh, 12, 0xD6, 0xD2, 0xC8);
+
+        if (idx < 12)
+        {
+            const int retro_id = kRemapButtons[idx];
+            std::string left_label = kRemapDefaultLabels[idx];
+            const char* core_desc = liangjhInputDescriptor((unsigned)retro_id);
+            if (core_desc != NULL && core_desc[0] != '\0' && left_label != core_desc)
+            {
+                left_label += "  (";
+                left_label += core_desc;
+                left_label += ")";
+            }
+            left_label = TruncateUtf8ToWidth(small_font, left_label, rw - 280);
+            DrawTextLeftVCenter(surface, small_font, left_label.c_str(),
+                                rx + 20, ry + rh / 2, text_color);
+
+            std::string right_val;
+            if (sel && ctrl_waiting)
+            {
+                right_val = "...";
+            }
+            else
+            {
+                right_val = "[" + FormatPhysicalPadBinding(inputs.mapperCore, 0, retro_id) + "]";
+                if (inputs.rapidFire[0][retro_id])
+                {
+                    right_val += "   ";
+                    right_val += TText(OK_CTRL_TURBO_ON);
+                }
+            }
+            DrawTextRightVCenter(surface, small_font, right_val.c_str(),
+                                 rx + rw - 20, ry + rh / 2,
+                                 (sel || inputs.rapidFire[0][retro_id]) ? green_color : muted_color);
+        }
+        else
+        {
+            const char* act_label = (idx == 12) ? TText(OK_CTRL_SAVE_GAME)
+                                  : (idx == 13) ? TText(OK_CTRL_SAVE_CORE)
+                                                : TText(OK_CTRL_RESET);
+            DrawTextLeftVCenter(surface, small_font, act_label,
+                                rx + 20, ry + rh / 2, text_color);
+            DrawTextRightVCenter(surface, small_font, "A",
+                                 rx + rw - 20, ry + rh / 2, sel ? green_color : muted_color);
+        }
+    }
+
+    /* 右侧滚动条 */
+    {
+        const int track_x = panel_x + panel_w - 24;
+        const int track_y = panel_y + 24;
+        const int track_w = 6;
+        const int track_h = (visible - 1) * 64 + 52;
+        FillRoundedBox(surface, track_x, track_y, track_w, track_h, 3, 0xDD, 0xD9, 0xD0, 255);
+        int thumb_h = track_h * visible / total;
+        if (thumb_h < 28) thumb_h = 28;
+        int max_start = total - visible;
+        int thumb_y = track_y + ((max_start > 0) ? (start * (track_h - thumb_h) / max_start) : 0);
+        FillRoundedBox(surface, track_x, thumb_y, track_w, thumb_h, 3, 0x10, 0x7C, 0x10, 255);
+    }
+
+    if (ctrl_waiting)
+    {
+        DrawTextCenteredInBox(surface, small_font, TText(OK_CTRL_WAITING),
+                              surface->w / 2, panel_y + panel_h - 50, green_color);
+    }
+    else if (!status_msg.empty())
+    {
+        DrawTextCenteredInBox(surface, small_font, status_msg.c_str(),
+                              surface->w / 2, panel_y + panel_h - 50, green_color);
+    }
+
+    DrawTextCenteredInBox(surface, small_font, TText(OK_CTRL_HINT),
+                          surface->w / 2, panel_y + panel_h - 22, muted_color);
 }
 
 struct GuideIconCache
@@ -1576,6 +2051,12 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
     static int opt_selected = 0;
     static int cheat_selected = 0;
     static int disc_selected = 0;
+    static int psx_selected = 0;
+    static int ctrl_selected = 0;
+    static bool ctrl_waiting = false;
+    static bool prev_axis_lt = false;
+    static bool prev_axis_rt = false;
+    static std::string sub_status_msg;
     static bool confirm_overwrite = false;
 
     if (g_liangjhSlotTest)
@@ -1611,32 +2092,106 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
     t_joy_state& inputs = gameMenu->joystick->inputs;
     const Uint32 now_ms = SDL_GetTicks();
 
-    bool key_esc = ConsumeKey(inputs, RETROK_ESCAPE);
-    bool key_b = ConsumeKey(inputs, RETROK_z);
-    bool key_a = ConsumeKey(inputs, RETROK_RETURN) || ConsumeKey(inputs, RETROK_x);
-    bool key_left = ConsumeKey(inputs, RETROK_LEFT) || ConsumeKey(inputs, RETROK_a);
-    bool key_right = ConsumeKey(inputs, RETROK_RIGHT) || ConsumeKey(inputs, RETROK_d);
-    bool key_up = ConsumeKey(inputs, RETROK_UP) || ConsumeKey(inputs, RETROK_w);
-    bool key_down = ConsumeKey(inputs, RETROK_DOWN) || ConsumeKey(inputs, RETROK_s);
+    /* 按键设置等待捕获物理按键时，先于常规导航事件消耗原始按键边沿，防止 A/B 触发返回。 */
+    bool handled_ctrl_capture = false;
+    if (mode == MODE_CONTROLS && ctrl_waiting)
+    {
+        handled_ctrl_capture = true;
+        const int target_retro = (ctrl_selected >= 0 && ctrl_selected < 12)
+                               ? kRemapButtons[ctrl_selected] : -1;
+        const int mod_sdl = sdlBtnOf(JOY_BUTTON_SELECT);
+        bool captured = false;
+        bool cancelled = false;
 
-    bool act_back = key_esc || key_b ||
+        if (ConsumeKey(inputs, RETROK_ESCAPE))
+        {
+            cancelled = true;
+        }
+        else
+        {
+            for (int b = 0; b < MAX_SDL_BUTTONS; ++b)
+            {
+                if (inputs.btn_pressed[0][b])
+                {
+                    inputs.btn_pressed[0][b] = false;
+                    if (b == mod_sdl)
+                    {
+                        cancelled = true;
+                    }
+                    else if (target_retro >= 0)
+                    {
+                        inputs.mapperCore.setAxisFromSdl(0, -1, target_retro);
+                        inputs.mapperCore.setBtnFromSdl(0, b, target_retro);
+                        captured = true;
+                    }
+                    break;
+                }
+            }
+#ifndef _XBOX
+            if (!captured && !cancelled && target_retro >= 0)
+            {
+                const bool cur_rt = inputs.axis_state[0][4];
+                const bool cur_lt = inputs.axis_state[0][5];
+                if (cur_rt && !prev_axis_rt)
+                {
+                    inputs.mapperCore.setBtnFromSdl(0, -1, target_retro);
+                    inputs.mapperCore.setAxisFromSdl(0, 4, target_retro);
+                    captured = true;
+                }
+                else if (cur_lt && !prev_axis_lt)
+                {
+                    inputs.mapperCore.setBtnFromSdl(0, -1, target_retro);
+                    inputs.mapperCore.setAxisFromSdl(0, 5, target_retro);
+                    captured = true;
+                }
+                prev_axis_rt = cur_rt;
+                prev_axis_lt = cur_lt;
+            }
+#endif
+        }
+
+        if (captured || cancelled)
+        {
+            ctrl_waiting = false;
+            sub_status_msg.clear();
+            for (int b = 0; b < MAX_SDL_BUTTONS; ++b) inputs.btn_pressed[0][b] = false;
+            g_overlay_dirty = true;
+        }
+    }
+    else
+    {
+#ifndef _XBOX
+        prev_axis_rt = inputs.axis_state[0][4];
+        prev_axis_lt = inputs.axis_state[0][5];
+#endif
+    }
+
+    bool key_esc = handled_ctrl_capture ? false : ConsumeKey(inputs, RETROK_ESCAPE);
+    bool key_b = handled_ctrl_capture ? false : ConsumeKey(inputs, RETROK_z);
+    bool key_a = handled_ctrl_capture ? false : (ConsumeKey(inputs, RETROK_RETURN) || ConsumeKey(inputs, RETROK_x));
+    bool key_left = handled_ctrl_capture ? false : (ConsumeKey(inputs, RETROK_LEFT) || ConsumeKey(inputs, RETROK_a));
+    bool key_right = handled_ctrl_capture ? false : (ConsumeKey(inputs, RETROK_RIGHT) || ConsumeKey(inputs, RETROK_d));
+    bool key_up = handled_ctrl_capture ? false : (ConsumeKey(inputs, RETROK_UP) || ConsumeKey(inputs, RETROK_w));
+    bool key_down = handled_ctrl_capture ? false : (ConsumeKey(inputs, RETROK_DOWN) || ConsumeKey(inputs, RETROK_s));
+
+    bool act_back = handled_ctrl_capture ? false : (key_esc || key_b ||
                     AnyPlayerPressed(inputs, JOY_BUTTON_B) ||
-                    AnyPlayerPressed(inputs, JOY_BUTTON_SELECT);
-    bool act_accept = key_a || AnyPlayerPressed(inputs, JOY_BUTTON_A);
-    bool act_disable_all = ConsumeKey(inputs, RETROK_v) || AnyPlayerPressed(inputs, JOY_BUTTON_X);
-    bool act_reload = ConsumeKey(inputs, RETROK_c) || AnyPlayerPressed(inputs, JOY_BUTTON_Y);
-    bool act_page_up = ConsumeKey(inputs, RETROK_q) || ConsumeKey(inputs, RETROK_PAGEUP) ||
-                       AnyPlayerPressed(inputs, JOY_BUTTON_L);
-    bool act_page_down = ConsumeKey(inputs, RETROK_e) || ConsumeKey(inputs, RETROK_PAGEDOWN) ||
-                         AnyPlayerPressed(inputs, JOY_BUTTON_R);
-    bool act_left = key_left || g_dir_repeat[0].update(
-        AnyPlayerHeld(inputs, JOY_BUTTON_LEFT), AnyPlayerPressed(inputs, JOY_BUTTON_LEFT), now_ms);
-    bool act_right = key_right || g_dir_repeat[1].update(
-        AnyPlayerHeld(inputs, JOY_BUTTON_RIGHT), AnyPlayerPressed(inputs, JOY_BUTTON_RIGHT), now_ms);
-    bool act_up = key_up || g_dir_repeat[2].update(
-        AnyPlayerHeld(inputs, JOY_BUTTON_UP), AnyPlayerPressed(inputs, JOY_BUTTON_UP), now_ms);
-    bool act_down = key_down || g_dir_repeat[3].update(
-        AnyPlayerHeld(inputs, JOY_BUTTON_DOWN), AnyPlayerPressed(inputs, JOY_BUTTON_DOWN), now_ms);
+                    AnyPlayerPressed(inputs, JOY_BUTTON_SELECT));
+    bool act_accept = handled_ctrl_capture ? false : (key_a || AnyPlayerPressed(inputs, JOY_BUTTON_A));
+    bool act_disable_all = handled_ctrl_capture ? false : (ConsumeKey(inputs, RETROK_v) || AnyPlayerPressed(inputs, JOY_BUTTON_X));
+    bool act_reload = handled_ctrl_capture ? false : (ConsumeKey(inputs, RETROK_c) || AnyPlayerPressed(inputs, JOY_BUTTON_Y));
+    bool act_page_up = handled_ctrl_capture ? false : (ConsumeKey(inputs, RETROK_q) || ConsumeKey(inputs, RETROK_PAGEUP) ||
+                       AnyPlayerPressed(inputs, JOY_BUTTON_L));
+    bool act_page_down = handled_ctrl_capture ? false : (ConsumeKey(inputs, RETROK_e) || ConsumeKey(inputs, RETROK_PAGEDOWN) ||
+                         AnyPlayerPressed(inputs, JOY_BUTTON_R));
+    bool act_left = handled_ctrl_capture ? false : (key_left || g_dir_repeat[0].update(
+        AnyPlayerHeld(inputs, JOY_BUTTON_LEFT), AnyPlayerPressed(inputs, JOY_BUTTON_LEFT), now_ms));
+    bool act_right = handled_ctrl_capture ? false : (key_right || g_dir_repeat[1].update(
+        AnyPlayerHeld(inputs, JOY_BUTTON_RIGHT), AnyPlayerPressed(inputs, JOY_BUTTON_RIGHT), now_ms));
+    bool act_up = handled_ctrl_capture ? false : (key_up || g_dir_repeat[2].update(
+        AnyPlayerHeld(inputs, JOY_BUTTON_UP), AnyPlayerPressed(inputs, JOY_BUTTON_UP), now_ms));
+    bool act_down = handled_ctrl_capture ? false : (key_down || g_dir_repeat[3].update(
+        AnyPlayerHeld(inputs, JOY_BUTTON_DOWN), AnyPlayerPressed(inputs, JOY_BUTTON_DOWN), now_ms));
 
     /* 提前加载 i18n，确保动态按钮文本（如“换盘 (1/2)”）在首帧即本地化。 */
     LoadOverlayLocale(liangjhLanguageCode());
@@ -1682,8 +2237,11 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
         {
             confirm_overwrite = false;
         }
-        else if (mode == MODE_CHEATS || mode == MODE_CONTROLLER_GUIDE)
+        else if (mode == MODE_CHEATS || mode == MODE_CONTROLLER_GUIDE ||
+                 mode == MODE_PSX_OPTIONS || mode == MODE_CONTROLS)
         {
+            ctrl_waiting = false;
+            sub_status_msg.clear();
             mode = MODE_OPTIONS;
         }
         else if (mode != MODE_MAIN)
@@ -1748,14 +2306,21 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
     }
     else if (mode == MODE_OPTIONS)
     {
+        std::vector<int> opt_rows;
+        BuildOptionsRows(opt_rows);
+        const int opt_count = (int)opt_rows.size();
+        if (opt_selected < 0 || opt_selected >= opt_count)
+            opt_selected = 0;
+
         if (act_up && opt_selected > 0)
             opt_selected -= 1;
-        if (act_down && opt_selected < 4)
+        if (act_down && opt_selected + 1 < opt_count)
             opt_selected += 1;
 
-        if (act_accept || (opt_selected == 0 && (act_left || act_right)))
+        const int cur_act = opt_rows[opt_selected];
+        if (act_accept || ((cur_act == OPT_ROW_ASPECT || cur_act == OPT_ROW_FILTER) && (act_left || act_right)))
         {
-            if (opt_selected == 0)
+            if (cur_act == OPT_ROW_ASPECT)
             {
                 ConfigEmu* cfgEmu = gameMenu->getCfgLoader()->getCfgEmu();
                 if (cfgEmu != NULL) cfgEmu->aspectRatio = 0;
@@ -1772,38 +2337,152 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
                 gameMenu->getCfgLoader()->current_video_settings.ratio = aspectRatioValues[nextRatio];
                 #endif
             }
-            else if (opt_selected == 1)
+            else if (cur_act == OPT_ROW_FILTER)
             {
                 #ifdef SALVIA_GPU_VIDEO
                 ConfigEmu* cfgEmu = gameMenu->getCfgLoader()->getCfgEmu();
                 if (cfgEmu != NULL) cfgEmu->shaderMode = 0;
                 ShaderRegistry* shaders = ShaderRegistry::instance();
-                bool is_scan = (gameMenu->current_shader != NULL &&
-                                shaders->idAt(*gameMenu->current_shader) == "04-scanlines");
-                int target = is_scan
-                    ? shaders->indexOf(ShaderRegistry::defaultId())
-                    : shaders->indexOf("04-scanlines");
-                if (target < 0) target = 0;
-                if (gameMenu->current_shader != NULL)
-                    *gameMenu->current_shader = target;
-                XBOX_SelectEffect(target);
-                gameMenu->getCfgLoader()->current_video_settings.filter = target;
+                const int total_shaders = shaders->count();
+                if (total_shaders > 0)
+                {
+                    int cur = (gameMenu->current_shader != NULL) ? *gameMenu->current_shader : 0;
+                    int step = act_left ? -1 : 1;
+                    int target = (cur + step) % total_shaders;
+                    if (target < 0) target += total_shaders;
+                    if (gameMenu->current_shader != NULL)
+                        *gameMenu->current_shader = target;
+                    XBOX_SelectEffect(target);
+                    gameMenu->getCfgLoader()->current_video_settings.filter = target;
+                }
                 #endif
             }
-            else if (opt_selected == 2)
+            else if (cur_act == OPT_ROW_PSX)
+            {
+                psx_selected = 0;
+                sub_status_msg.clear();
+                mode = MODE_PSX_OPTIONS;
+                g_overlay_dirty = true;
+            }
+            else if (cur_act == OPT_ROW_CONTROLS)
+            {
+                ctrl_selected = 0;
+                ctrl_waiting = false;
+                sub_status_msg.clear();
+                mode = MODE_CONTROLS;
+                g_overlay_dirty = true;
+            }
+            else if (cur_act == OPT_ROW_CHEATS)
             {
                 cheat_selected = 0;
                 mode = MODE_CHEATS;
                 g_overlay_dirty = true;
             }
-            else if (opt_selected == 3)
+            else if (cur_act == OPT_ROW_GUIDE)
             {
                 mode = MODE_CONTROLLER_GUIDE;
                 g_overlay_dirty = true;
             }
-            else if (opt_selected == 4)
+            else if (cur_act == OPT_ROW_BACK)
             {
                 mode = MODE_MAIN;
+            }
+        }
+    }
+    else if (mode == MODE_PSX_OPTIONS)
+    {
+        if (act_up && psx_selected > 0)
+            psx_selected -= 1;
+        if (act_down && psx_selected < 6)
+            psx_selected += 1;
+
+        if (psx_selected < 5 && (act_left || act_right || act_accept))
+        {
+            int step = act_left ? -1 : 1;
+            if (StepCoreOpt(gameMenu->getCfgLoader(), kPsxOptionKeys[psx_selected], step))
+            {
+                /* 纹理过滤(2) 与 24位真彩色(3) 支持热切换，立即通知核心。 */
+                if (psx_selected == 2 || psx_selected == 3)
+                    liangjhNotifyCoreOptionsChanged(gameMenu);
+                sub_status_msg.clear();
+                g_overlay_dirty = true;
+            }
+        }
+        else if (act_accept && psx_selected == 5)
+        {
+            const char* rp = liangjhCurrentRomPath();
+            if (rp != NULL && rp[0] != '\0')
+                gameMenu->getCfgLoader()->saveGameCoreParams(rp);
+            else
+                gameMenu->getCfgLoader()->saveCoreParams();
+            liangjhNotifyCoreOptionsChanged(gameMenu);
+            sub_status_msg = TText(OK_PSX_SAVED_GAME);
+            g_overlay_dirty = true;
+        }
+        else if (act_accept && psx_selected == 6)
+        {
+            gameMenu->getCfgLoader()->saveCoreParams();
+            liangjhNotifyCoreOptionsChanged(gameMenu);
+            sub_status_msg = TText(OK_PSX_SAVED_CORE);
+            g_overlay_dirty = true;
+        }
+    }
+    else if (mode == MODE_CONTROLS && !ctrl_waiting)
+    {
+        if (act_up && ctrl_selected > 0)
+            ctrl_selected -= 1;
+        if (act_down && ctrl_selected < 14)
+            ctrl_selected += 1;
+        if (act_page_up)
+        {
+            ctrl_selected -= 6;
+            if (ctrl_selected < 0) ctrl_selected = 0;
+        }
+        if (act_page_down)
+        {
+            ctrl_selected += 6;
+            if (ctrl_selected > 14) ctrl_selected = 14;
+        }
+
+        if (act_disable_all && ctrl_selected < 12)
+        {
+            const int target_retro = kRemapButtons[ctrl_selected];
+            inputs.rapidFire[0][target_retro] = !inputs.rapidFire[0][target_retro];
+            sub_status_msg.clear();
+            g_overlay_dirty = true;
+        }
+        else if (act_reload)
+        {
+            gameMenu->joystick->saveButtonsRetroGame();
+            sub_status_msg = TText(OK_CTRL_SAVED_GAME);
+            g_overlay_dirty = true;
+        }
+        else if (act_accept)
+        {
+            if (ctrl_selected < 12)
+            {
+                ctrl_waiting = true;
+                sub_status_msg.clear();
+                for (int b = 0; b < MAX_SDL_BUTTONS; ++b) inputs.btn_pressed[0][b] = false;
+                g_overlay_dirty = true;
+            }
+            else if (ctrl_selected == 12)
+            {
+                gameMenu->joystick->saveButtonsRetroGame();
+                sub_status_msg = TText(OK_CTRL_SAVED_GAME);
+                g_overlay_dirty = true;
+            }
+            else if (ctrl_selected == 13)
+            {
+                gameMenu->joystick->saveButtonsRetroCore();
+                sub_status_msg = TText(OK_CTRL_SAVED_CORE);
+                g_overlay_dirty = true;
+            }
+            else if (ctrl_selected == 14)
+            {
+                gameMenu->joystick->clearRetroJoyIni();
+                sub_status_msg = TText(OK_CTRL_RESET_DONE);
+                g_overlay_dirty = true;
             }
         }
     }
@@ -1946,6 +2625,37 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
     cur_state.opt_selected = opt_selected;
     cur_state.cheat_selected = cheat_selected;
     cur_state.disc_selected = disc_selected;
+    cur_state.psx_selected = psx_selected;
+    cur_state.ctrl_selected = ctrl_selected;
+    cur_state.ctrl_waiting = ctrl_waiting;
+    cur_state.status_msg = sub_status_msg;
+    {
+        Uint32 sh = 2166136261u;
+        for (int i = 0; i < 12; ++i)
+        {
+            int rid = kRemapButtons[i];
+            sh ^= (Uint32)(inputs.mapperCore.getSdlBtn(0, rid) + 2);
+            sh *= 16777619u;
+            sh ^= (Uint32)(inputs.mapperCore.getSdlAxis(0, rid) + 2);
+            sh *= 16777619u;
+            sh ^= inputs.rapidFire[0][rid] ? 1u : 0u;
+            sh *= 16777619u;
+        }
+        if (liangjhIsPsxCore() && gameMenu->getCfgLoader() != NULL)
+        {
+            for (int i = 0; i < 5; ++i)
+            {
+                std::map<std::string, std::unique_ptr<cfg::t_emu_props> >::iterator it =
+                    gameMenu->getCfgLoader()->startupLibretroParams.find(kPsxOptionKeys[i]);
+                if (it != gameMenu->getCfgLoader()->startupLibretroParams.end())
+                {
+                    sh ^= (Uint32)(it->second->selected + 1);
+                    sh *= 16777619u;
+                }
+            }
+        }
+        cur_state.sub_state_hash = sh;
+    }
     cur_state.confirm_overwrite = confirm_overwrite;
     cur_state.button_count = button_count;
     cur_state.ratio = (gameMenu->current_ratio != NULL) ? *gameMenu->current_ratio : RATIO_4_3;
@@ -1994,6 +2704,16 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
     {
         DrawOptionsPanel(surface, gameMenu, opt_selected,
                          text_color, muted_color, green_color);
+    }
+    else if (mode == MODE_PSX_OPTIONS)
+    {
+        DrawPsxOptionsPanel(surface, gameMenu, psx_selected, sub_status_msg,
+                            text_color, muted_color, green_color);
+    }
+    else if (mode == MODE_CONTROLS)
+    {
+        DrawControlsPanel(surface, gameMenu, ctrl_selected, ctrl_waiting, sub_status_msg,
+                          text_color, muted_color, green_color);
     }
     else if (mode == MODE_CHEATS)
     {

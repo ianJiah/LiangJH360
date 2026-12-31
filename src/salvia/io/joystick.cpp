@@ -42,7 +42,10 @@ struct PadProfile {
 	/* Idem para 'dz=' (deadzone del mando), tambien posterior al formato. */
 	int  dz;
 	bool hasDz;
-	PadProfile(): joyTypeIdx(0), hasAnlg(false), dz(DEADZONE_DEFAULT_IDX), hasDz(false) {}
+	/* LiangJH: mascara opcional de disparo rapido por boton logico (0..15). */
+	unsigned int turboMask;
+	bool hasTurbo;
+	PadProfile(): joyTypeIdx(0), hasAnlg(false), dz(DEADZONE_DEFAULT_IDX), hasDz(false), turboMask(0), hasTurbo(false) {}
 };
 
 Joystick::Joystick(){
@@ -218,7 +221,10 @@ std::string Joystick::saveButtonsRetroGame() {
 }
 
 std::string Joystick::saveButtonsRetroCore() {
-	std::string coreDefaultsPath = Constant::getAppDir() + std::string(Constant::tempFileSep) + "config"
+	dirutil dir;
+	std::string configDir = Constant::getAppDir() + std::string(Constant::tempFileSep) + "config";
+	dir.createDir(configDir);
+	std::string coreDefaultsPath = configDir
 		+ std::string(Constant::tempFileSep) + PREFIX_DEFAULTS + CfgLoader::configMain[cfg::libretro_core].valueStr + CFG_JOY_EXT;
 
 	saveButtonsConfig(coreDefaultsPath, false);
@@ -343,6 +349,11 @@ std::string Joystick::saveButtonsConfig(std::string ruta, bool hotkeysAndFronten
          * distinto umbral NO pueden compartir perfil, o al reusar el bloque uno
          * de los dos se quedaria con el umbral del otro. */
         signature += "|dz" + Constant::intToString(inputs.mapperCore.deadzoneIdx[p]);
+        unsigned int turboMask = 0;
+        for (int i = 0; i <= RETRO_DEVICE_ID_JOYPAD_R3 && i < MAX_TARGETS; i++) {
+            if (inputs.rapidFire[p][i]) turboMask |= (1u << i);
+        }
+        signature += "|tb" + Constant::intToString((int)turboMask);
 
 		if (!hotkeysAndFrontend)
 			/* Era 'signature += inputs.joyTypeIdx[p]', o sea operator+=(char): metia
@@ -414,6 +425,7 @@ std::string Joystick::saveButtonsConfig(std::string ruta, bool hotkeysAndFronten
              * del core, y los ficheros antiguos no la traen: al cargarlos se
              * queda el default (ver 'hasDz' en loadButtonsRetro). */
             fileConfigJoystick.push_back("dz=" + Constant::intToString(inputs.mapperCore.deadzoneIdx[p]));
+            fileConfigJoystick.push_back("turbo=" + Constant::intToString((int)turboMask));
 
 			//El tipo de dispositivo si depende del core, asi que solo va en los .joy.
 			//"anal=" (el viejo axisAsPad) ya no se escribe: ahora cada direccion de
@@ -580,6 +592,10 @@ bool Joystick::loadButtonsRetro(std::string ruta) {
 					profiles[currentProfileName].dz = Constant::strToTipo<int>(line.substr(3));
 					profiles[currentProfileName].hasDz = true;
 				}
+				else if (line.find("turbo=") == 0) {
+					profiles[currentProfileName].turboMask = (unsigned int)Constant::strToTipo<int>(line.substr(6));
+					profiles[currentProfileName].hasTurbo = true;
+				}
             }
         } else if (currentSection == "[RETROPAD]") {
             // Formato: player0_name=Xbox Controller
@@ -707,6 +723,9 @@ bool Joystick::loadButtonsRetro(std::string ruta) {
 			 * valor que tenia la constante global. */
 			if (pf.hasDz) {
 				inputs.mapperCore.setDeadzoneIdx(p, pf.dz);
+			}
+			for (int i = 0; i <= RETRO_DEVICE_ID_JOYPAD_R3 && i < MAX_TARGETS; i++) {
+				inputs.rapidFire[p][i] = pf.hasTurbo ? ((pf.turboMask & (1u << i)) != 0) : false;
 			}
 			inputs.names[p] = elegido;
 			//First assign the joystick type...
@@ -1284,6 +1303,19 @@ void Joystick::clearRetroJoyIni(){
 
 	if (dir.fileExists(coreDefaultsPath.c_str()))
 		dir.borrarArchivo(coreDefaultsPath);
+
+	for (int p = 0; p < MAX_PLAYERS; p++) {
+		if (g_joysticks[p] != NULL) {
+			for (int t = 0; t < MAX_TARGETS; t++) {
+				inputs.mapperCore.setBtnFromSdl(p, -1, t);
+				inputs.mapperCore.setHatFromSdl(p, -1, t);
+				inputs.mapperCore.setAxisFromSdl(p, -1, t);
+			}
+			configMapperRetro(inputs.mapperCore, p);
+		}
+		for (int i = 0; i < MAX_TARGETS; i++)
+			inputs.rapidFire[p][i] = false;
+	}
 
 	loadButtonsRetro(rutaIni);
 }

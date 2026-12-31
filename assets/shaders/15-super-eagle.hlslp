@@ -1,0 +1,10 @@
+# Super Eagle (Kreed) - single-pass HLSL ps_3_0 pixel-art smoother.
+
+shaders = "1"
+shader0 = "15-super-eagle.hlsl"
+filter_linear0 = "false"
+wrap_mode0 = "clamp_to_edge"
+salvia_precision0 = "half"
+
+salvia_label = "Super Eagle"
+salvia_label_key = "menu.video.shader15"

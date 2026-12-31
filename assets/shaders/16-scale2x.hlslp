@@ -1,0 +1,10 @@
+# Scale2x / EPX (AdvMAME2x) - lightweight zero-blur pixel-art smoother.
+
+shaders = "1"
+shader0 = "16-scale2x.hlsl"
+filter_linear0 = "false"
+wrap_mode0 = "clamp_to_edge"
+salvia_precision0 = "half"
+
+salvia_label = "Scale2x / EPX"
+salvia_label_key = "menu.video.shader16"

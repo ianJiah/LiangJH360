@@ -18,6 +18,18 @@ void liangjhReturnToFrontend();
 /* 判断当前核心是否为街机核心（FBNeo / FBA / MAME）。 */
 bool liangjhIsArcadeCore();
 
+/* 判断当前核心是否为 PS1 核心（PCSXR-360 / SwanStation HW）。 */
+bool liangjhIsPsxCore();
+
+/* 当前已加载游戏完整路径（用于单游戏核心选项保存）。 */
+const char* liangjhCurrentRomPath();
+
+/* 获取核心通过 SET_INPUT_DESCRIPTORS 上报的玩家 1 按键功能描述（无则返回 NULL）。 */
+const char* liangjhInputDescriptor(unsigned joypad_id);
+
+/* 标记核心选项已变更，通知核心在下帧 RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE 时热重载。 */
+void liangjhNotifyCoreOptionsChanged(GameMenu* gameMenu);
+
 /* 重新探测并加载当前游戏的 .cht 金手指文件（返回有效条目数）。 */
 int liangjhReloadCheats();
 

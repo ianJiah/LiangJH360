@@ -3,6 +3,7 @@
 #include "core_identity.h"
 #include "locale_manager.h"
 #include "log_util.h"
+#include "pinyin_initials.h"
 #include "pixel_swizzle.h"
 #include "platform_launcher.h"
 #include "text_encoding.h"
@@ -750,22 +751,28 @@ IDirect3DTexture9* LoadUiIconTexture(IDirect3DDevice9* device, const std::string
 
 PosterWall::PosterWall()
     : category_(0), page_(0), focus_(0), page_count_(1), language_(0),
-      aspect_ratio_(0), scanlines_enabled_(0),
+      aspect_ratio_(0), scanlines_enabled_(0), shader_idx_(0),
       sidebar_sel_(0), sidebar_first_(0), settings_open_(false), settings_sel_(0),
       guide_open_(false), guide_loaded_lang_(-1),
       save_panel_(false), save_sel_(0), prev_left_(false), prev_right_(false),
       in_sidebar_(false), exit_(false), confirm_exit_(false),
       diagnostics_(false), input_log_(false), shape_probe_(false),
-      ui_sound_enabled_(1), headless_audio_(false),
+      ui_sound_enabled_(1), search_open_(false), search_all_systems_(false),
+      search_in_results_(false), search_kb_idx_(0), search_res_idx_(0),
+      headless_audio_(false),
       focus_scale_(1.05f), toast_timer_(0.0f),
       guide_tex_(NULL), guide_tex_attempted_(false),
       fav_tex_(NULL), fav_tex_attempted_(false),
       recent_tex_(NULL), recent_tex_attempted_(false),
       fav_badge_tex_(NULL), fav_badge_tex_attempted_(false),
       prev_accept_(false), prev_back_(false), prev_save_(false), prev_favorite_(false),
-      prev_lb_(false), prev_rb_(false), prev_lang_(false), prev_quit_(false),
+      prev_lb_(false), prev_rb_(false), prev_lt_(false), prev_rt_(false), prev_search_(false),
+      prev_lang_(false), prev_quit_(false),
       prev_refresh_(false), prev_up_(false), prev_down_(false)
 {
+#ifndef _XBOX
+    memset(prev_search_keys_, 0, sizeof(prev_search_keys_));
+#endif
     for (int i = 0; i < 4; ++i)
     {
         btn_tex_[i] = NULL;
@@ -798,7 +805,23 @@ void PosterWall::Init(IDirect3DDevice9* device, int category, int page,
     language_ = 0;
     aspect_ratio_ = 0;
     scanlines_enabled_ = 0;
+    shader_id_.clear();
+    shader_idx_ = 0;
+    shaders_.clear();
     ui_sound_enabled_ = 1;
+    search_open_ = false;
+    search_all_systems_ = false;
+    search_in_results_ = false;
+    search_kb_idx_ = 0;
+    search_res_idx_ = 0;
+    search_query_.clear();
+    search_results_.clear();
+    prev_lt_ = false;
+    prev_rt_ = false;
+    prev_search_ = false;
+#ifndef _XBOX
+    memset(prev_search_keys_, 0, sizeof(prev_search_keys_));
+#endif
     sidebar_sel_ = 0;
     sidebar_first_ = 0;
     settings_open_ = false;
@@ -854,6 +877,8 @@ void PosterWall::Init(IDirect3DDevice9* device, int category, int page,
     state_scans_ = state_probes_ = 0;
     ResetStateIndex();
     LoadConfig();
+    LoadShaderPresets();
+    SyncShaderIndex();
     LoadFavorites();
     ui_audio_.Init(asset_dir_, ui_sound_enabled_ != 0, headless_audio_ || (device == NULL));
     OfflineIndex::Instance().Load(asset_dir_ + "assets\\db\\games_index.dat");
@@ -970,7 +995,28 @@ void PosterWall::ApplyReturnContext(const LaunchContext& ctx)
     int ret_aspect = NormalizeAspectRatioMode((int)ctx.aspect_ratio);
     int ret_scan = (ctx.scanlines_enabled == 1) ? 1 : 0;
     if (ret_aspect != aspect_ratio_) { aspect_ratio_ = ret_aspect; cfg_changed = true; }
-    if (ret_scan != scanlines_enabled_) { scanlines_enabled_ = ret_scan; cfg_changed = true; }
+    if (ctx.shader_id[0] != '\0')
+    {
+        char sid[sizeof(ctx.shader_id) + 1];
+        memcpy(sid, ctx.shader_id, sizeof(ctx.shader_id));
+        sid[sizeof(ctx.shader_id)] = '\0';
+        std::string ret_shader(sid);
+        if (ret_shader != shader_id_)
+        {
+            shader_id_ = ret_shader;
+            SyncShaderIndex();
+            cfg_changed = true;
+        }
+        int new_scan = (shader_id_ == "04-scanlines") ? 1 : 0;
+        if (new_scan != scanlines_enabled_) { scanlines_enabled_ = new_scan; cfg_changed = true; }
+    }
+    else if (ret_scan != scanlines_enabled_)
+    {
+        scanlines_enabled_ = ret_scan;
+        shader_id_ = (scanlines_enabled_ == 1) ? "04-scanlines" : "01-sharp-bilinear";
+        SyncShaderIndex();
+        cfg_changed = true;
+    }
     if (cfg_changed)
         SaveConfig();
 
@@ -1403,6 +1449,8 @@ void PosterWall::LoadConfig()
             aspect_ratio_ = NormalizeAspectRatioMode(atoi(val.c_str()));
         else if (key == "scanlines_enabled")
             scanlines_enabled_ = (atoi(val.c_str()) == 1) ? 1 : 0;
+        else if (key == "shader_id")
+            shader_id_ = val;
         else if (key == "ui_sound_enabled")
             ui_sound_enabled_ = (atoi(val.c_str()) == 0) ? 0 : 1;
         else if (key.compare(0, 7, "recent_") == 0 && key != "recent_count")
@@ -1457,6 +1505,8 @@ void PosterWall::SaveConfig()
     fprintf(fp, "ui_language=%s\n", (language_ == 0) ? "zh_CN" : "en_US");
     fprintf(fp, "aspect_ratio=%d\n", aspect_ratio_);
     fprintf(fp, "scanlines_enabled=%d\n", scanlines_enabled_);
+    if (!shader_id_.empty())
+        fprintf(fp, "shader_id=%s\n", shader_id_.c_str());
     fprintf(fp, "ui_sound_enabled=%d\n", ui_sound_enabled_);
     fprintf(fp, "recent_count=%d\n", (int)recent_games_.size());
     for (size_t i = 0; i < recent_games_.size(); ++i)
@@ -1739,6 +1789,9 @@ void PosterWall::PollInput()
     bool save_edge = in.save && !prev_save_;
     bool lb_edge = in.lb && !prev_lb_;
     bool rb_edge = in.rb && !prev_rb_;
+    bool lt_edge = in.lt && !prev_lt_;
+    bool rt_edge = in.rt && !prev_rt_;
+    bool search_edge = in.search && !prev_search_;
     bool lang_edge = in.lang && !prev_lang_;
     bool quit_edge = in.quit && !prev_quit_;
     bool up_edge = in.up && !prev_up_;
@@ -1754,6 +1807,9 @@ void PosterWall::PollInput()
     prev_save_ = in.save;
     prev_lb_ = in.lb;
     prev_rb_ = in.rb;
+    prev_lt_ = in.lt;
+    prev_rt_ = in.rt;
+    prev_search_ = in.search;
     prev_lang_ = in.lang;
     prev_quit_ = in.quit;
     prev_refresh_ = combo_refresh;
@@ -1828,12 +1884,18 @@ void PosterWall::PollInput()
             else if (settings_sel_ == 2)
             {
                 ui_audio_.PlaySfx(UI_SFX_CONFIRM);
-                scanlines_enabled_ = (scanlines_enabled_ == 0) ? 1 : 0;
-                SaveConfig();
-                toast_ = (scanlines_enabled_ == 1)
-                    ? T("怀旧扫描线：开启", "Scanlines: ON")
-                    : T("怀旧扫描线：关闭", "Scanlines: OFF");
-                toast_timer_ = 1.6f;
+                if (!shaders_.empty())
+                {
+                    int step = left_edge ? -1 : 1;
+                    int n = (int)shaders_.size();
+                    shader_idx_ = (shader_idx_ + step) % n;
+                    if (shader_idx_ < 0) shader_idx_ += n;
+                    shader_id_ = shaders_[shader_idx_].id;
+                    scanlines_enabled_ = (shader_id_ == "04-scanlines") ? 1 : 0;
+                    SaveConfig();
+                    toast_ = std::string(T("画面滤镜：", "Filter: ")) + CurrentShaderLabel();
+                    toast_timer_ = 1.6f;
+                }
             }
             else if (settings_sel_ == 3)
             {
@@ -1910,9 +1972,286 @@ void PosterWall::PollInput()
         return;
     }
 
+    if (search_open_)
+    {
+        /* PC 端在搜索浮层打开时支持物理键盘直接输入 A-Z / 0-9 / Backspace，
+           并屏蔽 WASD / B / X / Y / F 等字母键的菜单快捷键避免打字误触发。 */
+        bool pc_typed = false;
+#ifndef _XBOX
+        for (int k = 0; k < 26; ++k)
+        {
+            bool down = KeyDown('A' + k);
+            if (down && !prev_search_keys_[k])
+            {
+                if (search_query_.size() < 16)
+                {
+                    search_query_.push_back((char)('A' + k));
+                    RebuildSearchResults();
+                    ui_audio_.PlaySfx(UI_SFX_CONFIRM);
+                }
+                pc_typed = true;
+            }
+            prev_search_keys_[k] = down;
+        }
+        for (int k = 0; k < 10; ++k)
+        {
+            bool down = KeyDown('0' + k);
+            if (down && !prev_search_keys_[26 + k])
+            {
+                if (search_query_.size() < 16)
+                {
+                    search_query_.push_back((char)('0' + k));
+                    RebuildSearchResults();
+                    ui_audio_.PlaySfx(UI_SFX_CONFIRM);
+                }
+                pc_typed = true;
+            }
+            prev_search_keys_[26 + k] = down;
+        }
+        {
+            bool bs = KeyDown(VK_BACK);
+            if (bs && !prev_search_keys_[36])
+            {
+                if (!search_query_.empty())
+                {
+                    search_query_.erase(search_query_.size() - 1);
+                    RebuildSearchResults();
+                    ui_audio_.PlaySfx(UI_SFX_BACK);
+                }
+                pc_typed = true;
+            }
+            prev_search_keys_[36] = bs;
+        }
+        if (pc_typed)
+            return;
+        /* PC 上无手柄时屏蔽字母键映射的方向/动作，只保留方向键/回车/Esc。 */
+        if (!connected)
+        {
+            if (KeyDown('W') || KeyDown('S') || KeyDown('A') || KeyDown('D'))
+            {
+                up_edge = KeyDown(VK_UP) && !prev_up_;
+                down_edge = KeyDown(VK_DOWN) && !prev_down_;
+                left_edge = KeyDown(VK_LEFT) && !prev_left_;
+                right_edge = KeyDown(VK_RIGHT) && !prev_right_;
+            }
+            if (KeyDown('B')) back_edge = false;
+            if (KeyDown('X')) favorite_edge = false;
+            if (KeyDown('Y')) save_edge = false;
+            if (KeyDown('Q')) lb_edge = false;
+            if (KeyDown('E')) rb_edge = false;
+        }
+#endif
+        if (quit_edge || (back_edge && !search_in_results_))
+        {
+            ui_audio_.PlaySfx(UI_SFX_BACK);
+            search_open_ = false;
+            return;
+        }
+        if (back_edge && search_in_results_)
+        {
+            ui_audio_.PlaySfx(UI_SFX_BACK);
+            search_in_results_ = false;
+            return;
+        }
+        if (save_edge) /* Y：切换当前分类 / 全平台 */
+        {
+            ui_audio_.PlaySfx(UI_SFX_CONFIRM);
+            search_all_systems_ = !search_all_systems_;
+            RebuildSearchResults();
+            return;
+        }
+        if (favorite_edge && !search_in_results_) /* X：快速退格 */
+        {
+            if (!search_query_.empty())
+            {
+                search_query_.erase(search_query_.size() - 1);
+                RebuildSearchResults();
+                ui_audio_.PlaySfx(UI_SFX_BACK);
+            }
+            return;
+        }
+        if (search_in_results_)
+        {
+            const int n = (int)search_results_.size();
+            if (n <= 0)
+            {
+                search_in_results_ = false;
+                return;
+            }
+            if (left_edge)
+            {
+                ui_audio_.PlaySfx(UI_SFX_MOVE);
+                search_in_results_ = false;
+            }
+            else if (up_edge && search_res_idx_ > 0)
+            {
+                search_res_idx_ -= 1;
+                ui_audio_.PlaySfx(UI_SFX_MOVE);
+            }
+            else if (down_edge && search_res_idx_ + 1 < n)
+            {
+                search_res_idx_ += 1;
+                ui_audio_.PlaySfx(UI_SFX_MOVE);
+            }
+            else if (lb_edge)
+            {
+                search_res_idx_ -= 7;
+                if (search_res_idx_ < 0) search_res_idx_ = 0;
+                ui_audio_.PlaySfx(UI_SFX_MOVE);
+            }
+            else if (rb_edge)
+            {
+                search_res_idx_ += 7;
+                if (search_res_idx_ >= n) search_res_idx_ = n - 1;
+                ui_audio_.PlaySfx(UI_SFX_MOVE);
+            }
+            else if (accept_edge)
+            {
+                const SearchMatch chosen = search_results_[search_res_idx_];
+                search_open_ = false;
+                LaunchRom(chosen.sys, chosen.full_path, 0xFF);
+            }
+            return;
+        }
+
+        /* 左侧 6x6 字母数字软键盘（0..35）+ 底排 3 个操作键（36=退格, 37=清空, 38=范围）。 */
+        if (rb_edge && !search_results_.empty())
+        {
+            ui_audio_.PlaySfx(UI_SFX_MOVE);
+            search_in_results_ = true;
+            return;
+        }
+        if (left_edge)
+        {
+            if (search_kb_idx_ < 36)
+            {
+                int col = search_kb_idx_ % 6;
+                if (col > 0) { search_kb_idx_ -= 1; ui_audio_.PlaySfx(UI_SFX_MOVE); }
+            }
+            else if (search_kb_idx_ > 36)
+            {
+                search_kb_idx_ -= 1;
+                ui_audio_.PlaySfx(UI_SFX_MOVE);
+            }
+        }
+        else if (right_edge)
+        {
+            if (search_kb_idx_ < 36)
+            {
+                int col = search_kb_idx_ % 6;
+                if (col < 5) { search_kb_idx_ += 1; ui_audio_.PlaySfx(UI_SFX_MOVE); }
+                else if (!search_results_.empty()) { search_in_results_ = true; ui_audio_.PlaySfx(UI_SFX_MOVE); }
+            }
+            else if (search_kb_idx_ < 38)
+            {
+                search_kb_idx_ += 1;
+                ui_audio_.PlaySfx(UI_SFX_MOVE);
+            }
+            else if (!search_results_.empty())
+            {
+                search_in_results_ = true;
+                ui_audio_.PlaySfx(UI_SFX_MOVE);
+            }
+        }
+        else if (up_edge)
+        {
+            if (search_kb_idx_ >= 36)
+            {
+                search_kb_idx_ = 30 + (search_kb_idx_ - 36) * 2;
+                ui_audio_.PlaySfx(UI_SFX_MOVE);
+            }
+            else if (search_kb_idx_ >= 6)
+            {
+                search_kb_idx_ -= 6;
+                ui_audio_.PlaySfx(UI_SFX_MOVE);
+            }
+        }
+        else if (down_edge)
+        {
+            if (search_kb_idx_ < 30)
+            {
+                search_kb_idx_ += 6;
+                ui_audio_.PlaySfx(UI_SFX_MOVE);
+            }
+            else if (search_kb_idx_ < 36)
+            {
+                int col = search_kb_idx_ % 6;
+                search_kb_idx_ = 36 + (col / 2);
+                ui_audio_.PlaySfx(UI_SFX_MOVE);
+            }
+        }
+        else if (accept_edge)
+        {
+            if (search_kb_idx_ < 36)
+            {
+                static const char kKbChars[37] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+                if (search_query_.size() < 16)
+                {
+                    search_query_.push_back(kKbChars[search_kb_idx_]);
+                    RebuildSearchResults();
+                    ui_audio_.PlaySfx(UI_SFX_CONFIRM);
+                }
+            }
+            else if (search_kb_idx_ == 36)
+            {
+                if (!search_query_.empty())
+                {
+                    search_query_.erase(search_query_.size() - 1);
+                    RebuildSearchResults();
+                    ui_audio_.PlaySfx(UI_SFX_BACK);
+                }
+            }
+            else if (search_kb_idx_ == 37)
+            {
+                if (!search_query_.empty())
+                {
+                    search_query_.clear();
+                    RebuildSearchResults();
+                    ui_audio_.PlaySfx(UI_SFX_BACK);
+                }
+            }
+            else if (search_kb_idx_ == 38)
+            {
+                search_all_systems_ = !search_all_systems_;
+                RebuildSearchResults();
+                ui_audio_.PlaySfx(UI_SFX_CONFIRM);
+            }
+        }
+        return;
+    }
+
     if (quit_edge)
     {
         exit_ = true;
+        return;
+    }
+
+    if (search_edge)
+    {
+        ui_audio_.PlaySfx(UI_SFX_CONFIRM);
+        OpenSearchOverlay();
+        return;
+    }
+
+    if (!in_sidebar_ && (lt_edge || rt_edge) && page_count_ > 1)
+    {
+        int step = (page_count_ >= 6) ? 5 : 1;
+        int target_page = page_ + (rt_edge ? step : -step);
+        if (target_page < 0) target_page = 0;
+        if (target_page >= page_count_) target_page = page_count_ - 1;
+        if (target_page != page_)
+        {
+            page_ = target_page;
+            focus_ = 0;
+            BuildPage();
+            ui_audio_.PlaySfx(UI_SFX_MOVE);
+            char pbuf[48];
+            _snprintf(pbuf, sizeof(pbuf) - 1, T("第 %d / %d 页", "Page %d / %d"),
+                      page_ + 1, page_count_);
+            pbuf[sizeof(pbuf) - 1] = '\0';
+            toast_ = pbuf;
+            toast_timer_ = 1.0f;
+        }
         return;
     }
 
@@ -2035,20 +2374,23 @@ void PosterWall::TriggerLaunch(uint8_t auto_load_slot)
     const DisplayCard& card = FocusedCard();
     if (!card.has_rom)
         return;
+    LaunchRom(card.sys, card.full_path, auto_load_slot);
+}
 
-    FILE* rom_file = fopen(card.full_path.c_str(), "rb");
+void PosterWall::LaunchRom(SystemKey launch_sys, const std::string& launch_path,
+                           uint8_t auto_load_slot)
+{
+    FILE* rom_file = fopen(launch_path.c_str(), "rb");
     if (!rom_file)
     {
         ui_audio_.PlaySfx(UI_SFX_BACK);
         toast_ = T("启动失败：ROM 不存在", "Launch failed: ROM missing");
         toast_timer_ = 2.0f;
-        LJLog(LOG_LEVEL_ERROR, "rom missing", "%s", card.full_path.c_str());
+        LJLog(LOG_LEVEL_ERROR, "rom missing", "%s", launch_path.c_str());
         return;
     }
 
     fclose(rom_file);
-    const SystemKey launch_sys = card.sys;
-    const std::string launch_path = card.full_path;
     const char* core_name = PlatformForSys(launch_sys).core_key;
 
     LaunchContext ctx;
@@ -2066,6 +2408,11 @@ void PosterWall::TriggerLaunch(uint8_t auto_load_slot)
     ctx.lang_code[sizeof(ctx.lang_code) - 1] = '\0';
     ctx.aspect_ratio = (uint8_t)NormalizeAspectRatioMode(aspect_ratio_);
     ctx.scanlines_enabled = (scanlines_enabled_ == 1) ? 1 : 0;
+    if (!shader_id_.empty())
+    {
+        strncpy(ctx.shader_id, shader_id_.c_str(), sizeof(ctx.shader_id) - 1);
+        ctx.shader_id[sizeof(ctx.shader_id) - 1] = '\0';
+    }
     ctx.auto_load_slot = auto_load_slot;
     ctx.last_category_idx = category_;
     ctx.last_game_page = page_;
@@ -2107,7 +2454,7 @@ void PosterWall::TriggerLaunch(uint8_t auto_load_slot)
 #endif
     if (diagnostics_)
         printf("[dump-launch] core=%s rom=%s lang=%s ok=%d\n",
-               core_path.c_str(), card.full_path.c_str(),
+               core_path.c_str(), launch_path.c_str(),
                (language_ == 0) ? "zh_CN" : "en_US", ok ? 1 : 0);
 
 #ifndef _XBOX
@@ -2622,8 +2969,8 @@ void PosterWall::RenderHints(D3D9Canvas& canvas)
                         DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     }
 
-    const char* status_text = T("LB/RB 分类   LB+RB 刷新",
-                                "LB/RB System   LB+RB Refresh");
+    const char* status_text = T("LB/RB 分类  LT/RT 快翻  Start 搜索  LB+RB 刷新",
+                                "LB/RB Sys  LT/RT Jump  Start Search  LB+RB Refresh");
     RECT status_rect = { (LONG)kGridX, 656, (LONG)(panel_x - 16.0f), 700 };
     canvas.DrawText(20, status_text, status_rect, kColorTextMuted,
                     DT_LEFT | DT_VCENTER | DT_SINGLELINE);
@@ -3032,16 +3379,17 @@ void PosterWall::RenderSettings(D3D9Canvas& canvas)
     const char* item_texts[7];
     item_texts[0] = T("界面语言", "Language");
     item_texts[1] = T("默认画面比例", "Default Aspect Ratio");
-    item_texts[2] = T("怀旧扫描线", "Retro Scanlines");
+    item_texts[2] = T("画面滤镜", "Video Filter");
     item_texts[3] = T("界面音效", "UI Sound");
     item_texts[4] = guide_item.c_str();
     item_texts[5] = T("刷新游戏列表", "Refresh game list");
     item_texts[6] = T("返回海报墙", "Back to poster wall");
 
+    std::string filter_val = std::string("< ") + CurrentShaderLabel() + " >";
     const char* item_values[7];
     item_values[0] = (language_ == 0) ? "简体中文" : "English";
     item_values[1] = AspectModeLabel(aspect_ratio_, language_);
-    item_values[2] = (scanlines_enabled_ == 1) ? T("开启", "ON") : T("关闭", "OFF");
+    item_values[2] = filter_val.c_str();
     item_values[3] = (ui_sound_enabled_ == 1) ? T("开启", "ON") : T("关闭", "OFF");
     item_values[4] = T("A 查看", "A View");
     item_values[5] = T("A 确认", "A OK");
@@ -3171,6 +3519,384 @@ void PosterWall::RenderShapeProbe(D3D9Canvas& canvas)
                            D3DCOLOR_ARGB(255, 80, 80, 160));
 }
 
+void PosterWall::LoadShaderPresets()
+{
+    shaders_.clear();
+
+    struct KnownName { const char* id; const char* zh; const char* en; };
+    static const KnownName kKnown[] = {
+        { "00-nearest",        "最近邻 (原始)", "Nearest" },
+        { "01-sharp-bilinear", "锐利双线性",    "Sharp Bilinear" },
+        { "02-bilinear",       "双线性平滑",    "Bilinear" },
+        { "03-lcd-grid",       "LCD 点阵",      "LCD3X" },
+        { "04-scanlines",      "怀旧扫描线",    "Scanlines" },
+        { "05-crt-geom",       "CRT 曲面",      "CRT Geom" },
+        { "06-crt-lottes",     "CRT Lottes",    "CRT Lottes" },
+        { "07-crt-easymode",   "CRT EasyMode",  "CRT EasyMode" },
+        { "08-hq2x",           "HQ2x",          "HQ2x" },
+        { "09-hq3x",           "HQ3x",          "HQ3x" },
+        { "10-hq4x",           "HQ4x",          "HQ4x" },
+        { "11-xbr-lv2-fast",   "xBR Fast",      "xBR Fast" },
+        { "12-5xbr-hyllian",   "5xBR Hyllian",  "5xBR Hyllian" },
+        { "13-super-2xsai",    "Super 2xSaI",   "Super 2xSaI" },
+        { "14-2xsai",          "2xSaI",         "2xSaI" },
+        { "15-super-eagle",    "Super Eagle",   "Super Eagle" },
+        { "16-scale2x",        "Scale2x / EPX", "Scale2x / EPX" }
+    };
+    const size_t known_count = sizeof(kKnown) / sizeof(kKnown[0]);
+
+    std::string dir = asset_dir_ + "assets\\shaders\\";
+    std::string pattern = dir + "*.hlslp";
+    WIN32_FIND_DATAA fd;
+    HANDLE hFind = FindFirstFileA(pattern.c_str(), &fd);
+    if (hFind != INVALID_HANDLE_VALUE)
+    {
+        do
+        {
+            if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0)
+                continue;
+            std::string fname(fd.cFileName);
+            if (fname.size() <= 6)
+                continue;
+            std::string ext = fname.substr(fname.size() - 6);
+            for (size_t i = 0; i < ext.size(); ++i)
+                ext[i] = (char)tolower((unsigned char)ext[i]);
+            if (ext != ".hlslp")
+                continue;
+
+            ShaderPresetItem item;
+            item.id = fname.substr(0, fname.size() - 6);
+
+            bool matched = false;
+            for (size_t k = 0; k < known_count; ++k)
+            {
+                if (item.id == kKnown[k].id)
+                {
+                    item.label_zh = kKnown[k].zh;
+                    item.label_en = kKnown[k].en;
+                    matched = true;
+                    break;
+                }
+            }
+            if (!matched)
+            {
+                std::string label;
+                FILE* fp = fopen((dir + fname).c_str(), "rb");
+                if (fp != NULL)
+                {
+                    char line[256];
+                    while (fgets(line, sizeof(line), fp) != NULL)
+                    {
+                        if (strncmp(line, "salvia_label", 12) == 0 && line[12] != '_')
+                        {
+                            char* eq = strchr(line, '=');
+                            if (eq != NULL)
+                            {
+                                label = eq + 1;
+                                while (!label.empty() && (label[0] == ' ' || label[0] == '\t' || label[0] == '"'))
+                                    label.erase(0, 1);
+                                while (!label.empty() && (label[label.size() - 1] == '\r' || label[label.size() - 1] == '\n' ||
+                                                          label[label.size() - 1] == ' ' || label[label.size() - 1] == '"'))
+                                    label.erase(label.size() - 1);
+                            }
+                            break;
+                        }
+                    }
+                    fclose(fp);
+                }
+                if (label.empty()) label = item.id;
+                item.label_zh = label;
+                item.label_en = label;
+            }
+            shaders_.push_back(item);
+        } while (FindNextFileA(hFind, &fd));
+        FindClose(hFind);
+    }
+
+    if (shaders_.empty())
+    {
+        for (size_t k = 0; k < 5; ++k)
+        {
+            ShaderPresetItem item;
+            item.id = kKnown[k].id;
+            item.label_zh = kKnown[k].zh;
+            item.label_en = kKnown[k].en;
+            shaders_.push_back(item);
+        }
+    }
+    std::sort(shaders_.begin(), shaders_.end());
+}
+
+void PosterWall::SyncShaderIndex()
+{
+    if (shaders_.empty())
+    {
+        shader_idx_ = 0;
+        return;
+    }
+    std::string wanted = shader_id_;
+    if (wanted.empty())
+        wanted = (scanlines_enabled_ == 1) ? "04-scanlines" : "01-sharp-bilinear";
+
+    int found = -1;
+    for (size_t i = 0; i < shaders_.size(); ++i)
+    {
+        if (shaders_[i].id == wanted)
+        {
+            found = (int)i;
+            break;
+        }
+    }
+    if (found < 0)
+    {
+        for (size_t i = 0; i < shaders_.size(); ++i)
+        {
+            if (shaders_[i].id == "01-sharp-bilinear")
+            {
+                found = (int)i;
+                break;
+            }
+        }
+    }
+    if (found < 0) found = 0;
+    shader_idx_ = found;
+    shader_id_ = shaders_[shader_idx_].id;
+    scanlines_enabled_ = (shader_id_ == "04-scanlines") ? 1 : 0;
+}
+
+const char* PosterWall::CurrentShaderLabel() const
+{
+    if (shader_idx_ >= 0 && shader_idx_ < (int)shaders_.size())
+        return (language_ == 0) ? shaders_[shader_idx_].label_zh.c_str()
+                                : shaders_[shader_idx_].label_en.c_str();
+    return (language_ == 0) ? "锐利双线性" : "Sharp Bilinear";
+}
+
+void PosterWall::OpenSearchOverlay()
+{
+    search_open_ = true;
+    search_in_results_ = false;
+    search_kb_idx_ = 0;
+    search_res_idx_ = 0;
+    /* 若当前在“收藏”或“最近游玩”，默认切到全平台搜索更直观。 */
+    if (category_ >= kPlatformCount)
+        search_all_systems_ = true;
+#ifndef _XBOX
+    memset(prev_search_keys_, 0, sizeof(prev_search_keys_));
+    /* 吃掉刚按下的 'F'，避免打开搜索框瞬间自动打入一个 F。 */
+    prev_search_keys_['F' - 'A'] = KeyDown('F');
+#endif
+    RebuildSearchResults();
+}
+
+void PosterWall::RebuildSearchResults()
+{
+    search_results_.clear();
+    search_res_idx_ = 0;
+
+    int start_sys = 0;
+    int end_sys = kPlatformCount;
+    if (!search_all_systems_ && category_ >= 0 && category_ < kPlatformCount)
+    {
+        start_sys = category_;
+        end_sys = category_ + 1;
+    }
+
+    for (int c = start_sys; c < end_sys; ++c)
+    {
+        const SystemKey sys = kPlatforms[c].sys;
+        const std::vector<RomEntry>& lib = Library(sys);
+        for (size_t i = 0; i < lib.size(); ++i)
+        {
+            const RomEntry& rom = lib[i];
+            OfflineTitle ot;
+            std::string title = rom.display_name;
+            if (OfflineIndex::Instance().Resolve(rom, &ot))
+            {
+                if (language_ == 0 && !ot.title_zh.empty()) title = ot.title_zh;
+                else if (language_ != 0 && !ot.title_en.empty()) title = ot.title_en;
+                else if (!ot.title_zh.empty()) title = ot.title_zh;
+                else if (!ot.title_en.empty()) title = ot.title_en;
+            }
+            if (LiangJHPinyin::MatchesQuery(title, rom.short_name, search_query_) ||
+                (!ot.title_zh.empty() && LiangJHPinyin::MatchesQuery(ot.title_zh, rom.short_name, search_query_)) ||
+                (!ot.title_en.empty() && LiangJHPinyin::MatchesQuery(ot.title_en, rom.short_name, search_query_)))
+            {
+                SearchMatch m;
+                m.sys = sys;
+                m.full_path = rom.full_path;
+                m.short_name = rom.short_name;
+                m.title = title;
+                search_results_.push_back(m);
+            }
+        }
+    }
+}
+
+void PosterWall::RenderSearchOverlay(D3D9Canvas& canvas)
+{
+    if (!search_open_)
+        return;
+
+    /* 暖白半透全屏面板，与设置页和存档预览视觉风格保持一致。 */
+    canvas.FillRoundedRect(0.0f, 0.0f, kScreenW, kScreenH, 0.0f,
+                           D3DCOLOR_ARGB(244, 0xF7, 0xF6, 0xF2));
+
+    RECT title_rc = { 48, 22, 520, 68 };
+    canvas.DrawText(32, T("搜索游戏（拼音首字母 / 英文）", "Search Games (Pinyin / A-Z)"),
+                    title_rc, kColorText, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+
+    std::string scope_label = search_all_systems_
+        ? T("范围：全平台 (Y 切换)", "Scope: All Systems (Y)")
+        : (std::string(T("范围：", "Scope: ")) +
+           T(Platform().name_zh, Platform().name_en) +
+           T(" (Y 切换)", " (Y)"));
+    RECT scope_rc = { 540, 24, 1232, 66 };
+    canvas.DrawText(22, scope_label.c_str(), scope_rc, kColorFocus,
+                    DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+
+    /* 搜索输入框 */
+    const float box_x = 48.0f;
+    const float box_y = 78.0f;
+    const float box_w = 540.0f;
+    const float box_h = 56.0f;
+    canvas.FillRoundedRect(box_x, box_y, box_w, box_h, 14.0f, kColorCard);
+    canvas.DrawRoundedRectOutline(box_x, box_y, box_w, box_h, 14.0f, 2.5f,
+                                  !search_in_results_ ? kColorFocus : D3DCOLOR_XRGB(0xD0, 0xCC, 0xC2));
+    std::string shown_q = search_query_.empty()
+        ? T("例：HDL 搜魂斗罗 / SJL 搜双截龙", "e.g. HDL / KOF / MARIO")
+        : (search_query_ + "_");
+    RECT q_rc = { (LONG)(box_x + 18.0f), (LONG)box_y, (LONG)(box_x + box_w - 18.0f), (LONG)(box_y + box_h) };
+    canvas.DrawText(24, shown_q.c_str(), q_rc,
+                    search_query_.empty() ? kColorTextMuted : kColorText,
+                    DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+
+    /* 左侧 6x6 A-Z / 0-9 软键盘 + 底排 3 个功能键 */
+    static const char kKbChars[37] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    const float kb_x0 = 48.0f;
+    const float kb_y0 = 152.0f;
+    const float key_w = 82.0f;
+    const float key_h = 62.0f;
+    const float gap = 9.0f;
+
+    for (int i = 0; i < 36; ++i)
+    {
+        int row = i / 6;
+        int col = i % 6;
+        float kx = kb_x0 + col * (key_w + gap);
+        float ky = kb_y0 + row * (key_h + gap);
+        bool sel = (!search_in_results_ && search_kb_idx_ == i);
+
+        canvas.FillRoundedRect(kx, ky, key_w, key_h, 12.0f,
+                               sel ? kColorFocus : kColorCard);
+        if (!sel)
+            canvas.DrawRoundedRectOutline(kx, ky, key_w, key_h, 12.0f, 1.5f,
+                                          D3DCOLOR_XRGB(0xDC, 0xD8, 0xCF));
+        char ch[2] = { kKbChars[i], '\0' };
+        RECT kr = { (LONG)kx, (LONG)ky, (LONG)(kx + key_w), (LONG)(ky + key_h) };
+        canvas.DrawText(26, ch, kr, sel ? D3DCOLOR_XRGB(0xFF, 0xFF, 0xFF) : kColorText,
+                        DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    }
+
+    const char* act_labels[3] = {
+        T("退格", "Del"),
+        T("清空", "Clear"),
+        search_all_systems_ ? T("切当前", "This Sys") : T("切全平台", "All Sys")
+    };
+    const float act_w = (540.0f - gap * 2.0f) / 3.0f;
+    const float act_y = kb_y0 + 6.0f * (key_h + gap) + 4.0f;
+    for (int a = 0; a < 3; ++a)
+    {
+        float ax = kb_x0 + a * (act_w + gap);
+        bool sel = (!search_in_results_ && search_kb_idx_ == 36 + a);
+        canvas.FillRoundedRect(ax, act_y, act_w, 54.0f, 12.0f,
+                               sel ? kColorFocus : kColorCard);
+        if (!sel)
+            canvas.DrawRoundedRectOutline(ax, act_y, act_w, 54.0f, 12.0f, 1.5f,
+                                          D3DCOLOR_XRGB(0xDC, 0xD8, 0xCF));
+        RECT ar = { (LONG)ax, (LONG)act_y, (LONG)(ax + act_w), (LONG)(act_y + 54.0f) };
+        canvas.DrawText(22, act_labels[a], ar,
+                        sel ? D3DCOLOR_XRGB(0xFF, 0xFF, 0xFF) : kColorText,
+                        DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    }
+
+    /* 右侧实时匹配结果列表 */
+    const float res_x = 616.0f;
+    const float res_y = 78.0f;
+    const float res_w = 616.0f;
+    const float res_h = 562.0f;
+    canvas.FillRoundedRect(res_x, res_y, res_w, res_h, 16.0f, kColorCard);
+    canvas.DrawRoundedRectOutline(res_x, res_y, res_w, res_h, 16.0f, 2.0f,
+                                  search_in_results_ ? kColorFocus : D3DCOLOR_XRGB(0xDC, 0xD8, 0xCF));
+
+    char count_buf[64];
+    _snprintf(count_buf, sizeof(count_buf) - 1,
+              T("匹配结果：共 %d 款", "Matches: %d"), (int)search_results_.size());
+    count_buf[sizeof(count_buf) - 1] = '\0';
+    RECT cnt_rc = { (LONG)(res_x + 20.0f), (LONG)(res_y + 12.0f),
+                    (LONG)(res_x + res_w - 20.0f), (LONG)(res_y + 48.0f) };
+    canvas.DrawText(22, count_buf, cnt_rc, kColorTextMuted, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+
+    if (search_results_.empty())
+    {
+        RECT empty_rc = { (LONG)res_x, (LONG)(res_y + 160.0f), (LONG)(res_x + res_w), (LONG)(res_y + 240.0f) };
+        canvas.DrawText(24, T("没有找到匹配的游戏", "No matching games found"),
+                        empty_rc, kColorTextMuted, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    }
+    else
+    {
+        const int visible = 7;
+        const int total = (int)search_results_.size();
+        int start = 0;
+        if (search_res_idx_ >= visible)
+            start = search_res_idx_ - visible + 1;
+        if (start > total - visible)
+            start = total - visible;
+        if (start < 0) start = 0;
+
+        for (int r = 0; r < visible && (start + r) < total; ++r)
+        {
+            const int idx = start + r;
+            const SearchMatch& m = search_results_[idx];
+            const float iy = res_y + 56.0f + r * 68.0f;
+            const float ix = res_x + 16.0f;
+            const float iw = res_w - 32.0f;
+            const float ih = 58.0f;
+            const bool sel = (search_in_results_ && idx == search_res_idx_);
+
+            canvas.FillRoundedRect(ix, iy, iw, ih, 12.0f,
+                                   sel ? D3DCOLOR_XRGB(0xE8, 0xF5, 0xE8)
+                                       : D3DCOLOR_XRGB(0xF6, 0xF5, 0xF1));
+            if (sel)
+                canvas.DrawRoundedRectOutline(ix, iy, iw, ih, 12.0f, 3.0f, kColorFocus);
+
+            /* 平台短标签 */
+            const SystemPlatformSpec& pspec = PlatformForSys(m.sys);
+            canvas.FillRoundedRect(ix + 10.0f, iy + 12.0f, 84.0f, 34.0f, 8.0f,
+                                   sel ? kColorFocus : D3DCOLOR_XRGB(0xE0, 0xDD, 0xD5));
+            RECT tag_rc = { (LONG)(ix + 10.0f), (LONG)(iy + 12.0f),
+                            (LONG)(ix + 94.0f), (LONG)(iy + 46.0f) };
+            canvas.DrawText(18, T(pspec.name_zh, pspec.name_en), tag_rc,
+                            sel ? D3DCOLOR_XRGB(0xFF, 0xFF, 0xFF) : kColorText,
+                            DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+
+            std::string shown_title = TruncateTitleByWidth(m.title, 1550);
+            RECT tr = { (LONG)(ix + 106.0f), (LONG)iy, (LONG)(ix + iw - 14.0f), (LONG)(iy + ih) };
+            canvas.DrawText(22, shown_title.c_str(), tr, kColorText,
+                            DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        }
+    }
+
+    RECT hint_rc = { 48, 656, 1232, 700 };
+    canvas.DrawText(20,
+                    search_in_results_
+                        ? T("A 直接启动    LB/RB 翻页    左/B 返回键盘",
+                            "A Launch    LB/RB Page    Left/B Back to Keyboard")
+                        : T("A 输入    X 退格    Y 切换范围    RB 选右侧结果    B 关闭（PC 可直接打字）",
+                            "A Type   X Del   Y Scope   RB Pick Match   B Close (PC: type directly)"),
+                    hint_rc, kColorTextMuted, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+}
+
 void PosterWall::Render(D3D9Canvas& canvas)
 {
     if (shape_probe_)
@@ -3184,6 +3910,7 @@ void PosterWall::Render(D3D9Canvas& canvas)
     RenderCards(canvas);
     RenderHints(canvas);
     RenderSettings(canvas);
+    RenderSearchOverlay(canvas);
     RenderSavePanel(canvas);
     RenderToast(canvas);
     RenderExitConfirm(canvas);

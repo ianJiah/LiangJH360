@@ -2332,6 +2332,7 @@ static bool retro_load_game_common()
 	}
 	else
 	{
+		HandleMessage(RETRO_LOG_ERROR, "[FBNeo] Game driver not found for %s\n", g_driver_name);
 		const char* s1 = RETRO_ERROR_MESSAGES_09;
 		const char* s2 = "\n";
 		const char* s3 = RETRO_ERROR_MESSAGES_07;

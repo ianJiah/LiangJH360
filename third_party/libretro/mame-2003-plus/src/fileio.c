@@ -169,7 +169,24 @@ File I/O
 
 int osd_get_path_count(int pathtype)
 {
+	if (pathtype == FILETYPE_ROM && options.libretro_system_path != NULL &&
+	    options.libretro_system_path[0] != '\0')
+		return 3;
 	return 1;
+}
+
+static void osd_get_path_indexed(int pathtype, int pathindex, char* path)
+{
+	if (pathtype == FILETYPE_ROM && pathindex > 0 &&
+	    options.libretro_system_path != NULL && options.libretro_system_path[0] != '\0')
+	{
+		if (pathindex == 1)
+			snprintf(path, PATH_MAX_LENGTH, "%s%c%s", options.libretro_system_path, PATH_DEFAULT_SLASH_C(), APPNAME);
+		else
+			snprintf(path, PATH_MAX_LENGTH, "%s", options.libretro_system_path);
+		return;
+	}
+	osd_get_path(pathtype, path);
 }
 
 /******************************************************************************
@@ -269,7 +286,7 @@ int osd_get_path_info(int pathtype, int pathindex, const char *filename)
    char buffer[PATH_MAX_LENGTH];
    char currDir[PATH_MAX_LENGTH];
 
-   osd_get_path(pathtype, currDir);
+   osd_get_path_indexed(pathtype, pathindex, currDir);
    snprintf(buffer, PATH_MAX_LENGTH, "%s%c%s", currDir, PATH_DEFAULT_SLASH_C(), filename);
 
    log_cb(RETRO_LOG_DEBUG, LOGPRE "(osd_get_path_info) buffer=  %s\n", buffer);
@@ -294,7 +311,7 @@ FILE* osd_fopen(int pathtype, int pathindex, const char *filename, const char *m
    char currDir[PATH_MAX_LENGTH]= {0};
    FILE* out;
 
-   osd_get_path(pathtype, currDir);
+   osd_get_path_indexed(pathtype, pathindex, currDir);
    snprintf(buffer, PATH_MAX_LENGTH, "%s%c%s", currDir, PATH_DEFAULT_SLASH_C(), filename);
 
    out = fopen(buffer, mode);

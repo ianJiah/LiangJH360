@@ -1,6 +1,13 @@
 #include <vector>
 #include <string>
 #include "libretro.h"
+
+#ifndef RETRO_ENVIRONMENT_GET_LOG_INTERFACE
+#define RETRO_ENVIRONMENT_GET_LOG_INTERFACE 27
+enum retro_log_level { RETRO_LOG_DEBUG = 0, RETRO_LOG_INFO, RETRO_LOG_WARN, RETRO_LOG_ERROR };
+typedef void (*retro_log_printf_t)(enum retro_log_level level, const char *fmt, ...);
+struct retro_log_callback { retro_log_printf_t log; };
+#endif
 #include "burner.h"
 #include "input/inp_keys.h"
 #include "state.h"
@@ -61,6 +68,14 @@ static retro_input_poll_t         poll_cb          = (retro_input_poll_t)       
 static retro_input_state_t        input_cb         = (retro_input_state_t)       (uintptr_t)0x1;
 static retro_audio_sample_batch_t audio_batch_cb   = (retro_audio_sample_batch_t)(uintptr_t)0x1;
 static retro_audio_sample_t       audio_cb         = (retro_audio_sample_t)      (uintptr_t)0x1;
+static retro_log_printf_t         fba_log_cb       = (retro_log_printf_t)        (uintptr_t)0x1;
+
+static void fba_log_err(const char* fmt, const char* arg)
+{
+   fprintf(stderr, fmt, arg);
+   if (fba_log_cb != NULL && fba_log_cb != (retro_log_printf_t)(uintptr_t)0x1)
+      fba_log_cb(RETRO_LOG_ERROR, fmt, arg);
+}
 
 void retro_set_video_refresh(retro_video_refresh_t cb) { 
 	video_cb = cb; 
@@ -81,6 +96,10 @@ void retro_set_input_state(retro_input_state_t cb) { input_cb = cb; }
 void retro_set_environment(retro_environment_t cb)
 {
    environ_cb = cb;
+
+   struct retro_log_callback log;
+   if (cb(RETRO_ENVIRONMENT_GET_LOG_INTERFACE, &log) && log.log)
+      fba_log_cb = log.log;
 
    static const struct retro_variable vars[] = {
       { "fba-diagnostics", "Diagnostics; disabled|enabled" },
@@ -324,7 +343,11 @@ static bool open_archive()
 	g_find_list_path.clear();
 	
 	// Check if we have said archives.
-	// Check if archives are found. These are relative to g_rom_dir.
+	// Search ROM directory first, then system\fba, system\fbneo, and system\ for shared BIOSes (neogeo.zip, pgm.zip, etc.).
+	const char* sys_dir = NULL;
+	if (environ_cb != NULL && environ_cb != (retro_environment_t)(uintptr_t)0x1)
+		environ_cb(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &sys_dir);
+
 	char *rom_name;
 	for (unsigned index = 0; index < 32; index++)
 	{
@@ -334,18 +357,41 @@ static bool open_archive()
 		fprintf(stderr, "[FBA] Archive: %s\n", rom_name);
 
 		char path[1024];
+		bool found_arc = false;
+		const char* sep =
 #ifdef _XBOX
-		snprintf(path, sizeof(path), "%s\\%s", g_rom_dir, rom_name);
+			"\\";
 #else
-		snprintf(path, sizeof(path), "%s/%s", g_rom_dir, rom_name);
+			"/";
 #endif
-
-		if (ZipOpen(path) != 0)
+		snprintf(path, sizeof(path), "%s%s%s", g_rom_dir, sep, rom_name);
+		if (ZipOpen(path) == 0)
 		{
-			fprintf(stderr, "[FBA] Failed to find archive: %s\n", path);
+			ZipClose();
+			found_arc = true;
+		}
+		else if (sys_dir != NULL && sys_dir[0] != '\0')
+		{
+			const char* subdirs[3] = { "fba", "fbneo", "" };
+			for (int s = 0; s < 3 && !found_arc; ++s)
+			{
+				if (subdirs[s][0] != '\0')
+					snprintf(path, sizeof(path), "%s%s%s%s%s", sys_dir, sep, subdirs[s], sep, rom_name);
+				else
+					snprintf(path, sizeof(path), "%s%s%s", sys_dir, sep, rom_name);
+				if (ZipOpen(path) == 0)
+				{
+					ZipClose();
+					found_arc = true;
+				}
+			}
+		}
+
+		if (!found_arc)
+		{
+			fba_log_err("[FBA] Failed to find archive: %s\n", rom_name);
 			return false;
 		}
-		ZipClose();
 
 		g_find_list_path.push_back(path);
 	}
@@ -445,7 +491,14 @@ static bool open_archive()
 			//sprintf(msg, "[FBA] ROM index %i was not found ... CRC: 0x%08x\n", i, g_find_list[i].ri.nCrc);
 			//dlog(msg);
 
+			char* miss_name = NULL;
+			BurnDrvGetRomName(&miss_name, i, 0);
 			fprintf(stderr, "[FBA] ROM index %i was not found ... CRC: 0x%08x\n", i, g_find_list[i].ri.nCrc);
+			if (fba_log_cb != NULL && fba_log_cb != (retro_log_printf_t)(uintptr_t)0x1)
+			{
+				fba_log_cb(RETRO_LOG_ERROR, "[FBA] ROM at index %u with name %s and CRC 0x%08x is required\n",
+				           i, miss_name ? miss_name : "unknown", g_find_list[i].ri.nCrc);
+			}
 
 			if(!(g_find_list[i].ri.nType & BRF_OPT)) {
 				return false;
@@ -870,7 +923,10 @@ bool retro_load_game(const struct retro_game_info *info)
       retval = true;
    }
    else
-      fprintf(stderr, "[FBA] Cannot find driver.\n");
+   {
+      fba_log_err("[FBA] Cannot find driver: %s\n", basename);
+      return false;
+   }
 
    InpDIPSWInit();
 
@@ -881,7 +937,7 @@ bool retro_load_game(const struct retro_game_info *info)
 
 bool retro_load_game_special(unsigned, const struct retro_game_info*, size_t) { return false; }
 
-void retro_unload_game(void) { retro_cheat_reset(); }
+void retro_unload_game(void) { if (driver_inited) retro_cheat_reset(); }
 
 unsigned retro_get_region() { return RETRO_REGION_NTSC; }
 

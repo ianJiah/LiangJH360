@@ -1,0 +1,10 @@
+# 2xSaI (Kreed) - single-pass HLSL ps_3_0 pixel-art smoother.
+
+shaders = "1"
+shader0 = "14-2xsai.hlsl"
+filter_linear0 = "false"
+wrap_mode0 = "clamp_to_edge"
+salvia_precision0 = "half"
+
+salvia_label = "2xSaI"
+salvia_label_key = "menu.video.shader14"

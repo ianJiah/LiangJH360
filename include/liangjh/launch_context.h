@@ -44,7 +44,8 @@ struct LaunchContext
     int32_t  last_category_idx; /* 返回主界面时恢复的左侧分类索引 */
     int32_t  last_game_page;    /* 返回主界面时恢复的页码 */
     int32_t  last_game_slot;    /* 返回主界面时恢复的卡片位置（0~7） */
-    uint8_t  padding[220];      /* 补齐至 512 字节固定长度 */
+    char     shader_id[48];     /* GPU 滤镜预设 ID，如 "13-super-2xsai"；为空时回退 scanlines_enabled */
+    uint8_t  padding[172];      /* 补齐至 512 字节固定长度 */
 };
 #pragma pack(pop)
 

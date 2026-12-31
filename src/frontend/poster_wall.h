@@ -116,6 +116,28 @@ private:
     void MoveFocus(int dx, int dy);
     void PollInput();
     void TriggerLaunch(uint8_t auto_load_slot = 0xFF);
+    void LaunchRom(SystemKey launch_sys, const std::string& launch_path, uint8_t auto_load_slot = 0xFF);
+
+    struct ShaderPresetItem
+    {
+        std::string id;
+        std::string label_zh;
+        std::string label_en;
+        bool operator<(const ShaderPresetItem& o) const { return id < o.id; }
+    };
+    struct SearchMatch
+    {
+        SystemKey   sys;
+        std::string full_path;
+        std::string short_name;
+        std::string title;
+    };
+    void LoadShaderPresets();
+    void SyncShaderIndex();
+    const char* CurrentShaderLabel() const;
+    void OpenSearchOverlay();
+    void RebuildSearchResults();
+    void RenderSearchOverlay(D3D9Canvas& canvas);
 
     void RenderHeader(D3D9Canvas& canvas);
     void RenderSidebar(D3D9Canvas& canvas);
@@ -160,8 +182,21 @@ private:
     int         page_count_;
     int         language_;   /* 0 = zh_CN, 1 = en_US */
     int         aspect_ratio_;      /* AspectRatioMode: 0=4:3, 1=铺满全屏, 2=16:9, 3=3:2 */
-    int         scanlines_enabled_; /* 0 = 关, 1 = 开 */
+    int         scanlines_enabled_; /* 0 = 关, 1 = 开（兼容旧版 cfg） */
+    std::string shader_id_;         /* 当前选中的 GPU 滤镜预设 ID */
+    int         shader_idx_;        /* 在 shaders_ 列表中的索引 */
+    std::vector<ShaderPresetItem> shaders_;
     int         ui_sound_enabled_;  /* 0 = 关, 1 = 开 */
+    bool        search_open_;       /* 拼音/字母游戏搜索浮层 */
+    bool        search_all_systems_;/* true = 全平台搜索, false = 当前平台 */
+    bool        search_in_results_; /* false = 左侧键盘焦点, true = 右侧结果焦点 */
+    int         search_kb_idx_;     /* 软键盘焦点 0..38 */
+    int         search_res_idx_;    /* 搜索结果焦点 */
+    std::string search_query_;      /* 当前搜索词（大写字母与数字） */
+    std::vector<SearchMatch> search_results_;
+#ifndef _XBOX
+    bool        prev_search_keys_[37]; /* A-Z(0..25), 0-9(26..35), Backspace(36) */
+#endif
     int         sidebar_sel_;       /* 侧栏光标：机种、最近、收藏、Xbox 设置入口 */
     int         sidebar_first_;   /* 左侧栏最多显示五行，随光标滚动 */
     bool        settings_open_;   /* 管理员设置页（设计文档 3.2 隐藏高级设置） */
@@ -229,6 +264,9 @@ private:
     bool prev_favorite_;
     bool prev_lb_;
     bool prev_rb_;
+    bool prev_lt_;
+    bool prev_rt_;
+    bool prev_search_;
     bool prev_lang_;
     bool prev_quit_;
     bool prev_refresh_;

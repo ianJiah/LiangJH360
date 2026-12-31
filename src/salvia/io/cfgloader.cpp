@@ -891,6 +891,12 @@ std::string CfgLoader::saveCoreParams(){
     }
 
 	std::string corepath = getCoreCfgPath(true);
+	{
+		dirutil dir;
+		std::string cfgDir = dir.getFolder(corepath);
+		if (!cfgDir.empty())
+			dir.createDir(cfgDir);
+	}
 	FileList::guardarVector(corepath, fileCoreCfg);
 
 	appliedFileParmsCore = dirutil::getFileName(corepath);

@@ -72,9 +72,13 @@ static int overscan_v_top, overscan_v_bottom;
 static int overscan_h_left, overscan_h_right;
 static bool libretro_supports_option_categories = false;
 static unsigned aspect_ratio_mode;
-static unsigned tpulse; // A/B Button turbo pulse width in frames
+static unsigned tpulse = 2; // A/B Button turbo half-period width in frames (50% duty cycle)
 
-static unsigned char tstate[4] = { 2, 2, 2, 2 }; // A/B Button turbo pulse width counter 0 => lo, !0 => hi, in range [0, tpulse]
+static unsigned char tstate[4] = { 0, 0, 0, 0 }; // Serialized turbo phase for savestate compatibility
+static unsigned char tphase_a[4] = { 0, 0, 0, 0 };
+static unsigned char tphase_b[4] = { 0, 0, 0, 0 };
+static unsigned char theld_a[4]  = { 0, 0, 0, 0 };
+static unsigned char theld_b[4]  = { 0, 0, 0, 0 };
 static int cur_x = 0; // Absolute x coordinate of zapper/arkanoid in pixels
 static int cur_y = 0; // Absolute y coordinate of zapper          in pixels
 static unsigned char prevL = false; // => L Button is held; controls famicon disc drive
@@ -595,6 +599,11 @@ void retro_set_video_refresh(retro_video_refresh_t cb)
 void retro_reset(void)
 {
    machine->Reset(false);
+   memset(tstate, 0, sizeof(tstate));
+   memset(tphase_a, 0, sizeof(tphase_a));
+   memset(tphase_b, 0, sizeof(tphase_b));
+   memset(theld_a, 0, sizeof(theld_a));
+   memset(theld_b, 0, sizeof(theld_b));
 
    if (machine->Is(Nes::Api::Machine::DISK))
    {
@@ -671,6 +680,9 @@ static void update_input_snapshot(void)
 
    input_poll_cb();
 
+   const unsigned half = tpulse ? tpulse : 2u;
+   const unsigned period = half * 2u;
+
    for (p = 0; p < 4; p++)
    {
       if (libretro_supports_bitmasks)
@@ -683,9 +695,49 @@ static void update_input_snapshot(void)
          pad_state[p] = ret;
       }
 
-      /* A/B turbo cadence advances once per video frame, not once per
-       * controller strobe. */
-      if (tstate[p]) tstate[p]--; else tstate[p] = tpulse;
+      /* A/B turbo cadence advances once per video frame, edge-synchronized on
+       * press so the first frame is always HIGH and using a 50% duty cycle
+       * (half frames ON, half frames OFF) so 30fps/lagging games never miss pulses. */
+      const bool turbo_a_down = (pad_state[p] & (1 << bindmap[2].retro)) != 0;
+      const bool turbo_b_down = (pad_state[p] & (1 << bindmap[3].retro)) != 0;
+
+      if (turbo_a_down)
+      {
+         if (!theld_a[p])
+         {
+            tphase_a[p] = 0;
+            theld_a[p] = 1;
+         }
+         else
+         {
+            tphase_a[p] = (unsigned char)((tphase_a[p] + 1u) % period);
+         }
+      }
+      else
+      {
+         theld_a[p] = 0;
+         tphase_a[p] = 0;
+      }
+
+      if (turbo_b_down)
+      {
+         if (!theld_b[p])
+         {
+            tphase_b[p] = 0;
+            theld_b[p] = 1;
+         }
+         else
+         {
+            tphase_b[p] = (unsigned char)((tphase_b[p] + 1u) % period);
+         }
+      }
+      else
+      {
+         theld_b[p] = 0;
+         tphase_b[p] = 0;
+      }
+
+      tstate[p] = tphase_a[p];
    }
 
    aux_mouse_dx        = input_state_cb(1, RETRO_DEVICE_MOUSE, 0, RETRO_DEVICE_ID_MOUSE_X);
@@ -734,12 +786,18 @@ static bool NST_CALLBACK gamepad_callback(Api::Base::UserData data, Core::Input:
    uint buttons = 0;
    int16_t ret = pad_state[port];
 
+   const unsigned half = tpulse ? tpulse : 2u;
+
    for (unsigned bind = 0; bind < sizeof(bindmap_default) / sizeof(bindmap[0]); bind++)
+   {
+      if (bind == 2 || bind == 3)
+         continue;
       buttons |= (ret & (1 << bindmap[bind].retro)) ? bindmap[bind].nes : 0;
-   if (ret & (1 << bindmap[2].retro))
-      tstate[port] ? buttons &= ~Core::Input::Controllers::Pad::A : buttons |= Core::Input::Controllers::Pad::A;
-   if (ret & (1 << bindmap[3].retro))
-      tstate[port] ? buttons &= ~Core::Input::Controllers::Pad::B : buttons |= Core::Input::Controllers::Pad::B;
+   }
+   if ((ret & (1 << bindmap[2].retro)) && (tphase_a[port] < half))
+      buttons |= bindmap[2].nes;
+   if ((ret & (1 << bindmap[3].retro)) && (tphase_b[port] < half))
+      buttons |= bindmap[3].nes;
 
    pad.buttons = buttons;
    buttons = 0;
@@ -1976,6 +2034,17 @@ bool retro_unserialize(const void *data, size_t size)
       tstate[1] = *tracked_input_state_ptr++;
       tstate[2] = *tracked_input_state_ptr++;
       tstate[3] = *tracked_input_state_ptr++;
+      {
+         const unsigned half = tpulse ? tpulse : 2u;
+         const unsigned period = half * 2u;
+         for (unsigned p = 0; p < 4; p++)
+         {
+            tphase_a[p] = (unsigned char)(tstate[p] % period);
+            tphase_b[p] = 0;
+            theld_a[p] = 0;
+            theld_b[p] = 0;
+         }
+      }
       cur_x  = (int) *tracked_input_state_ptr++;
       cur_y  = (int) *tracked_input_state_ptr++;
       prevL  = *tracked_input_state_ptr++;

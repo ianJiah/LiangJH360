@@ -154,6 +154,105 @@ static bool nesCpuJam = false;
 static unsigned nesFirstPicture = 0, nesFrames = 0, nesVideoFrames = 0;
 static bool videoFailure = false;
 
+/* 核心上报的端口 0 手柄按键功能名（供悬浮菜单按键设置页展示）。 */
+static std::string g_liangjhInputDesc[16];
+
+/* 游戏加载失败诊断采集（供街机/通用加载失败弹窗展示具体缺件、驱动或内存原因）。 */
+static std::vector<std::string> g_loadDiagMissing;
+static bool g_loadDiagDriverError = false;
+static bool g_loadDiagOom = false;
+static std::string g_loadDiagLastError;
+
+static void resetLoadDiagnostics()
+{
+    g_loadDiagMissing.clear();
+    g_loadDiagDriverError = false;
+    g_loadDiagOom = false;
+    g_loadDiagLastError.clear();
+}
+
+static void addDiagMissingUnique(const std::string& item)
+{
+    if (item.empty() || g_loadDiagMissing.size() >= 4)
+        return;
+    for (std::size_t i = 0; i < g_loadDiagMissing.size(); ++i)
+    {
+        if (g_loadDiagMissing[i] == item)
+            return;
+    }
+    g_loadDiagMissing.push_back(item);
+}
+
+static void collectLoadDiagnosticLine(enum retro_log_level level, const char* msg)
+{
+    if (!msg || msg[0] == '\0')
+        return;
+    std::string s(msg);
+    while (!s.empty() && (s[s.size() - 1] == '\r' || s[s.size() - 1] == '\n' || s[s.size() - 1] == ' '))
+        s.erase(s.size() - 1);
+    if (s.empty())
+        return;
+
+    if (level == RETRO_LOG_ERROR)
+        LOG_ERROR("CORE: %s", s.c_str());
+
+    if (s.find("Failed allocating") != std::string::npos ||
+        s.find("Out of memory") != std::string::npos ||
+        s.find("out of memory") != std::string::npos)
+    {
+        g_loadDiagOom = true;
+    }
+
+    if (s.find("Game driver not found") != std::string::npos ||
+        s.find("Cannot find driver") != std::string::npos ||
+        s.find("marked as not working") != std::string::npos ||
+        s.find("Failed initializing driver") != std::string::npos)
+    {
+        g_loadDiagDriverError = true;
+    }
+
+    /* FBNeo: "[FBNeo] ROM at index %d with name <name> and CRC ..." */
+    std::size_t p = s.find("with name ");
+    if (p != std::string::npos)
+    {
+        std::size_t start = p + 10;
+        std::size_t end = s.find(" and CRC", start);
+        if (end == std::string::npos) end = s.find(' ', start);
+        std::string name = (end != std::string::npos) ? s.substr(start, end - start) : s.substr(start);
+        addDiagMissingUnique(name);
+    }
+
+    /* FBNeo: "Clone <name> is missing parent" */
+    if (s.find("missing parent") != std::string::npos)
+    {
+        addDiagMissingUnique("parent ROM");
+    }
+
+    /* FBA: "[FBA] Failed to find archive: <path>" */
+    p = s.find("Failed to find archive:");
+    if (p != std::string::npos)
+    {
+        std::string path = s.substr(p + 23);
+        while (!path.empty() && path[0] == ' ') path.erase(0, 1);
+        std::size_t slash = path.find_last_of("\\/");
+        if (slash != std::string::npos && slash + 1 < path.size())
+            path = path.substr(slash + 1);
+        addDiagMissingUnique(path);
+    }
+
+    /* MAME: "<file> NOT FOUND" */
+    p = s.find(" NOT FOUND");
+    if (p != std::string::npos && p > 0)
+    {
+        std::size_t start = s.find_last_of(" \t:", p - 1);
+        std::string name = (start == std::string::npos) ? s.substr(0, p) : s.substr(start + 1, p - start - 1);
+        addDiagMissingUnique(name);
+    }
+
+    if (level == RETRO_LOG_ERROR)
+        g_loadDiagLastError = s;
+}
+
 // Only inspect FC boot frames. Stop reading pixels once the first picture appears.
 static void observeNesFrame(const void* data, unsigned w, unsigned h, size_t pitch)
 {
@@ -473,13 +572,17 @@ void retro_log_printf(enum retro_log_level level, const char *fmt, ...) {
     }
     #endif
 
-	const unsigned int MAX_BUFFER = 128;
+	const unsigned int MAX_BUFFER = 256;
 	char buffer[MAX_BUFFER] = {0}; 
     va_list args;
     va_start(args, fmt);
     int len = _vsnprintf_s(buffer, MAX_BUFFER, _TRUNCATE, fmt, args);
     va_end(args);
     buffer[MAX_BUFFER - 1] = '\0';
+
+	if (!gameMenu->romLoaded && (level >= RETRO_LOG_WARN || strstr(buffer, "missing parent") != NULL || strstr(buffer, "NOT FOUND") != NULL)) {
+		collectLoadDiagnosticLine(level, buffer);
+	}
 
 	//This code is intended to detect loading process for fbanext and mame
     if (!gameMenu->romLoaded && progress_loader.total_rom_files > 0) {
@@ -614,6 +717,8 @@ bool extractAndLoadGame(std::string rompath, bool tmpDelete = true){
 
 	//Loading the rompaths
 	g_currentRompath = rompath;
+	resetLoadDiagnostics();
+	for (int i = 0; i < 16; ++i) g_liangjhInputDesc[i].clear();
 	nesRunner = CoreIdentity::ResolveCoreKey(Constant::getAppExecutable()) == "core_nes";
 	nesFirstPicture = nesFrames = nesVideoFrames = 0;
 	videoFailure = nesCpuJam = false;
@@ -961,8 +1066,19 @@ static bool retro_environment(unsigned cmd, void *data) {
 			return true;
 		}
 
-		case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS:
+		case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS: {
+			const struct retro_input_descriptor* descs =
+				(const struct retro_input_descriptor*)data;
+			if (descs != NULL) {
+				for (int i = 0; i < 16; ++i) g_liangjhInputDesc[i].clear();
+				for (const struct retro_input_descriptor* d = descs; d->description != NULL; ++d) {
+					if (d->port == 0 && (d->device & RETRO_DEVICE_MASK) == RETRO_DEVICE_JOYPAD && d->id < 16) {
+						g_liangjhInputDesc[d->id] = d->description;
+					}
+				}
+			}
 			return true;
+		}
 
 		case RETRO_ENVIRONMENT_GET_INPUT_BITMASKS:
 			// Al devolver true, le decimos al core: 
@@ -1881,15 +1997,42 @@ extern "C" void salvia_dispatch_keyboard_event(bool down, unsigned retro_keycode
     }
 }
 
+static bool keyboardPadBtn(t_joy_state* inputs, unsigned joypadId);
+
+/* 前端通用连发状态机：边沿同步 + 50% 占空比，首帧必触发且避免 30fps 游戏漏采。 */
+static bool g_rfHeld[MAX_PLAYERS][16];
+static unsigned char g_rfPhase[MAX_PLAYERS][16];
+
 // Se llama antes de pedir el estado de los inputs
 void retro_input_poll(void) {
     update_input();
-    // Disparo rapido: fase on/off calculada 1 vez por frame (barato). Solo se consulta
-    // dentro de retro_run() -> EMU_STARTED, asi que no tiene efecto fuera del juego.
     t_joy_state *in = &gameMenu->joystick->inputs;
-        static const Uint32 RF_HALF_MS[3] = {66, 44, 33}; // lento/medio/rapido (~7.5/11/15 Hz)
-        int r = ((unsigned)in->rapidFireRateIdx < 3) ? in->rapidFireRateIdx : 1;
-        in->turboPhaseOn = ((SDL_GetTicks() / RF_HALF_MS[r]) & 1) == 0;
+    static const unsigned char RF_HALF_FRAMES[3] = { 4, 3, 2 }; /* 慢/中/快: ~7.5 / 10 / 15 Hz */
+    int r = ((unsigned)in->rapidFireRateIdx < 3) ? in->rapidFireRateIdx : 1;
+    const unsigned char half = RF_HALF_FRAMES[r];
+    const unsigned char period = (unsigned char)(half * 2);
+    in->turboPhaseOn = ((SDL_GetTicks() / 44u) & 1u) == 0;
+    for (int p = 0; p < MAX_PLAYERS; ++p) {
+        for (int b = 0; b < 16; ++b) {
+            if (!in->rapidFire[p][b]) {
+                g_rfHeld[p][b] = false;
+                g_rfPhase[p][b] = 0;
+                continue;
+            }
+            const bool pressed = in->getCoreAny(p, b) || (p == 0 && keyboardPadBtn(in, b));
+            if (pressed) {
+                if (!g_rfHeld[p][b]) {
+                    g_rfHeld[p][b] = true;
+                    g_rfPhase[p][b] = 0;
+                } else {
+                    g_rfPhase[p][b] = (unsigned char)((g_rfPhase[p][b] + 1) % period);
+                }
+            } else {
+                g_rfHeld[p][b] = false;
+                g_rfPhase[p][b] = 0;
+            }
+        }
+    }
 
     /* 街机核心快捷投币：未按住 Select(Back) 修饰键时短按右摇杆 R3，或键盘按 5 键。 */
     if (liangjhIsArcadeCore()) {
@@ -1985,8 +2128,10 @@ int16_t retro_input_state(unsigned port, unsigned device, unsigned index, unsign
 					if (modAlCore) mask |= (int16_t)(1 << i);
 				} else if (!modHeld && (inputs->getCoreAny(port, i) ||
 			          (port == 0 && keyboardPadBtn(inputs, i)))) {
-					// Disparo rapido: suprime el bit durante medio ciclo
-					if (inputs->rapidFire[port][i] && !inputs->turboPhaseOn) continue;
+					// Disparo rapido: suprime el bit durante medio ciclo (edge-synced)
+					static const unsigned char RF_HALF_F[3] = { 4, 3, 2 };
+					const unsigned char rfHalf = RF_HALF_F[((unsigned)inputs->rapidFireRateIdx < 3) ? inputs->rapidFireRateIdx : 1];
+					if (inputs->rapidFire[port][i] && i < 16 && g_rfPhase[port][i] >= rfHalf) continue;
 					mask |= (int16_t)(1 << i);
 				}
 			}
@@ -2008,8 +2153,10 @@ int16_t retro_input_state(unsigned port, unsigned device, unsigned index, unsign
 				const bool padPressed = inputs->getCoreAny(port, id) ||
 				                        (port == 0 && keyboardPadBtn(inputs, id));
 				if (modHeld || !padPressed) return 0;
-				// Disparo rapido: suprime la pulsacion durante medio ciclo
-				if (inputs->rapidFire[port][id] && !inputs->turboPhaseOn) return 0;
+				// Disparo rapido: suprime la pulsacion durante medio ciclo (edge-synced)
+				static const unsigned char RF_HALF_F[3] = { 4, 3, 2 };
+				const unsigned char rfHalf = RF_HALF_F[((unsigned)inputs->rapidFireRateIdx < 3) ? inputs->rapidFireRateIdx : 1];
+				if (inputs->rapidFire[port][id] && id < 16 && g_rfPhase[port][id] >= rfHalf) return 0;
 				return 1;
 			}
 			return 0;
@@ -2714,12 +2861,19 @@ bool loadGameAtStart(int argc, char *argv[]){
 
 				ShaderRegistry* shaders = ShaderRegistry::instance();
 				int targetShader = -1;
-				if (ljctx.scanlines_enabled == 1) {
-					targetShader = shaders->indexOf("04-scanlines");
-				} else if (gameMenu->current_shader != NULL &&
-						   shaders->idAt(*gameMenu->current_shader) == "04-scanlines") {
-					targetShader = shaders->indexOf(ShaderRegistry::defaultId());
-					if (targetShader < 0) targetShader = 0;
+				if (ljctx.shader_id[0] != '\0') {
+					char sid[sizeof(ljctx.shader_id) + 1];
+					memcpy(sid, ljctx.shader_id, sizeof(ljctx.shader_id));
+					sid[sizeof(ljctx.shader_id)] = '\0';
+					targetShader = shaders->indexOfStored(sid);
+				}
+				if (targetShader < 0) {
+					if (ljctx.scanlines_enabled == 1) {
+						targetShader = shaders->indexOf("04-scanlines");
+					} else {
+						targetShader = shaders->indexOf(ShaderRegistry::defaultId());
+						if (targetShader < 0) targetShader = 0;
+					}
 				}
 				if (targetShader >= 0 && gameMenu->current_shader != NULL) {
 					*gameMenu->current_shader = targetShader;
@@ -2780,16 +2934,47 @@ bool loadGameAtStart(int argc, char *argv[]){
 				if (failDetail.empty() || failDetail[0] == '[')
 					failDetail = "Check ROM file or BIOS in system\\ folder.";
 
+				std::string failExtra;
+				if (g_loadDiagOom) {
+					failExtra = LanguageManager::instance()->get("overlay.load_fail.oom");
+					if (failExtra.empty() || failExtra[0] == '[')
+						failExtra = "Out of memory: ROM exceeds available console RAM.";
+				} else if (!g_loadDiagMissing.empty()) {
+					std::string prefix = LanguageManager::instance()->get("overlay.load_fail.missing");
+					if (prefix.empty() || prefix[0] == '[')
+						prefix = "Missing ROM / BIOS: ";
+					failExtra = prefix;
+					for (std::size_t mi = 0; mi < g_loadDiagMissing.size(); ++mi) {
+						if (mi > 0) failExtra += ", ";
+						failExtra += g_loadDiagMissing[mi];
+					}
+				} else if (g_loadDiagDriverError) {
+					failExtra = LanguageManager::instance()->get("overlay.load_fail.driver");
+					if (failExtra.empty() || failExtra[0] == '[')
+						failExtra = "Driver not supported or ZIP set name mismatches this arcade core.";
+				} else if (!g_loadDiagLastError.empty()) {
+					failExtra = g_loadDiagLastError;
+					if (failExtra.size() > 88) failExtra = failExtra.substr(0, 85) + "...";
+				}
+				if (!failExtra.empty())
+					LOG_ERROR("Load failed diag: %s", failExtra.c_str());
+
 				gameMenu->fillOverlay(clBackground);
 				const int lineH = Fonts::getLineSkip(Fonts::FONTBIG);
+				const int smallH = Fonts::getLineSkip(Fonts::FONTSMALL);
 				Fonts::drawTextCentTransparent(gameMenu->overlay, Fonts::getFont(Fonts::FONTBIG),
 					failTitle.c_str(), 0, -lineH, true, true, Constant::colors[clWhite].sdlColor, 0);
 				Fonts::drawTextCentTransparent(gameMenu->overlay, Fonts::getFont(Fonts::FONTSMALL),
-					failDetail.c_str(), 0, lineH / 2, true, true, Constant::colors[clWhite].sdlColor, 0);
+					failDetail.c_str(), 0, failExtra.empty() ? (lineH / 2) : 0, true, true, Constant::colors[clWhite].sdlColor, 0);
+				if (!failExtra.empty()) {
+					Fonts::drawTextCentTransparent(gameMenu->overlay, Fonts::getFont(Fonts::FONTSMALL),
+						failExtra.c_str(), 0, smallH + 14, true, true, Constant::colors[clYellow].sdlColor, 0);
+				}
 				salviaFlip(gameMenu->gameScreen);
 
 				Uint32 waitStart = SDL_GetTicks();
-				while (SDL_GetTicks() - waitStart < 1800) {
+				const Uint32 waitMs = failExtra.empty() ? 2200u : 4200u;
+				while (SDL_GetTicks() - waitStart < waitMs) {
 					gameMenu->joystick->pollKeys(EMU_MENU);
 					if (gameMenu->joystick->evento.quit)
 						break;
@@ -2906,6 +3091,29 @@ bool liangjhIsArcadeCore()
     return key == "core_arcade" || key == "core_fba" || key == "core_mame";
 }
 
+bool liangjhIsPsxCore()
+{
+	return liangjhCurrentCoreKey() == "core_psx";
+}
+
+const char* liangjhCurrentRomPath()
+{
+	return g_currentRompath.c_str();
+}
+
+const char* liangjhInputDescriptor(unsigned joypad_id)
+{
+	if (joypad_id >= 16 || g_liangjhInputDesc[joypad_id].empty())
+		return NULL;
+	return g_liangjhInputDesc[joypad_id].c_str();
+}
+
+void liangjhNotifyCoreOptionsChanged(GameMenu* menu)
+{
+	if (menu != NULL && menu->configMenus != NULL)
+		menu->configMenus->options_changed_flag = true;
+}
+
 bool liangjhHasMultiDisc()
 {
 	return g_hasDiskControl && disk_control.get_num_images != NULL &&
@@ -2981,8 +3189,13 @@ void liangjhReturnToFrontend()
 			ctx.aspect_ratio = (uint8_t)liangjhSalviaRatioToAspectMode(*gameMenu->current_ratio);
 		#ifdef SALVIA_GPU_VIDEO
 		if (gameMenu->current_shader != NULL) {
-			ctx.scanlines_enabled =
-				(ShaderRegistry::instance()->idAt(*gameMenu->current_shader) == "04-scanlines") ? 1 : 0;
+			std::string curId = ShaderRegistry::instance()->idAt(*gameMenu->current_shader);
+			memset(ctx.shader_id, 0, sizeof(ctx.shader_id));
+			if (!curId.empty()) {
+				strncpy(ctx.shader_id, curId.c_str(), sizeof(ctx.shader_id) - 1);
+				ctx.shader_id[sizeof(ctx.shader_id) - 1] = '\0';
+			}
+			ctx.scanlines_enabled = (curId == "04-scanlines") ? 1 : 0;
 		}
 		#endif
 	}

@@ -214,6 +214,7 @@ class Joystick{
 		std::vector<t_info_btn> infoButtons;
 		bool infoButtonsDirty;
 		void clearRetroJoyIni();
+        void resetPlayer(int p);
 		void loadRetroJoyIni();
 
     private:

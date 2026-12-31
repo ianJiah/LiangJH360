@@ -1,4 +1,5 @@
 ﻿#include "quickoverlay.h"
+#include "core_identity.h"
 
 #include <menus/gamemenu.h>
 #include <io/joystick.h>
@@ -37,7 +38,8 @@ enum OverlayMode
     MODE_DISC_SELECT = 5,
     MODE_CONTROLLER_GUIDE = 6,
     MODE_PSX_OPTIONS = 7,
-    MODE_CONTROLS = 8
+    MODE_CONTROLS = 8,
+    MODE_ADVANCED, MODE_CORE, MODE_CHORDS
 };
 
 enum MainAction
@@ -273,7 +275,7 @@ const char* kFallbackEn[OK_COUNT] = {
     "Open / close in-game overlay menu",
     "Switch system / page cheat list",
     "Refresh library & external favorites",
-    "Favorite / preview & load 3 save slots",
+    "Favorite / preview & load 10 save slots",
     "Arcade quick coin (press right stick)",
     "Exit game back to poster wall",
     "CHEATS",
@@ -992,12 +994,12 @@ void StretchSurfaceNearest32(SDL_Surface* src, SDL_Surface* dst, const SDL_Rect&
 
 // Keep only the displayed pixels while the slot selector is open.
 struct SlotPreviews {
-    SDL_Surface* pixels[3];
-    bool present[3];
+    SDL_Surface* pixels[MAX_SAVESTATES];
+    bool present[MAX_SAVESTATES];
     bool loaded;
     SlotPreviews() : loaded(false) { memset(pixels, 0, sizeof(pixels)); }
     void clear() {
-        for (int i = 0; i < 3; ++i) {
+        for (int i = 0; i < MAX_SAVESTATES; ++i) {
             if (pixels[i]) SDL_FreeSurface(pixels[i]);
             pixels[i] = NULL;
         }
@@ -1038,9 +1040,10 @@ void DrawSlotSelector(SDL_Surface* surface, int selected, bool confirm_overwrite
     const int card_w = 310;
     const int card_h = 204;
     const int card_y = 432;
-    for (int slot = 0; slot < 3; ++slot)
+    const int first = selected / 3 * 3;
+    for (int slot = first; slot < first + 3 && slot < MAX_SAVESTATES; ++slot)
     {
-        int card_x = 125 + slot * 360;
+        int card_x = 125 + (slot - first) * 360;
         bool sel = (slot == selected);
         DrawRoundedCard(surface, card_x, card_y, card_w, card_h, 14,
                         sel ? 0xFF : 0xEF, sel ? 0xFF : 0xEC, sel ? 0xFF : 0xE6, sel);
@@ -1123,6 +1126,7 @@ enum OptionsRowAction
     OPT_ROW_ASPECT = 0,
     OPT_ROW_FILTER,
     OPT_ROW_PSX,
+    OPT_ROW_ADVANCED,
     OPT_ROW_CONTROLS,
     OPT_ROW_CHEATS,
     OPT_ROW_GUIDE,
@@ -1286,11 +1290,14 @@ static void BuildOptionsRows(std::vector<int>& actions)
     actions.push_back(OPT_ROW_FILTER);
     if (liangjhIsPsxCore())
         actions.push_back(OPT_ROW_PSX);
+    actions.push_back(OPT_ROW_ADVANCED);
     actions.push_back(OPT_ROW_CONTROLS);
     actions.push_back(OPT_ROW_CHEATS);
     actions.push_back(OPT_ROW_GUIDE);
     actions.push_back(OPT_ROW_BACK);
 }
+
+#include "advanced.inl"
 
 void DrawOptionsPanel(SDL_Surface* surface, GameMenu* gameMenu, int opt_sel,
                       SDL_Color text_color, SDL_Color muted_color, SDL_Color green_color)
@@ -1368,13 +1375,14 @@ void DrawOptionsPanel(SDL_Surface* surface, GameMenu* gameMenu, int opt_sel,
     for (int i = 0; i < row_count; ++i)
     {
         const int act = rows[i];
-        const char* label = "";
+        std::string label;
         std::string val;
         switch (act)
         {
             case OPT_ROW_ASPECT:   label = TText(OK_OPT_ASPECT);   val = "< " + ratio_text + " >"; break;
             case OPT_ROW_FILTER:   label = TText(OK_OPT_FILTER);   val = "< " + filter_text + " >"; break;
             case OPT_ROW_PSX:      label = TText(OK_OPT_PSX);      val = psx_summary; break;
+            case OPT_ROW_ADVANCED: label = AdvText("title"); val = ">"; break;
             case OPT_ROW_CONTROLS: label = TText(OK_OPT_CONTROLS); val = ">"; break;
             case OPT_ROW_CHEATS:   label = TText(OK_OPT_CHEATS);   val = cheat_val_str; break;
             case OPT_ROW_GUIDE:    label = TText(OK_OPT_GUIDE);    val = ">"; break;
@@ -1394,7 +1402,7 @@ void DrawOptionsPanel(SDL_Surface* surface, GameMenu* gameMenu, int opt_sel,
         else
             DrawBorderOutline(surface, rx, ry, rw, rh, 12, 0xD6, 0xD2, 0xC8);
 
-        DrawTextLeftVCenter(surface, row_font, label, rx + 22, ry + rh / 2, text_color);
+        DrawTextLeftVCenter(surface, row_font, label.c_str(), rx + 22, ry + rh / 2, text_color);
         if (!val.empty())
         {
             DrawTextRightVCenter(surface, row_font,
@@ -1480,11 +1488,14 @@ void DrawPsxOptionsPanel(SDL_Surface* surface, GameMenu* gameMenu, int psx_sel,
                           surface->w / 2, panel_y + panel_h - 20, muted_color);
 }
 
+static int ctrl_port = 0;
+
 void DrawControlsPanel(SDL_Surface* surface, GameMenu* gameMenu, int ctrl_sel,
                        bool ctrl_waiting, const std::string& status_msg,
                        SDL_Color text_color, SDL_Color muted_color, SDL_Color green_color)
 {
-    DrawTopPill(surface, TText(OK_CTRL_TITLE), text_color);
+    std::string title = std::string(TText(OK_CTRL_TITLE)) + "   < P" + Constant::intToString(ctrl_port + 1) + " >";
+    DrawTopPill(surface, title.c_str(), text_color);
 
     const int total = 15; /* 12 buttons + 3 action rows */
     const int visible = 6;
@@ -1544,8 +1555,8 @@ void DrawControlsPanel(SDL_Surface* surface, GameMenu* gameMenu, int ctrl_sel,
             }
             else
             {
-                right_val = "[" + FormatPhysicalPadBinding(inputs.mapperCore, 0, retro_id) + "]";
-                if (inputs.rapidFire[0][retro_id])
+                right_val = "[" + FormatPhysicalPadBinding(inputs.mapperCore, ctrl_port, retro_id) + "]";
+                if (inputs.rapidFire[ctrl_port][retro_id])
                 {
                     right_val += "   ";
                     right_val += TText(OK_CTRL_TURBO_ON);
@@ -1553,7 +1564,7 @@ void DrawControlsPanel(SDL_Surface* surface, GameMenu* gameMenu, int ctrl_sel,
             }
             DrawTextRightVCenter(surface, small_font, right_val.c_str(),
                                  rx + rw - 20, ry + rh / 2,
-                                 (sel || inputs.rapidFire[0][retro_id]) ? green_color : muted_color);
+                                 (sel || inputs.rapidFire[ctrl_port][retro_id]) ? green_color : muted_color);
         }
         else
         {
@@ -2072,6 +2083,8 @@ void DrawDiscSelectorPanel(SDL_Surface* surface, int disc_sel, unsigned total_di
 }
 } /* namespace */
 
+void liangjhLoadAdvanced(GameMenu* menu) { LoadAdvanced(menu); }
+
 void liangjhQuickOverlayInvalidate()
 {
     ResetDirRepeaters();
@@ -2146,7 +2159,8 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
         bool captured = false;
         bool cancelled = false;
 
-        if (ConsumeKey(inputs, RETROK_ESCAPE))
+        if (ConsumeKey(inputs, RETROK_ESCAPE) || AnyPlayerPressed(inputs, JOY_BUTTON_SELECT) ||
+            !gameMenu->joystick->g_joysticks[ctrl_port])
         {
             cancelled = true;
         }
@@ -2154,17 +2168,17 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
         {
             for (int b = 0; b < MAX_SDL_BUTTONS; ++b)
             {
-                if (inputs.btn_pressed[0][b])
+                if (inputs.btn_pressed[ctrl_port][b])
                 {
-                    inputs.btn_pressed[0][b] = false;
+                    inputs.btn_pressed[ctrl_port][b] = false;
                     if (b == mod_sdl)
                     {
                         cancelled = true;
                     }
                     else if (target_retro >= 0)
                     {
-                        inputs.mapperCore.setAxisFromSdl(0, -1, target_retro);
-                        inputs.mapperCore.setBtnFromSdl(0, b, target_retro);
+                        inputs.mapperCore.setAxisFromSdl(ctrl_port, -1, target_retro);
+                        inputs.mapperCore.setBtnFromSdl(ctrl_port, b, target_retro);
                         captured = true;
                     }
                     break;
@@ -2173,18 +2187,18 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
 #ifndef _XBOX
             if (!captured && !cancelled && target_retro >= 0)
             {
-                const bool cur_rt = inputs.axis_state[0][4];
-                const bool cur_lt = inputs.axis_state[0][5];
+                const bool cur_rt = inputs.axis_state[ctrl_port][4];
+                const bool cur_lt = inputs.axis_state[ctrl_port][5];
                 if (cur_rt && !prev_axis_rt)
                 {
-                    inputs.mapperCore.setBtnFromSdl(0, -1, target_retro);
-                    inputs.mapperCore.setAxisFromSdl(0, 4, target_retro);
+                    inputs.mapperCore.setBtnFromSdl(ctrl_port, -1, target_retro);
+                    inputs.mapperCore.setAxisFromSdl(ctrl_port, 4, target_retro);
                     captured = true;
                 }
                 else if (cur_lt && !prev_axis_lt)
                 {
-                    inputs.mapperCore.setBtnFromSdl(0, -1, target_retro);
-                    inputs.mapperCore.setAxisFromSdl(0, 5, target_retro);
+                    inputs.mapperCore.setBtnFromSdl(ctrl_port, -1, target_retro);
+                    inputs.mapperCore.setAxisFromSdl(ctrl_port, 5, target_retro);
                     captured = true;
                 }
                 prev_axis_rt = cur_rt;
@@ -2197,15 +2211,15 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
         {
             ctrl_waiting = false;
             sub_status_msg.clear();
-            for (int b = 0; b < MAX_SDL_BUTTONS; ++b) inputs.btn_pressed[0][b] = false;
+            for (int b = 0; b < MAX_SDL_BUTTONS; ++b) inputs.btn_pressed[ctrl_port][b] = false;
             g_overlay_dirty = true;
         }
     }
     else
     {
 #ifndef _XBOX
-        prev_axis_rt = inputs.axis_state[0][4];
-        prev_axis_lt = inputs.axis_state[0][5];
+        prev_axis_rt = inputs.axis_state[ctrl_port][4];
+        prev_axis_lt = inputs.axis_state[ctrl_port][5];
 #endif
     }
 
@@ -2280,7 +2294,13 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
         {
             confirm_overwrite = false;
         }
-        else if (mode == MODE_CHEATS || mode == MODE_CONTROLLER_GUIDE ||
+        else if (mode == MODE_CHORDS || mode == MODE_CORE)
+        {
+            advRow = mode == MODE_CORE ? 3 : 4;
+            mode = MODE_ADVANCED;
+            sub_status_msg.clear();
+        }
+        else if (mode == MODE_ADVANCED || mode == MODE_CHEATS || mode == MODE_CONTROLLER_GUIDE ||
                  mode == MODE_PSX_OPTIONS || mode == MODE_CONTROLS)
         {
             ctrl_waiting = false;
@@ -2313,10 +2333,12 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
         }
         else
         {
-            if (act_left)
-                slot_selected = (slot_selected + 2) % 3;
-            if (act_right)
-                slot_selected = (slot_selected + 1) % 3;
+            const int old_page = slot_selected / 3;
+            if (act_page_up || act_page_down)
+                slot_selected = ((old_page + (act_page_up ? 3 : 1)) % 4) * 3;
+            else if (act_left || act_right)
+                slot_selected = (slot_selected + (act_left ? 9 : 1)) % MAX_SAVESTATES;
+            if (slot_selected / 3 != old_page) previews.clear();
 
             if (act_accept)
             {
@@ -2407,6 +2429,12 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
                 mode = MODE_PSX_OPTIONS;
                 g_overlay_dirty = true;
             }
+            else if (cur_act == OPT_ROW_ADVANCED)
+            {
+                mode = MODE_ADVANCED;
+                advRow = 0;
+                sub_status_msg.clear();
+            }
             else if (cur_act == OPT_ROW_CONTROLS)
             {
                 ctrl_selected = 0;
@@ -2430,6 +2458,23 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
             {
                 mode = MODE_MAIN;
             }
+        }
+    }
+    else if (mode == MODE_ADVANCED || mode == MODE_CORE || mode == MODE_CHORDS)
+    {
+        const int count = AdvancedCount(mode);
+        if (act_up || act_down || act_page_up || act_page_down)
+        {
+            advRow += act_page_up ? -7 : act_page_down ? 7 : act_up ? -1 : 1;
+            if (advRow < 0) advRow = 0;
+            if (advRow >= count) advRow = count - 1;
+            sub_status_msg.clear();
+            g_overlay_dirty = true;
+        }
+        else if (act_accept || act_left || act_right)
+        {
+            ChangeAdvanced(gameMenu, mode, act_left ? -1 : 1, act_accept, sub_status_msg);
+            g_overlay_dirty = true;
         }
     }
     else if (mode == MODE_PSX_OPTIONS)
@@ -2478,6 +2523,12 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
     }
     else if (mode == MODE_CONTROLS && !ctrl_waiting)
     {
+        if (act_left || act_right)
+        {
+            ctrl_port = (ctrl_port + (act_left ? MAX_PLAYERS-1 : 1)) % MAX_PLAYERS;
+            sub_status_msg.clear();
+            g_overlay_dirty = true;
+        }
         if (act_up && ctrl_selected > 0)
             ctrl_selected -= 1;
         if (act_down && ctrl_selected < 14)
@@ -2493,17 +2544,22 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
             if (ctrl_selected > 14) ctrl_selected = 14;
         }
 
-        if (act_disable_all && ctrl_selected < 12)
+        if (!gameMenu->joystick->g_joysticks[ctrl_port] && (act_disable_all || act_reload || act_accept))
+        {
+            sub_status_msg = AdvText("disconnected");
+            g_overlay_dirty = true;
+        }
+        else if (act_disable_all && ctrl_selected < 12)
         {
             const int target_retro = kRemapButtons[ctrl_selected];
-            inputs.rapidFire[0][target_retro] = !inputs.rapidFire[0][target_retro];
+            inputs.rapidFire[ctrl_port][target_retro] = !inputs.rapidFire[ctrl_port][target_retro];
             sub_status_msg.clear();
             g_overlay_dirty = true;
         }
         else if (act_reload)
         {
-            gameMenu->joystick->saveButtonsRetroGame();
-            sub_status_msg = TText(OK_CTRL_SAVED_GAME);
+            sub_status_msg = gameMenu->joystick->saveButtonsRetroGame().empty()
+                    ? AdvText("failed") : TText(OK_CTRL_SAVED_GAME);
             g_overlay_dirty = true;
         }
         else if (act_accept)
@@ -2512,24 +2568,24 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
             {
                 ctrl_waiting = true;
                 sub_status_msg.clear();
-                for (int b = 0; b < MAX_SDL_BUTTONS; ++b) inputs.btn_pressed[0][b] = false;
+                for (int b = 0; b < MAX_SDL_BUTTONS; ++b) inputs.btn_pressed[ctrl_port][b] = false;
                 g_overlay_dirty = true;
             }
             else if (ctrl_selected == 12)
             {
-                gameMenu->joystick->saveButtonsRetroGame();
-                sub_status_msg = TText(OK_CTRL_SAVED_GAME);
+                sub_status_msg = gameMenu->joystick->saveButtonsRetroGame().empty()
+                    ? AdvText("failed") : TText(OK_CTRL_SAVED_GAME);
                 g_overlay_dirty = true;
             }
             else if (ctrl_selected == 13)
             {
-                gameMenu->joystick->saveButtonsRetroCore();
-                sub_status_msg = TText(OK_CTRL_SAVED_CORE);
+                sub_status_msg = gameMenu->joystick->saveButtonsRetroCore().empty()
+                    ? AdvText("failed") : TText(OK_CTRL_SAVED_CORE);
                 g_overlay_dirty = true;
             }
             else if (ctrl_selected == 14)
             {
-                gameMenu->joystick->clearRetroJoyIni();
+                gameMenu->joystick->resetPlayer(ctrl_port);
                 sub_status_msg = TText(OK_CTRL_RESET_DONE);
                 g_overlay_dirty = true;
             }
@@ -2683,11 +2739,11 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
         for (int i = 0; i < 12; ++i)
         {
             int rid = kRemapButtons[i];
-            sh ^= (Uint32)(inputs.mapperCore.getSdlBtn(0, rid) + 2);
+            sh ^= (Uint32)(inputs.mapperCore.getSdlBtn(ctrl_port, rid) + 2);
             sh *= 16777619u;
-            sh ^= (Uint32)(inputs.mapperCore.getSdlAxis(0, rid) + 2);
+            sh ^= (Uint32)(inputs.mapperCore.getSdlAxis(ctrl_port, rid) + 2);
             sh *= 16777619u;
-            sh ^= inputs.rapidFire[0][rid] ? 1u : 0u;
+            sh ^= inputs.rapidFire[ctrl_port][rid] ? 1u : 0u;
             sh *= 16777619u;
         }
         if (liangjhIsPsxCore() && gameMenu->getCfgLoader() != NULL)
@@ -2753,6 +2809,10 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
     {
         DrawOptionsPanel(surface, gameMenu, opt_selected,
                          text_color, muted_color, green_color);
+    }
+    else if (mode == MODE_ADVANCED || mode == MODE_CORE || mode == MODE_CHORDS)
+    {
+        DrawAdvanced(surface, gameMenu, mode, sub_status_msg, text_color, muted_color, green_color);
     }
     else if (mode == MODE_PSX_OPTIONS)
     {

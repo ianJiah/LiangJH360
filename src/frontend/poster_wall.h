@@ -66,6 +66,8 @@ public:
     void ApplyReturnContext(const LaunchContext& ctx);
     void Update(float delta_seconds, bool poll_input = true);
 #ifndef _XBOX
+    bool TestSidebar();
+    void ClickSearch(int x, int y, int width, int height);
     void ScrollSidebar(int steps, int client_x, int client_width);
 #endif
     void Render(D3D9Canvas& canvas);
@@ -112,9 +114,10 @@ private:
     mutable unsigned state_scans_, state_probes_;
     std::string ResolveStateBase(const DisplayCard& card, bool direct = false) const;
     bool CardHasAnySave(const DisplayCard& card) const;
-    void ChangeCategory(int delta);
+    void StepCategory(int delta);
     void MoveFocus(int dx, int dy);
     void PollInput();
+    void HandleInput(const InputSnapshot& in, bool connected, unsigned long now);
     void TriggerLaunch(uint8_t auto_load_slot = 0xFF);
     void LaunchRom(SystemKey launch_sys, const std::string& launch_path, uint8_t auto_load_slot = 0xFF);
 
@@ -197,19 +200,19 @@ private:
 #ifndef _XBOX
     bool        prev_search_keys_[37]; /* A-Z(0..25), 0-9(26..35), Backspace(36) */
 #endif
-    int         sidebar_sel_;       /* 侧栏光标：机种、最近、收藏、Xbox 设置入口 */
+    int         sidebar_sel_;       /* -1 搜索，其后为机种、最近、收藏、Xbox 设置入口 */
     int         sidebar_first_;   /* 左侧栏最多显示五行，随光标滚动 */
     bool        settings_open_;   /* 管理员设置页（设计文档 3.2 隐藏高级设置） */
     int         settings_sel_;    /* 设置页菜单项 0~6 */
     bool        guide_open_;      /* 大字手柄与组合键速查卡 */
     int         guide_loaded_lang_; /* 已加载速查卡 i18n 的语言（-1 表示未加载） */
     bool        save_panel_;      /* Y 键存档缩略图预览面板 */
-    int         save_sel_;        /* 面板槽位 0~2 */
+    int         save_sel_;        /* 面板槽位 0~9 */
     bool        prev_left_;       /* 左右键边沿检测（面板选择用） */
     bool        prev_right_;
-    TextureInfo save_thumbs_[3];  /* 当前游戏 3 个槽位的存档缩略图 */
-    bool        save_thumb_ok_[3];
-    bool        save_slot_exists_[3];
+    TextureInfo save_thumbs_[10];  /* 当前游戏 10 个槽位的存档缩略图 */
+    bool        save_thumb_ok_[10];
+    bool        save_slot_exists_[10];
     bool        in_sidebar_;
     bool        exit_;
     bool        confirm_exit_;
@@ -267,6 +270,7 @@ private:
     bool prev_lt_;
     bool prev_rt_;
     bool prev_search_;
+    bool prev_settings_;
     bool prev_lang_;
     bool prev_quit_;
     bool prev_refresh_;

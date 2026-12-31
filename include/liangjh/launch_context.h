@@ -39,7 +39,7 @@ struct LaunchContext
     char     lang_code[8];      /* "zh_CN" / "en_US" */
     uint8_t  aspect_ratio;      /* AspectRatioMode: 0=4:3, 1=铺满, 2=16:9, 3=3:2 */
     uint8_t  scanlines_enabled; /* 0 = 关, 1 = 开 */
-    uint8_t  auto_load_slot;    /* 0xFF = 正常启动, 0~2 = 直接读取存档槽 */
+    uint8_t  auto_load_slot;    /* 0xFF = 正常启动, 0~9 = 直接读取存档槽 */
     uint8_t  reserved;
     int32_t  last_category_idx; /* 返回主界面时恢复的左侧分类索引 */
     int32_t  last_game_page;    /* 返回主界面时恢复的页码 */

@@ -44,6 +44,7 @@
 #include <http/gamefaqs.h>
 #include "launch_context.h"
 #include "core_identity.h"
+#include <menus/quickoverlay.h>
 #include "platform_launcher.h"
 
 #ifndef _XBOX
@@ -2613,7 +2614,7 @@ void closeGame(){
 		gameMenu->g_audioRate.reset();
 #ifndef NO_SRAM
 		//Save the sram if needed
-		if (gameMenu->statesSram.saveSram(romPaths.sram.c_str(), false))
+		if (g_currentRompath != BIOS_ONLY && gameMenu->statesSram.saveSram(romPaths.sram.c_str(), false))
 			gameMenu->statesSram.saveSramImmediatly();
 #endif
 
@@ -2841,8 +2842,10 @@ bool loadGameAtStart(int argc, char *argv[]){
 		LOG_DEBUG("LiangJH LaunchContext: mode=%u rom=%s lang=%s slot=%u\n",
 				  (unsigned)ljctx.mode, ljctx.rom_path, ljctx.lang_code, (unsigned)ljctx.auto_load_slot);
 		if (ljctx.mode == MODE_LAUNCH_GAME && ljctx.rom_path[0] != '\0') {
-			bool ok = launchGame(std::string(ljctx.rom_path)) == 1;
+			const bool needsBios = BIOS_ONLY == ljctx.rom_path && !liangjhHasPsxBios();
+			bool ok = !needsBios && launchGame(std::string(ljctx.rom_path)) == 1;
 			if (ok) {
+				liangjhLoadAdvanced(gameMenu);
 				gameMenu->setEmuStatus(EMU_STARTED);
 				gameMenu->configMenus->setGameLoaded(ljctx.rom_path);
 
@@ -2882,8 +2885,8 @@ bool loadGameAtStart(int argc, char *argv[]){
 				}
 				#endif
 
-				/* LiangJH: 若前端选定了特定存档槽（0~2），且该槽位文件存在，则自动直达读档。 */
-				if (ljctx.auto_load_slot < 3) {
+				/* LiangJH: 若前端选定了特定存档槽（0~9），且该槽位文件存在，则自动直达读档。 */
+				if (ljctx.auto_load_slot < MAX_SAVESTATES) {
 					std::string slotFile = Constant::checkPath(
 						gameMenu->statesSram.getSlotPath(romPaths.savestate, ljctx.auto_load_slot));
 					FILE* fp = fopen(slotFile.c_str(), "rb");
@@ -2935,7 +2938,9 @@ bool loadGameAtStart(int argc, char *argv[]){
 					failDetail = "Check ROM file or BIOS in system\\ folder.";
 
 				std::string failExtra;
-				if (g_loadDiagOom) {
+				if (needsBios) {
+					failDetail = LanguageManager::instance()->get("overlay.psx.bios_required");
+				} else if (g_loadDiagOom) {
 					failExtra = LanguageManager::instance()->get("overlay.load_fail.oom");
 					if (failExtra.empty() || failExtra[0] == '[')
 						failExtra = "Out of memory: ROM exceeds available console RAM.";
@@ -3167,7 +3172,7 @@ static void finishSession()
 		return;
 	}
 #ifndef NO_SRAM
-	if (gameMenu->statesSram.saveSram(romPaths.sram.c_str(), false))
+	if (g_currentRompath != BIOS_ONLY && gameMenu->statesSram.saveSram(romPaths.sram.c_str(), false))
 		gameMenu->statesSram.saveSramImmediatly();
 #endif
 	unsigned disc = liangjhGetCurrentDisc();

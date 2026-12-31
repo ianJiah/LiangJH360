@@ -2024,7 +2024,13 @@
       <EnableDPIAwareness>true</EnableDPIAwareness>
     </Manifest>
   </ItemDefinitionGroup>
+  <!-- The XDK otherwise writes shared CL/link tracking files in the source directory. -->
+  <ItemDefinitionGroup Condition="'$(Platform)'=='Xbox 360'">
+    <ClCompile><TrackerLogDirectory>$(IntDir)</TrackerLogDirectory></ClCompile>
+    <Link><TrackerLogDirectory>$(IntDir)</TrackerLogDirectory></Link>
+  </ItemDefinitionGroup>
   <ItemGroup>
+    <None Include="menus\advanced.inl" />
     <ClCompile Include="$(LJHRootDir)third_party\libs\libretro-common\formats\mp3\rmp3.c" />
     <ClCompile Include="$(LJHRootDir)src\common\locale_manager.cpp" />
 

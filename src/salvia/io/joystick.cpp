@@ -213,8 +213,7 @@ std::string Joystick::saveButtonsRetroGame() {
 	if (!romPaths.rompath.empty()){
 		dirutil dir;
 		std::string rutaGuardado = dir.getFolder(romPaths.rompath) + Constant::getFileSep() + dir.getFileNameNoExt(romPaths.rompath) + CFG_JOY_EXT;
-		saveButtonsConfig(rutaGuardado, false);
-		return rutaGuardado;
+		return saveButtonsConfig(rutaGuardado, false);
 	} else {
 		return "";
 	}
@@ -227,8 +226,7 @@ std::string Joystick::saveButtonsRetroCore() {
 	std::string coreDefaultsPath = configDir
 		+ std::string(Constant::tempFileSep) + PREFIX_DEFAULTS + CfgLoader::configMain[cfg::libretro_core].valueStr + CFG_JOY_EXT;
 
-	saveButtonsConfig(coreDefaultsPath, false);
-	return coreDefaultsPath;
+	return saveButtonsConfig(coreDefaultsPath, false);
 }
 /**
 *
@@ -510,7 +508,7 @@ std::string Joystick::saveButtonsConfig(std::string ruta, bool hotkeysAndFronten
 		fileConfigJoystick.push_back(anal);
 	}
 	
-    FileList::guardarVector(ruta, fileConfigJoystick);
+    if (!FileList::guardarVector(ruta, fileConfigJoystick)) return "";
 	Fileio::commit(ruta.c_str());
 	
 	//Reload the proper configuration
@@ -1286,6 +1284,17 @@ void Joystick::setInfoButtons(){
 		LOG_DEBUG("Added  key info: %s -> %s", btn.description.c_str(), btn.text.c_str());
 	}
 	infoButtonsDirty = true;
+}
+
+void Joystick::resetPlayer(int p) {
+    if (p < 0 || p >= MAX_PLAYERS || !g_joysticks[p]) return;
+    for (int t = 0; t < MAX_TARGETS; ++t) {
+        inputs.mapperCore.setBtnFromSdl(p, -1, t);
+        inputs.mapperCore.setHatFromSdl(p, -1, t);
+        inputs.mapperCore.setAxisFromSdl(p, -1, t);
+        inputs.rapidFire[p][t] = false;
+    }
+    configMapperRetro(inputs.mapperCore, p);
 }
 
 void Joystick::clearRetroJoyIni(){

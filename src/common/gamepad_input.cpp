@@ -132,6 +132,7 @@ InputSnapshot GamepadInput::Poll(bool* connected)
     snapshot.lt     = IsKeyDown(VK_PRIOR) || IsKeyDown(VK_OEM_4);
     snapshot.rt     = IsKeyDown(VK_NEXT)  || IsKeyDown(VK_OEM_6);
     snapshot.search = IsKeyDown('F') || IsKeyDown(VK_OEM_2);
+    snapshot.settings = IsKeyDown(VK_TAB);
     snapshot.lang   = IsKeyDown('L');
     snapshot.quit   = IsKeyDown(VK_ESCAPE);
 #endif
@@ -169,6 +170,7 @@ InputSnapshot GamepadInput::Poll(bool* connected)
         if (buttons & LJ_XINPUT_GAMEPAD_LEFT_SHOULDER)  snapshot.lb = true;
         if (buttons & LJ_XINPUT_GAMEPAD_RIGHT_SHOULDER) snapshot.rb = true;
         if (buttons & LJ_XINPUT_GAMEPAD_START)          snapshot.search = true;
+        if (buttons & LJ_XINPUT_GAMEPAD_BACK)           snapshot.settings = true;
         if (state.Gamepad.bLeftTrigger > 120)           snapshot.lt = true;
         if (state.Gamepad.bRightTrigger > 120)          snapshot.rt = true;
     }

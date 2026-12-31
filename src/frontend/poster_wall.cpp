@@ -30,6 +30,11 @@
 static const float kScreenW  = 1280.0f;
 static const float kScreenH  = 720.0f;
 static const float kSidebarW = 220.0f;
+static const int kSidebarSearch = -1;
+static const int kSidebarRows = 5;
+static const float kSidebarInset = 16.0f;
+static const float kSearchY = 24.0f;
+static const float kSearchH = 56.0f;
 static const float kCardW    = 232.0f;
 static const float kCardH    = 272.0f;
 static const float kGapX     = 28.0f;
@@ -767,6 +772,7 @@ PosterWall::PosterWall()
       fav_badge_tex_(NULL), fav_badge_tex_attempted_(false),
       prev_accept_(false), prev_back_(false), prev_save_(false), prev_favorite_(false),
       prev_lb_(false), prev_rb_(false), prev_lt_(false), prev_rt_(false), prev_search_(false),
+      prev_settings_(false),
       prev_lang_(false), prev_quit_(false),
       prev_refresh_(false), prev_up_(false), prev_down_(false)
 {
@@ -778,7 +784,7 @@ PosterWall::PosterWall()
         btn_tex_[i] = NULL;
         btn_tex_attempted_[i] = false;
     }
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < 10; ++i)
     {
         save_thumbs_[i].texture = NULL;
         save_thumbs_[i].width = 0;
@@ -819,6 +825,7 @@ void PosterWall::Init(IDirect3DDevice9* device, int category, int page,
     prev_lt_ = false;
     prev_rt_ = false;
     prev_search_ = false;
+    prev_settings_ = false;
 #ifndef _XBOX
     memset(prev_search_keys_, 0, sizeof(prev_search_keys_));
 #endif
@@ -848,7 +855,7 @@ void PosterWall::Init(IDirect3DDevice9* device, int category, int page,
         btn_tex_[i] = NULL;
         btn_tex_attempted_[i] = false;
     }
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < 10; ++i)
     {
         save_thumbs_[i].texture = NULL;
         save_thumbs_[i].width = 0;
@@ -943,7 +950,7 @@ void PosterWall::Shutdown()
         fav_badge_tex_ = NULL;
     }
     fav_badge_tex_attempted_ = false;
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < 10; ++i)
     {
         if (save_thumbs_[i].texture != NULL)
         {
@@ -1234,7 +1241,7 @@ std::string PosterWall::ResolveStateBase(const DisplayCard& card, bool direct) c
                         const size_t dot = file.rfind('.');
                         if (dot == std::string::npos) continue;
                         const std::string suffix = file.substr(dot);
-                        if (suffix == ".state" || suffix == ".state1" || suffix == ".state2")
+                        if (suffix == ".state" || (suffix.size() == 7 && suffix.compare(0, 6, ".state") == 0 && suffix[6] >= '1' && suffix[6] <= '9'))
                             entry.names.insert(file.substr(0, dot + 6));
                     } while (FindNextFileA(handle, &fd));
                     entry.complete = GetLastError() == ERROR_NO_MORE_FILES;
@@ -1246,7 +1253,7 @@ std::string PosterWall::ResolveStateBase(const DisplayCard& card, bool direct) c
             if (it->second.complete) continue;
         }
         // Opening the panel and incomplete filesystem enumeration use real slots.
-        for (int s = 0; s < 3; ++s)
+        for (int s = 0; s < 10; ++s)
         {
             char suffix[4] = "";
             if (s > 0) sprintf(suffix, "%d", s);
@@ -1629,27 +1636,60 @@ void PosterWall::BuildPage()
         focus_ = cards_.empty() ? 0 : (int)cards_.size() - 1;
 }
 
-void PosterWall::ChangeCategory(int delta)
+void PosterWall::StepCategory(int delta)
 {
+    if (in_sidebar_)
+    {
+        // 侧栏只移动光标和可见窗口，按 A 后才加载。搜索和设置不参与翻页。
+        int next = sidebar_sel_ + delta * kSidebarRows;
+        if (sidebar_sel_ == kSidebarSearch) next = 0;
+        if (sidebar_sel_ == kCategoryCount) next = kCategoryCount - 1;
+        if (next < 0) next = 0;
+        if (next >= kCategoryCount) next = kCategoryCount - 1;
+        if (next == sidebar_sel_) return;
+        sidebar_first_ += next - sidebar_sel_;
+        sidebar_sel_ = next;
+        if (sidebar_first_ < 0) sidebar_first_ = 0;
+        if (sidebar_first_ > kCategoryCount - kSidebarRows)
+            sidebar_first_ = kCategoryCount - kSidebarRows;
+        ui_audio_.PlaySfx(UI_SFX_MOVE);
+        return;
+    }
+
     int next = category_ + delta;
     if (next < 0) next = kCategoryCount - 1;
     if (next >= kCategoryCount) next = 0;
-    category_ = next;
-    page_ = 0;
-    focus_ = 0;
-    in_sidebar_ = false;
-    ReloadCategory();
+    ui_audio_.PlaySfx(UI_SFX_MOVE);
+    sidebar_sel_ = next;
+    SetCategory(next);
 }
 
 #ifndef _XBOX
+void PosterWall::ClickSearch(int x, int y, int width, int height)
+{
+    if (width <= 0 || height <= 0 || search_open_ || settings_open_ ||
+        save_panel_ || confirm_exit_ || shape_probe_)
+        return;
+    float px = x * kScreenW / width;
+    float py = y * kScreenH / height;
+    if (px >= kSidebarInset && px < kSidebarW - kSidebarInset &&
+        py >= kSearchY && py < kSearchY + kSearchH)
+    {
+        in_sidebar_ = true;
+        sidebar_sel_ = kSidebarSearch;
+        ui_audio_.PlaySfx(UI_SFX_CONFIRM);
+        OpenSearchOverlay();
+    }
+}
+
 void PosterWall::ScrollSidebar(int steps, int client_x, int client_width)
 {
     if (!steps || client_x < 0 || client_x * kScreenW >= client_width * kSidebarW ||
-        settings_open_ || save_panel_ || confirm_exit_ || shape_probe_)
+        search_open_ || settings_open_ || save_panel_ || confirm_exit_ || shape_probe_)
         return;
     int from = in_sidebar_ ? sidebar_sel_ : category_;
     int next = from + steps;
-    if (next < 0) next = 0;
+    if (next < kSidebarSearch) next = kSidebarSearch;
     if (next > kCategoryCount) next = kCategoryCount;
     if (next == from) return;
     in_sidebar_ = true;
@@ -1665,13 +1705,11 @@ void PosterWall::MoveFocus(int dx, int dy)
         /* 侧栏采用"选择 + A 确认"模式，防止长辈误触连跳分类。 */
         if (dy < 0)
         {
-            if (sidebar_sel_ > 0)
-                sidebar_sel_ -= 1;
+            sidebar_sel_ = sidebar_sel_ == kSidebarSearch ? kCategoryCount : sidebar_sel_ - 1;
         }
         else if (dy > 0)
         {
-            if (sidebar_sel_ < kCategoryCount)
-                sidebar_sel_ += 1;
+            sidebar_sel_ = sidebar_sel_ == kCategoryCount ? kSidebarSearch : sidebar_sel_ + 1;
         }
         else if (dx > 0 && sidebar_sel_ < kCategoryCount)
         {
@@ -1680,16 +1718,13 @@ void PosterWall::MoveFocus(int dx, int dy)
         return;
     }
 
-    if (cards_.empty())
-        return;
-
     int col = focus_ % 4;
     int row = focus_ / 4;
     int valid = (int)cards_.size();
 
     if (dx < 0)
     {
-        if (col == 0)
+        if (col == 0 || cards_.empty())
         {
             in_sidebar_ = true;
             sidebar_sel_ = category_;
@@ -1697,6 +1732,8 @@ void PosterWall::MoveFocus(int dx, int dy)
         else if (focus_ > 0)
             focus_ -= 1;
     }
+    else if (cards_.empty())
+        return;
     else if (dx > 0)
     {
         if (col < 3 && focus_ + 1 < valid)
@@ -1781,7 +1818,11 @@ void PosterWall::PollInput()
 {
     bool connected = false;
     InputSnapshot in = gamepad_.Poll(&connected);
+    HandleInput(in, connected, (unsigned long)GetTickCount());
+}
 
+void PosterWall::HandleInput(const InputSnapshot& in, bool connected, unsigned long now)
+{
     bool accept_edge = in.accept && !prev_accept_;
     bool back_edge = in.back && !prev_back_;
     bool favorite_edge = in.favorite && !prev_favorite_;
@@ -1792,6 +1833,7 @@ void PosterWall::PollInput()
     bool lt_edge = in.lt && !prev_lt_;
     bool rt_edge = in.rt && !prev_rt_;
     bool search_edge = in.search && !prev_search_;
+    bool settings_edge = in.settings && !prev_settings_;
     bool lang_edge = in.lang && !prev_lang_;
     bool quit_edge = in.quit && !prev_quit_;
     bool up_edge = in.up && !prev_up_;
@@ -1810,6 +1852,7 @@ void PosterWall::PollInput()
     prev_lt_ = in.lt;
     prev_rt_ = in.rt;
     prev_search_ = in.search;
+    prev_settings_ = in.settings;
     prev_lang_ = in.lang;
     prev_quit_ = in.quit;
     prev_refresh_ = combo_refresh;
@@ -1926,6 +1969,10 @@ void PosterWall::PollInput()
                 toast_ = toast_buf;
                 toast_timer_ = 1.6f;
             }
+            else if (settings_sel_ == 6)
+            {
+                LaunchRom(SYS_PSX, "@bios-only", 0xFF);
+            }
             else
             {
                 ui_audio_.PlaySfx(UI_SFX_BACK);
@@ -1937,7 +1984,7 @@ void PosterWall::PollInput()
             settings_sel_ -= 1;
             ui_audio_.PlaySfx(UI_SFX_MOVE);
         }
-        else if (down_edge && settings_sel_ < 6)
+        else if (down_edge && settings_sel_ < 7)
         {
             settings_sel_ += 1;
             ui_audio_.PlaySfx(UI_SFX_MOVE);
@@ -1959,12 +2006,16 @@ void PosterWall::PollInput()
             save_panel_ = false;
             TriggerLaunch(slot);
         }
+        else if (lb_edge || rb_edge)
+        {
+            save_sel_ = ((save_sel_ / 3 + (lb_edge ? 3 : 1)) % 4) * 3;
+        }
         else if (left_edge && save_sel_ > 0)
         {
             save_sel_ -= 1;
             ui_audio_.PlaySfx(UI_SFX_MOVE);
         }
-        else if (right_edge && save_sel_ < 2)
+        else if (right_edge && save_sel_ < 9)
         {
             save_sel_ += 1;
             ui_audio_.PlaySfx(UI_SFX_MOVE);
@@ -2226,6 +2277,13 @@ void PosterWall::PollInput()
         return;
     }
 
+    if (settings_edge)
+    {
+        ui_audio_.PlaySfx(UI_SFX_CONFIRM);
+        OpenSettings();
+        return;
+    }
+
     if (search_edge)
     {
         ui_audio_.PlaySfx(UI_SFX_CONFIRM);
@@ -2265,6 +2323,15 @@ void PosterWall::PollInput()
         toast_timer_ = 1.6f;
     }
 
+    int dx = in.left ? -1 : (in.right ? 1 : 0);
+    int dy = dx ? 0 : (in.up ? -1 : (in.down ? 1 : 0));
+    DirSource source = connected ? DIR_GAMEPAD : DIR_KEYBOARD;
+    // 肩键优先。重新计时并消费仍按住的方向，避免翻页后立即多走一步。
+    const bool jump_sidebar = in_sidebar_ && (lt_edge || rt_edge);
+    if (lb_edge || rb_edge || jump_sidebar)
+        dir_repeater_.Reset();
+    DirEvent ev = dir_repeater_.Update(dx, dy, source, now);
+
     if (refresh_edge)
     {
         ui_audio_.PlaySfx(UI_SFX_CONFIRM);
@@ -2277,34 +2344,22 @@ void PosterWall::PollInput()
         toast_timer_ = 1.6f;
         return;
     }
-    else
+    if (lb_edge || rb_edge)
     {
-        if (lb_edge)
+        StepCategory(lb_edge ? -1 : 1);
+        return;
+    }
+    if (jump_sidebar)
+    {
+        const int target = lt_edge ? kSidebarSearch : kCategoryCount;
+        if (sidebar_sel_ != target)
         {
+            sidebar_sel_ = target;
             ui_audio_.PlaySfx(UI_SFX_MOVE);
-            ChangeCategory(-1);
-            return;
         }
-        if (rb_edge)
-        {
-            ui_audio_.PlaySfx(UI_SFX_MOVE);
-            ChangeCategory(1);
-            return;
-        }
+        return;
     }
 
-    int dx = 0;
-    int dy = 0;
-    if (in.left) dx = -1;
-    else if (in.right) dx = 1;
-    if (dx == 0)
-    {
-        if (in.up) dy = -1;
-        else if (in.down) dy = 1;
-    }
-
-    DirSource source = connected ? DIR_GAMEPAD : DIR_KEYBOARD;
-    DirEvent ev = dir_repeater_.Update(dx, dy, source, (unsigned long)GetTickCount());
     if (ev.active)
     {
         if (input_log_)
@@ -2325,7 +2380,11 @@ void PosterWall::PollInput()
         if (accept_edge)
         {
             ui_audio_.PlaySfx(UI_SFX_CONFIRM);
-            if (sidebar_sel_ < kCategoryCount)
+            if (sidebar_sel_ == kSidebarSearch)
+            {
+                OpenSearchOverlay();
+            }
+            else if (sidebar_sel_ < kCategoryCount)
             {
                 /* A 确认：切换到侧栏光标所选分类并进入卡片区。 */
                 category_ = sidebar_sel_;
@@ -2337,8 +2396,7 @@ void PosterWall::PollInput()
             else
             {
                 /* Xbox 入口：打开管理员设置页。 */
-                settings_open_ = true;
-                settings_sel_ = 0;
+                OpenSettings();
             }
         }
         else if (back_edge)
@@ -2369,6 +2427,68 @@ void PosterWall::PollInput()
     }
 }
 
+#ifndef _XBOX
+bool PosterWall::TestSidebar()
+{
+    // Exercise the same input edges and repeat timing as a physical controller.
+    InputSnapshot idle, left, up, down, lb, rb, confirm;
+    left.left = up.up = down.down = lb.lb = rb.rb = confirm.accept = true;
+    HandleInput(idle, true, 0);
+    HandleInput(left, true, 10);
+    HandleInput(rb, true, 20);
+    if (!in_sidebar_ || sidebar_sel_ != kSidebarRows || category_ != 0) return false;
+    HandleInput(down, true, 30);
+    if (sidebar_sel_ != kSidebarRows + 1) return false;
+    InputSnapshot held = lb;
+    held.down = true;
+    HandleInput(held, true, 400);
+    HandleInput(down, true, 410);
+    if (!in_sidebar_ || sidebar_sel_ != 1) return false;
+    HandleInput(up, true, 420);
+    HandleInput(lb, true, 430);
+    if (sidebar_sel_ != 0) return false;
+    HandleInput(rb, true, 440);
+    HandleInput(up, true, 450);
+    InputSnapshot refresh = lb;
+    refresh.rb = true;
+    HandleInput(refresh, true, 460);
+    if (!in_sidebar_ || sidebar_sel_ != kSidebarRows - 1 || category_ != 0) return false;
+    HandleInput(confirm, true, 470);
+    if (in_sidebar_ || category_ != kSidebarRows - 1) return false;
+    HandleInput(rb, true, 480);
+    if (in_sidebar_ || category_ != kSidebarRows) return false;
+    HandleInput(left, true, 490);
+    if (!in_sidebar_ || sidebar_sel_ != category_) return false;
+    InputSnapshot settings, cancel, lt, rt;
+    settings.settings = cancel.back = lt.lt = rt.rt = true;
+    HandleInput(settings, true, 500);
+    if (!settings_open_) return false;
+    HandleInput(cancel, true, 510);
+    if (settings_open_ || !in_sidebar_ || sidebar_sel_ != category_) return false;
+    HandleInput(rt, true, 520);
+    if (sidebar_sel_ != kCategoryCount || settings_open_) return false;
+    HandleInput(down, true, 530);
+    if (sidebar_sel_ != kSidebarSearch) return false;
+    HandleInput(up, true, 540);
+    if (sidebar_sel_ != kCategoryCount) return false;
+    HandleInput(confirm, true, 550);
+    if (!settings_open_) return false;
+    HandleInput(cancel, true, 560);
+    HandleInput(lt, true, 570);
+    if (sidebar_sel_ != kSidebarSearch || search_open_) return false;
+    InputSnapshot right;
+    right.right = true;
+    HandleInput(right, true, 580);
+    HandleInput(settings, false, 590);
+    if (!settings_open_ || in_sidebar_) return false;
+    HandleInput(cancel, false, 600);
+    if (settings_open_ || in_sidebar_ || category_ != kSidebarRows) return false;
+    HandleInput(left, true, 610);
+    HandleInput(rt, true, 620);
+    return in_sidebar_ && sidebar_sel_ == kCategoryCount;
+}
+#endif
+
 void PosterWall::TriggerLaunch(uint8_t auto_load_slot)
 {
     const DisplayCard& card = FocusedCard();
@@ -2380,8 +2500,9 @@ void PosterWall::TriggerLaunch(uint8_t auto_load_slot)
 void PosterWall::LaunchRom(SystemKey launch_sys, const std::string& launch_path,
                            uint8_t auto_load_slot)
 {
-    FILE* rom_file = fopen(launch_path.c_str(), "rb");
-    if (!rom_file)
+    const bool bios = launch_sys == SYS_PSX && launch_path == "@bios-only";
+    FILE* rom_file = bios ? NULL : fopen(launch_path.c_str(), "rb");
+    if (!bios && !rom_file)
     {
         ui_audio_.PlaySfx(UI_SFX_BACK);
         toast_ = T("启动失败：ROM 不存在", "Launch failed: ROM missing");
@@ -2390,7 +2511,7 @@ void PosterWall::LaunchRom(SystemKey launch_sys, const std::string& launch_path,
         return;
     }
 
-    fclose(rom_file);
+    if (rom_file) fclose(rom_file);
     const char* core_name = PlatformForSys(launch_sys).core_key;
 
     LaunchContext ctx;
@@ -2442,7 +2563,7 @@ void PosterWall::LaunchRom(SystemKey launch_sys, const std::string& launch_path,
     ui_audio_.Pause(true);
 
     /* 在启动核心前持久化最近游玩记录，确保 Xbox 端进程切换不丢历史。 */
-    RecordRecent(launch_sys, launch_path);
+    if (!bios) RecordRecent(launch_sys, launch_path);
     SaveConfig();
 
     bool ok = PlatformLauncher::LaunchGame(core_path.c_str(), ctx, true);
@@ -2555,16 +2676,32 @@ void PosterWall::RenderSidebar(D3D9Canvas& canvas)
     /* 高亮对象：卡片区显示当前分类，侧栏内显示光标选择。
      * 侧栏最多显示 5 行，超出部分通过右侧 scrollbar 滚动展示；底部设置入口不参与滚动。 */
     int highlight = in_sidebar_ ? sidebar_sel_ : category_;
-    const int rows = 5;
-    const float top_y = kGridY; /* 48px，与右侧游戏卡片顶部对齐 */
+    const int rows = kSidebarRows;
+    const float top_y = kSearchY + kSearchH + 32.0f;
     const float item_h = 76.0f;
-    const float item_gap = 34.0f;
+    const float item_gap = 24.0f;
     const float item_step = item_h + item_gap;
-    const float list_h = rows * item_h + (rows - 1) * item_gap; /* 516px */
-    const float pill_x = 16.0f;
+    const float list_h = rows * item_h + (rows - 1) * item_gap;
+    const float pill_x = kSidebarInset;
     const float pill_w = kSidebarW - pill_x * 2.0f; /* 188x76 (2.47:1)，侧栏内左右对称居中 */
 
-    int anchor = highlight < kCategoryCount ? highlight : kCategoryCount - 1;
+    const bool searching = highlight == kSidebarSearch;
+    const D3DCOLOR ink = searching ? kColorCard : kColorFocus;
+    canvas.FillRoundedRect(pill_x, kSearchY, pill_w, kSearchH, 28.0f,
+                           searching ? kColorFocus : kColorCard);
+    if (!searching)
+        canvas.DrawRoundedRectOutline(pill_x, kSearchY, pill_w, kSearchH, 28.0f,
+                                      1.5f, D3DCOLOR_XRGB(0xB6, 0xC9, 0xB4));
+    const float cx = pill_x + 30.0f, cy = kSearchY + 25.0f;
+    canvas.DrawRoundedRectOutline(cx - 9, cy - 9, 18, 18, 9, 3, ink);
+    canvas.FillTriangle(cx + 5, cy + 8, cx + 8, cy + 5, cx + 16, cy + 13, ink);
+    canvas.FillTriangle(cx + 5, cy + 8, cx + 16, cy + 13, cx + 13, cy + 16, ink);
+    RECT search_rect = { (LONG)(pill_x + 54), (LONG)kSearchY,
+                         (LONG)(pill_x + pill_w - 8), (LONG)(kSearchY + kSearchH) };
+    canvas.DrawText(24, T("搜索游戏", "Search"), search_rect,
+                    searching ? kColorCard : kColorText, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+
+    int anchor = searching ? 0 : (highlight < kCategoryCount ? highlight : kCategoryCount - 1);
     if (anchor < sidebar_first_) sidebar_first_ = anchor;
     if (anchor >= sidebar_first_ + rows) sidebar_first_ = anchor - rows + 1;
     int max_first = kCategoryCount - rows;
@@ -2902,7 +3039,7 @@ void PosterWall::RenderCards(D3D9Canvas& canvas)
 void PosterWall::RenderHints(D3D9Canvas& canvas)
 {
     const bool en_ui = (language_ != 0);
-    float panel_w = in_sidebar_ ? 460.0f : (en_ui ? 490.0f : 550.0f);
+    float panel_w = in_sidebar_ ? 340.0f : (en_ui ? 490.0f : 550.0f);
     float panel_h = 64.0f;
     float panel_x = kScreenW - 24.0f - panel_w;
     float panel_y = kScreenH - 14.0f - panel_h;
@@ -2969,8 +3106,11 @@ void PosterWall::RenderHints(D3D9Canvas& canvas)
                         DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     }
 
-    const char* status_text = T("LB/RB 分类  LT/RT 快翻  Start 搜索  LB+RB 刷新",
-                                "LB/RB Sys  LT/RT Jump  Start Search  LB+RB Refresh");
+    const char* status_text = in_sidebar_
+        ? T("LB/RB 翻页  LT 搜索  RT 设置  Back 打开设置  LB+RB 刷新",
+            "LB/RB Page  LT Top  RT End  Back Settings  LB+RB Refresh")
+        : T("LB/RB 分类  LT/RT 快翻  Start 搜索  Back 设置",
+            "LB/RB Sys  LT/RT Pg  Start Search  Back Settings");
     RECT status_rect = { (LONG)kGridX, 656, (LONG)(panel_x - 16.0f), 700 };
     canvas.DrawText(20, status_text, status_rect, kColorTextMuted,
                     DT_LEFT | DT_VCENTER | DT_SINGLELINE);
@@ -3000,7 +3140,7 @@ void PosterWall::OpenSavePanel()
 
     save_panel_ = true;
     save_sel_ = 0;
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < 10; ++i)
     {
         if (save_thumbs_[i].texture != NULL)
         {
@@ -3018,7 +3158,7 @@ void PosterWall::OpenSavePanel()
     if (state_base.empty())
         return;
     int first_existing = -1;
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < 10; ++i)
     {
         char suffix[4] = "";
         if (i > 0) sprintf(suffix, "%d", i);
@@ -3067,9 +3207,10 @@ void PosterWall::RenderSavePanel(D3D9Canvas& canvas)
     const int start_x = (1280 - total_w) / 2;
     const int card_y = 190;
 
-    for (int i = 0; i < 3; ++i)
+    const int first = save_sel_ / 3 * 3;
+    for (int i = first; i < first + 3 && i < 10; ++i)
     {
-        int x = start_x + i * (card_w + gap);
+        int x = start_x + (i - first) * (card_w + gap);
         bool sel = (i == save_sel_);
 
         canvas.FillRoundedRect((float)x + 3.0f, (float)card_y + 4.0f, (float)card_w,
@@ -3124,8 +3265,8 @@ void PosterWall::RenderSavePanel(D3D9Canvas& canvas)
     }
 
     const char* hint_str = save_slot_exists_[save_sel_]
-        ? T("A 读取此存档    B 返回", "A Load This Save    B Back")
-        : T("A 从头开始游戏    B 返回", "A Start New Game    B Back");
+        ? T("LB/RB 翻页    A 读取此存档    B 返回", "LB/RB Page    A Load This Save    B Back")
+        : T("LB/RB 翻页    A 从头开始游戏    B 返回", "LB/RB Page    A Start New Game    B Back");
     RECT hint_rect = { 260, 585, 1020, 640 };
     canvas.DrawText(24, hint_str, hint_rect,
                     kColorTextMuted, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
@@ -3263,7 +3404,7 @@ void PosterWall::RenderControllerGuide(D3D9Canvas& canvas)
         "呼出 / 关闭游戏内悬浮菜单",
         "海报墙切换分类 / 金手指快速翻页",
         "刷新游戏库与外置盘收藏",
-        "收藏游戏 / 预览并读取 3 槽存档",
+        "收藏游戏 / 预览并读取 10 槽存档",
         "街机快捷投币（右摇杆按下）",
         "退出当前游戏返回海报墙"
     };
@@ -3271,7 +3412,7 @@ void PosterWall::RenderControllerGuide(D3D9Canvas& canvas)
         "Open / close in-game overlay menu",
         "Switch system / page cheat list",
         "Refresh library & external favorites",
-        "Favorite / preview & load 3 save slots",
+        "Favorite / preview & load 10 save slots",
         "Arcade quick coin (press right stick)",
         "Exit game back to poster wall"
     };
@@ -3376,31 +3517,32 @@ void PosterWall::RenderSettings(D3D9Canvas& canvas)
                     DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
     std::string guide_item = GuideText("guide.settings.item", "手柄速查", "Controller Guide");
-    const char* item_texts[7];
+    const char* item_texts[8];
     item_texts[0] = T("界面语言", "Language");
     item_texts[1] = T("默认画面比例", "Default Aspect Ratio");
     item_texts[2] = T("画面滤镜", "Video Filter");
     item_texts[3] = T("界面音效", "UI Sound");
     item_texts[4] = guide_item.c_str();
     item_texts[5] = T("刷新游戏列表", "Refresh game list");
-    item_texts[6] = T("返回海报墙", "Back to poster wall");
+    item_texts[6] = T("PS1 BIOS / 记忆卡管理", "PS1 BIOS / Memory Cards");
+    item_texts[7] = T("返回海报墙", "Back to poster wall");
 
     std::string filter_val = std::string("< ") + CurrentShaderLabel() + " >";
-    const char* item_values[7];
+    const char* item_values[8];
     item_values[0] = (language_ == 0) ? "简体中文" : "English";
     item_values[1] = AspectModeLabel(aspect_ratio_, language_);
     item_values[2] = filter_val.c_str();
     item_values[3] = (ui_sound_enabled_ == 1) ? T("开启", "ON") : T("关闭", "OFF");
     item_values[4] = T("A 查看", "A View");
     item_values[5] = T("A 确认", "A OK");
-    item_values[6] = T("A 确认", "A OK");
+    item_values[7] = item_values[6] = T("A 确认", "A OK");
 
     float panel_w = 680.0f;
     float panel_x = (kScreenW - panel_w) * 0.5f;
-    for (int i = 0; i < 7; ++i)
+    for (int i = 0; i < 8; ++i)
     {
-        float item_y = 104.0f + i * 68.0f;
-        float item_h = 56.0f;
+        float item_y = 104.0f + i * 60.0f;
+        float item_h = 50.0f;
         bool sel = (i == settings_sel_);
 
         canvas.FillRoundedRect(panel_x + 3.0f, item_y + 4.0f, panel_w, item_h, 16.0f,
@@ -3431,7 +3573,7 @@ void PosterWall::RenderSettings(D3D9Canvas& canvas)
                     kColorTextMuted, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 
     RECT ver_rect = { 80, 648, 1200, 692 };
-    canvas.DrawText(20, "LiangJH360 v2.1.0", ver_rect, kColorTextMuted,
+    canvas.DrawText(20, "LiangJH360 v2.2.0", ver_rect, kColorTextMuted,
                     DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 }
 

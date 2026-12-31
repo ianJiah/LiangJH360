@@ -430,6 +430,7 @@ int main(int argc, char* argv[])
     bool dump_launch = false;
     bool test_pixel_swizzle = false;
     bool test_dir_repeater = false;
+    bool test_sidebar = false;
     bool shape_probe = false;
     int shape_backend = 0; /* 0=fixed, 1=hlsl */
     bool shape_stats = false;
@@ -474,6 +475,8 @@ int main(int argc, char* argv[])
             dump_launch = true;
         else if (strcmp(argv[i], "--test-pixel-swizzle") == 0)
             test_pixel_swizzle = true;
+        else if (strcmp(argv[i], "--test-sidebar") == 0)
+            test_sidebar = true;
         else if (strcmp(argv[i], "--test-dir-repeater") == 0)
             test_dir_repeater = true;
         else if (strcmp(argv[i], "--shape-probe") == 0)
@@ -576,6 +579,12 @@ int main(int argc, char* argv[])
         return 0;
     }
 
+    if (test_sidebar)
+    {
+        initial_category = 0;
+        no_input = true;
+        max_frames = 2;
+    }
     if (screenshot_path != NULL && max_frames <= 0)
         max_frames = 1;
     if (auto_launch && max_frames <= 0)
@@ -664,6 +673,15 @@ int main(int argc, char* argv[])
     wall.SetShapeProbe(shape_probe);
     wall.SetDiagnostics(dump_launch);
     wall.SetInputLog(input_log);
+#ifndef _XBOX
+    if (test_sidebar && !wall.TestSidebar())
+    {
+        printf("Sidebar input test failed\n");
+        wall.Shutdown();
+        canvas.Shutdown();
+        return 1;
+    }
+#endif
     if (open_guide)
         wall.OpenSettings(true);
     else if (open_settings)
@@ -694,6 +712,13 @@ int main(int argc, char* argv[])
         {
             if (msg.message == WM_QUIT)
                 running = false;
+            if (msg.hwnd == hwnd && msg.message == WM_LBUTTONDOWN)
+            {
+                RECT client;
+                if (GetClientRect(hwnd, &client))
+                    wall.ClickSearch((short)LOWORD(msg.lParam), (short)HIWORD(msg.lParam),
+                                     client.right, client.bottom);
+            }
             if (msg.hwnd == hwnd && msg.message == WM_MOUSEWHEEL)
             {
                 POINT pt = msg.pt;

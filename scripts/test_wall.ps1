@@ -26,16 +26,18 @@ function Test-WallCase([string]$Label, [int]$ExpectedTextures, [int]$ExpectedSav
 }
 Write-Output $dir
 Test-WallCase missing 2 0 '--screenshot missing.png'
+$sidebar = Start-Process "$dir\LiangJH360.exe" -WorkingDirectory $dir -WindowStyle Hidden -PassThru -Wait -ArgumentList '--test-sidebar --screenshot sidebar.png'
+if ($sidebar.ExitCode -ne 0) { throw "Sidebar input test failed in $dir" }
 foreach ($i in 1..8) {
     Copy-Item "$dir\assets\ui\platform_nes.png" ("$dir\assets\covers\nes\card{0:00}.png" -f $i)
     if ($i -eq 4) { Test-WallCase half 2 0 '' }
 }
 Test-WallCase full 0 0 ''
-foreach ($name in 'CARD01.STATE','card02.state1','card03.state2','card04.state.png','card05.state3') {
+foreach ($name in 'CARD01.STATE','card02.state1','card03.state2','card04.state.png','card05.state3','card06.STATE9','card07.state10','card08.state0') {
     New-Item -ItemType File "$dir\data\states\core_nes\$name" | Out-Null
 }
-Test-WallCase slots 0 3 ''
-Test-WallCase pages 2 $(if ($Frames % 2) { 3 } else { 0 }) '--cycle-pages'
+Test-WallCase slots 0 5 ''
+Test-WallCase pages 2 $(if ($Frames % 2) { 5 } else { 0 }) '--cycle-pages'
 
 # Verify the platform table against the compiled scanner, including mixed-case extensions.
 . "$PSScriptRoot\core_manifest.ps1"

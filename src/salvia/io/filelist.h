@@ -23,6 +23,7 @@ public:
 		    archivo << datos.at(i) << "\n";
         }
         archivo.close();
+        if (archivo.fail()) return false;
 		Fileio::commit(nombreArchivo.c_str());
         return true;
     }

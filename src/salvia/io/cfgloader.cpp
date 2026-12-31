@@ -897,7 +897,7 @@ std::string CfgLoader::saveCoreParams(){
 		if (!cfgDir.empty())
 			dir.createDir(cfgDir);
 	}
-	FileList::guardarVector(corepath, fileCoreCfg);
+	if (!FileList::guardarVector(corepath, fileCoreCfg)) return "";
 
 	appliedFileParmsCore = dirutil::getFileName(corepath);
 	return LanguageManager::instance()->get("msg.cfg.savelocation") + corepath;
@@ -1029,7 +1029,7 @@ std::string CfgLoader::saveGameCoreParams(const std::string& gamePath){
 	}
 
 	std::string gamecfg = getGameCoreCfgPath(gamePath);
-	FileList::guardarVector(gamecfg, fileCoreCfg);
+	if (!FileList::guardarVector(gamecfg, fileCoreCfg)) return "";
 
 	appliedFileParmsCore = dirutil::getFileName(gamecfg);
 	return LanguageManager::instance()->get("msg.cfg.savelocation") + gamecfg;

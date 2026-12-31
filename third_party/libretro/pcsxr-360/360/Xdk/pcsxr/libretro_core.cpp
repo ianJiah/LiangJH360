@@ -38,6 +38,17 @@
 
 #include "libretro.h"
 
+#ifdef _XBOX
+/* Kernel export 344: major, minor, build, QFE. Xenia Canary reports
+ * 2.0.1888.0 by default. Don't infer emulation from a read-only game: drive. */
+extern "C" __declspec(dllimport) const WORD XboxKrnlVersion[];
+static bool uses_xenia_kernel_profile()
+{
+    return XboxKrnlVersion[0] == 2 && XboxKrnlVersion[1] == 0 &&
+           XboxKrnlVersion[2] == 1888 && XboxKrnlVersion[3] == 0;
+}
+#endif
+
 extern "C" {
 #include "psxcommon.h"
 #include "r3000a.h"
@@ -512,11 +523,13 @@ void retro_set_environment(retro_environment_t cb) {
         {
             "pcsxr360_cpu_core",
             "CPU core (restart to apply)", "CPU Core (restart to apply)",
-            "Dynarec = recompilador PPC (rapido). Interpreter = interprete MIPS "
-            "(muy lento, solo diagnostico: aisla si un fallo viene del dynarec).",
+            "Auto uses the interpreter on the default Xenia Canary kernel profile "
+            "and Dynarec on Xbox 360. Restart the core after changing this setting.",
             NULL, "performance",
-            { { "dynarec", "Dynarec (PPC)" }, { "interpreter", "Interpreter (slow)" }, { NULL, NULL } },
-            "dynarec"
+            /* Keep saved index 1 as interpreter. Old index 0 follows the host. */
+            { { "auto", "Auto" }, { "interpreter", "Interpreter (slow)" },
+              { "dynarec", "Force Dynarec (PPC)" }, { NULL, NULL } },
+            "auto"
         },
 		{
             "pcsxr360_icache_dynarec",
@@ -2215,20 +2228,20 @@ static int emu_setup(void) {
             (unsigned)(565045u * 100u / Config.CpuCycleMult));
     }
 
-    /* CPU core: dynarec (por defecto) o interprete.  El interprete es MUY
-     * lento pero sirve de BISECCION: si un juego falla con dynarec y va con
-     * interprete, el bug esta en el recompilador (ppc/pR3000A.c) y no en la
-     * logica del core.  Init-only: psxInit() lee Config.Cpu una sola vez. */
-    Config.Cpu     = CPU_DYNAREC;
+    /* Resolve before psxInit(), including when the frontend supplies no option. */
     {
-        struct retro_variable var_cpu;
-        var_cpu.key = "pcsxr360_cpu_core";
-        var_cpu.value = NULL;
-        if (environ_cb && environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var_cpu)
-            && var_cpu.value && strcmp(var_cpu.value, "interpreter") == 0) {
-            Config.Cpu = CPU_INTERPRETER;
-            pcsxr_log(RETRO_LOG_INFO, "[PCSXR-LR] CPU core: INTERPRETER (diagnostico)\n");
-        }
+        struct retro_variable var_cpu = { "pcsxr360_cpu_core", NULL };
+        const char *mode = "auto";
+        if (environ_cb && environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var_cpu) && var_cpu.value)
+            mode = var_cpu.value;
+        bool interpret = strcmp(mode, "interpreter") == 0;
+#ifdef _XBOX
+        if (!interpret && strcmp(mode, "dynarec") != 0)
+            interpret = uses_xenia_kernel_profile();
+#endif
+        Config.Cpu = interpret ? CPU_INTERPRETER : CPU_DYNAREC;
+        pcsxr_log(RETRO_LOG_INFO, "[PCSXR-LR] CPU core: %s -> %s\n",
+                  mode, interpret ? "interpreter" : "dynarec");
     }
 
     /* I-cache del R3000A.  Por defecto ON (como upstream pcsx_rearmed): sin

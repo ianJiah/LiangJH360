@@ -130,7 +130,7 @@ LiangJH360/
   - PS1（强烈推荐）：`scph5500.bin` / `scph5501.bin` / `scph5502.bin`（或 `scph1001.bin` 等）。
   - 街机（NeoGeo / PGM 必需）：`neogeo.zip`、`pgm.zip`（须与所用 romset 版本匹配，亦可放于 `Roms/arcade/`）。
   - GBA / GB / MD / FDS（可选）：`gba_bios.bin`、`gb_bios.bin`、`sgb_bios.bin`、`bios_MD.bin`、`disksys.rom`（缺失时支持 HLE 的核心自动回退）。
-- **Xenia Canary 解释器提示**：真机默认使用 `PPC_DYNAREC`；Xenia 下 `core_n64.xex` 会自动探测回退，也可手动在 `config/core_xbox64.opt` 写入 `xbox64_cpu=1`，PS1 可在 `config/core_PCSXR-360.opt` 写入 `pcsxr360_cpu_core=1`。
+- **Xenia Canary 兼容模式**：PS1 默认自动选择 CPU 模式。检测到 Xenia Canary 默认内核版本 `2.0.1888.0` 时使用解释器，其他版本使用 PPC 动态重编译器。若自定义了模拟器内核版本，可在 `config/core_PCSXR-360.opt` 写入 `pcsxr360_cpu_core=1` 强制使用解释器，改回 `0` 恢复自动选择。N64 仍可自动回退或在 `config/core_xbox64.opt` 写入 `xbox64_cpu=1`。
 
 # 6. 金手指功能
 
@@ -138,7 +138,7 @@ v2.1.0 完整支持 RetroArch 标准 `.cht` 文本格式（同时兼容 `cheatN_
 
 ## 游戏内操作
 
-进入游戏后按 **Back + Y**（键盘 **Esc**）呼出悬浮菜单 →【画面与辅助】→【金手指】：
+进入游戏后按 **Back + Y**（键盘 **Esc**）呼出悬浮菜单 →【全平台通用设置】→【金手指】：
 
 - **A**：开关当前金手指条目
 - **LB / RB**：快速翻页（右侧附翻页滚动条）
@@ -200,8 +200,11 @@ v2.1.0 完整支持 RetroArch 标准 `.cht` 文本格式（同时兼容 `cheatN_
 | 即时存档 / 读档 | Back + LB / Back + RB | F5 / F7 |
 | 退出游戏返回海报墙 | Back + Start | Alt + F4 |
 
-- **游戏内悬浮菜单**：包含继续游戏 / [街机] 投币 (+1) / [多碟] 换盘 / 保存进度 / 读取进度 / 画面与辅助（含金手指与手柄速查）/ 换个游戏。
-- **大字速查卡**：在前端侧栏底部绿色 Xbox 图标「设置」页或游戏内悬浮菜单「画面与辅助」中打开「手柄速查」，可随时查看 6 组常用组合键。
+- **PS1 渲染器**：游戏中按手柄 `Back + Y` 或键盘 `Esc`，进入【全平台通用设置】→【PS1 专属设置】→【渲染器】。左右切换后选择【保存给当前游戏】或【保存为 PS1 默认】，退出游戏再进入。单游戏设置优先。
+  - 默认使用 SwanStation HW。遇到文字黑块时，可先试 SwanStation 软件渲染，再试 Peops 或 Unai。仅硬件模式支持内部倍数、PGXP 和纹理过滤。外层画面滤镜对所有渲染器可用。
+  - 若 Xenia 禁止写入游戏目录，菜单会提示保存失败。也可以在游戏同名的 `.opt` 文件中设置 `pcsxr360_gpu_renderer`，值 `0/1/2/3` 依次对应 Unai、Peops、SwanStation、SwanStation HW。多碟游戏以启动用的 `.m3u` 文件名为准。
+- **游戏内悬浮菜单**：包含继续游戏 / [街机] 投币 (+1) / [多碟] 换盘 / 保存进度 / 读取进度 / 全平台通用设置（含金手指与手柄速查）/ 换个游戏。
+- **大字速查卡**：在前端侧栏底部绿色 Xbox 图标「设置」页或游戏内悬浮菜单「全平台通用设置」中打开「手柄速查」，可随时查看 6 组常用组合键。
 
 # 9. 许可
 

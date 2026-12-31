@@ -112,6 +112,12 @@ enum OverlayKeyId
     OK_OPT_PSX,
     OK_OPT_CONTROLS,
     OK_PSX_TITLE,
+    OK_PSX_RENDERER,
+    OK_PSX_HARDWARE,
+    OK_PSX_SOFTWARE,
+    OK_PSX_NA,
+    OK_PSX_RESTART,
+    OK_PSX_FAILED,
     OK_PSX_RES,
     OK_PSX_PGXP,
     OK_PSX_PGXP_OFF,
@@ -198,6 +204,12 @@ const char* kOverlayKeys[OK_COUNT] = {
     "overlay.opt.psx",
     "overlay.opt.controls",
     "overlay.psx.title",
+    "overlay.psx.renderer",
+    "overlay.psx.hardware",
+    "overlay.psx.software",
+    "overlay.psx.na",
+    "overlay.psx.restart",
+    "overlay.psx.failed",
     "overlay.psx.res",
     "overlay.psx.pgxp",
     "overlay.psx.pgxp.off",
@@ -234,7 +246,7 @@ const char* kFallbackEn[OK_COUNT] = {
     "Resume",
     "Save State",
     "Load State",
-    "Video & Options",
+    "General Settings",
     "Change Game",
     "GAME PAUSED",
     "SELECT SAVE SLOT",
@@ -242,7 +254,7 @@ const char* kFallbackEn[OK_COUNT] = {
     "SLOT",
     "A Select    B Back",
     "Overwrite this slot?  A Confirm    B Cancel",
-    "VIDEO & OPTIONS",
+    "GENERAL SETTINGS",
     "Aspect Ratio",
     "Classic 4:3",
     "Classic 3:2",
@@ -280,9 +292,15 @@ const char* kFallbackEn[OK_COUNT] = {
     "Active",
     "A Swap Disc    B Back",
     "Video Filter",
-    "PS1 Graphics",
+    "PS1 Settings",
     "Button Remap",
-    "PS1 GRAPHICS",
+    "PS1 SETTINGS",
+    "Renderer",
+    "Hardware",
+    "Software",
+    "Unavailable",
+    "Save and reopen the game to apply changes.",
+    "Save failed. Check folder write access.",
     "Internal Resolution",
     "PGXP Geometry",
     "Off",
@@ -298,8 +316,8 @@ const char* kFallbackEn[OK_COUNT] = {
     "16:9 Widescreen FOV",
     "Save for This Game",
     "Save as PS1 Default",
-    "Saved for game (Res/PGXP/Wide apply on restart)",
-    "Saved PS1 default (Res/PGXP/Wide apply on restart)",
+    "Saved for this game. Reopen the game to apply.",
+    "PS1 defaults saved. Game overrides take priority.",
     "Left/Right Change    A Confirm / Save    B Back",
     "BUTTON REMAP",
     "Press new button on gamepad... (Back to cancel)",
@@ -1130,7 +1148,13 @@ static const char* kRemapDefaultLabels[12] = {
     "A", "B", "X", "Y", "L", "R", "L2", "R2", "Select", "Start", "L3", "R3"
 };
 
-static const char* kPsxOptionKeys[5] = {
+enum PsxRow {
+    PSX_RENDERER, PSX_RES, PSX_PGXP, PSX_TEX, PSX_TRUECOLOR, PSX_WIDE,
+    PSX_SAVE_GAME, PSX_SAVE_CORE, PSX_ROW_COUNT
+};
+
+static const char* const kPsxOptionKeys[PSX_SAVE_GAME] = {
+    "pcsxr360_gpu_renderer",
     "pcsxr360_hw_resolution_scale",
     "pcsxr360_pgxp",
     "pcsxr360_hw_texture_filter",
@@ -1167,35 +1191,46 @@ static bool StepCoreOpt(CfgLoader* cfg, const char* key, int delta)
     return true;
 }
 
+static bool PsxRowEnabled(const std::string& renderer, int row)
+{
+    if (row == PSX_RES || row == PSX_PGXP || row == PSX_TEX)
+        return renderer == "SwanStation HW";
+    if (row == PSX_TRUECOLOR)
+        return renderer == "SwanStation HW" || renderer == "SwanStation";
+    return true;
+}
+
 static std::string FormatPsxOptValue(CfgLoader* cfg, int row)
 {
-    if (row < 0 || row >= 5) return "";
+    if (row < 0 || row >= PSX_SAVE_GAME) return "";
     std::string raw = GetCoreOptRawValue(cfg, kPsxOptionKeys[row]);
     if (raw.empty()) return "-";
-    if (row == 0)
+    if (row == PSX_RENDERER)
+        return raw + " (" + TText(raw == "SwanStation HW" ? OK_PSX_HARDWARE : OK_PSX_SOFTWARE) + ")";
+    if (row == PSX_RES)
     {
         return raw;
     }
-    else if (row == 1)
+    else if (row == PSX_PGXP)
     {
         if (raw == "disabled") return TText(OK_PSX_PGXP_OFF);
         if (raw == "lite")     return TText(OK_PSX_PGXP_LITE);
         if (raw == "enabled")  return TText(OK_PSX_PGXP_FULL);
     }
-    else if (row == 2)
+    else if (row == PSX_TEX)
     {
         if (raw == "Nearest")  return TText(OK_PSX_TEX_NEAREST);
         if (raw == "Bilinear") return TText(OK_PSX_TEX_BILINEAR);
         if (raw == "JINC2")    return TText(OK_PSX_TEX_JINC2);
         if (raw == "xBR")      return TText(OK_PSX_TEX_XBR);
     }
-    else if (row == 3)
+    else if (row == PSX_TRUECOLOR)
     {
         if (raw == "auto")     return TText(OK_PSX_AUTO);
         if (raw == "enabled")  return TText(OK_OPT_ON);
         if (raw == "disabled") return TText(OK_OPT_OFF);
     }
-    else if (row == 4)
+    else if (row == PSX_WIDE)
     {
         if (raw == "enabled")  return TText(OK_OPT_ON);
         if (raw == "disabled") return TText(OK_OPT_OFF);
@@ -1320,9 +1355,11 @@ void DrawOptionsPanel(SDL_Surface* surface, GameMenu* gameMenu, int opt_sel,
     std::string psx_summary = ">";
     if (liangjhIsPsxCore() && gameMenu->getCfgLoader() != NULL)
     {
-        std::string res = GetCoreOptRawValue(gameMenu->getCfgLoader(), kPsxOptionKeys[0]);
-        if (!res.empty())
-            psx_summary = res + " >";
+        CfgLoader* cfg = gameMenu->getCfgLoader();
+        std::string renderer = GetCoreOptRawValue(cfg, kPsxOptionKeys[PSX_RENDERER]);
+        if (renderer == "SwanStation HW")
+            renderer += "  " + FormatPsxOptValue(cfg, PSX_RES);
+        psx_summary = renderer + " >";
     }
 
     TTF_Font* row_font = Fonts::getFont(dense ? Fonts::FONTSMALL : Fonts::FONTBIG);
@@ -1377,16 +1414,17 @@ void DrawPsxOptionsPanel(SDL_Surface* surface, GameMenu* gameMenu, int psx_sel,
 {
     DrawTopPill(surface, TText(OK_PSX_TITLE), text_color);
 
-    const int row_count = 7;
-    const int row_h = 48;
-    const int row_step = 56;
+    const int row_count = PSX_ROW_COUNT;
+    const int row_h = 44;
+    const int row_step = 50;
     const int panel_w = 780;
     const int panel_h = 22 + row_count * row_step + (status_msg.empty() ? 42 : 68);
     const int panel_x = (surface->w - panel_w) / 2;
     const int panel_y = (surface->h - panel_h) / 2 + 16;
     DrawRoundedCard(surface, panel_x, panel_y, panel_w, panel_h, 20, 0xF7, 0xF6, 0xF2, true);
 
-    const char* labels[7] = {
+    const char* labels[PSX_ROW_COUNT] = {
+        TText(OK_PSX_RENDERER),
         TText(OK_PSX_RES),
         TText(OK_PSX_PGXP),
         TText(OK_PSX_TEX),
@@ -1399,6 +1437,7 @@ void DrawPsxOptionsPanel(SDL_Surface* surface, GameMenu* gameMenu, int psx_sel,
     TTF_Font* small_font = Fonts::getFont(Fonts::FONTSMALL);
     if (small_font == NULL) small_font = Fonts::getFont(Fonts::FONTBIG);
     CfgLoader* cfg = gameMenu->getCfgLoader();
+    const std::string renderer = GetCoreOptRawValue(cfg, kPsxOptionKeys[PSX_RENDERER]);
 
     for (int i = 0; i < row_count; ++i)
     {
@@ -1415,10 +1454,14 @@ void DrawPsxOptionsPanel(SDL_Surface* surface, GameMenu* gameMenu, int psx_sel,
         else
             DrawBorderOutline(surface, rx, ry, rw, rh, 12, 0xD6, 0xD2, 0xC8);
 
-        DrawTextLeftVCenter(surface, small_font, labels[i], rx + 22, ry + rh / 2, text_color);
+        const bool enabled = PsxRowEnabled(renderer, i);
+        DrawTextLeftVCenter(surface, small_font, labels[i], rx + 22, ry + rh / 2,
+                            enabled ? text_color : muted_color);
 
         std::string val;
-        if (i < 5)
+        if (!enabled)
+            val = TText(OK_PSX_NA);
+        else if (i < PSX_SAVE_GAME)
             val = "< " + FormatPsxOptValue(cfg, i) + " >";
         else
             val = "A";
@@ -2391,39 +2434,45 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
     }
     else if (mode == MODE_PSX_OPTIONS)
     {
-        if (act_up && psx_selected > 0)
-            psx_selected -= 1;
-        if (act_down && psx_selected < 6)
-            psx_selected += 1;
-
-        if (psx_selected < 5 && (act_left || act_right || act_accept))
+        CfgLoader* cfg = gameMenu->getCfgLoader();
+        const std::string renderer = GetCoreOptRawValue(cfg, kPsxOptionKeys[PSX_RENDERER]);
+        if (act_up || act_down)
         {
-            int step = act_left ? -1 : 1;
-            if (StepCoreOpt(gameMenu->getCfgLoader(), kPsxOptionKeys[psx_selected], step))
+            const int dir = act_up ? -1 : 1;
+            for (int i = psx_selected + dir; i >= 0 && i < PSX_ROW_COUNT; i += dir)
             {
-                /* 纹理过滤(2) 与 24位真彩色(3) 支持热切换，立即通知核心。 */
-                if (psx_selected == 2 || psx_selected == 3)
+                if (!PsxRowEnabled(renderer, i)) continue;
+                psx_selected = i;
+                break;
+            }
+        }
+
+        if (psx_selected < PSX_SAVE_GAME && (act_left || act_right || act_accept))
+        {
+            if (PsxRowEnabled(renderer, psx_selected) &&
+                StepCoreOpt(cfg, kPsxOptionKeys[psx_selected], act_left ? -1 : 1))
+            {
+                if (psx_selected == PSX_TEX || psx_selected == PSX_TRUECOLOR)
+                {
                     liangjhNotifyCoreOptionsChanged(gameMenu);
-                sub_status_msg.clear();
+                    sub_status_msg.clear();
+                }
+                else
+                    sub_status_msg = TText(OK_PSX_RESTART);
                 g_overlay_dirty = true;
             }
         }
-        else if (act_accept && psx_selected == 5)
+        else if (act_accept && cfg != NULL)
         {
+            const bool per_game = psx_selected == PSX_SAVE_GAME;
             const char* rp = liangjhCurrentRomPath();
-            if (rp != NULL && rp[0] != '\0')
-                gameMenu->getCfgLoader()->saveGameCoreParams(rp);
-            else
-                gameMenu->getCfgLoader()->saveCoreParams();
-            liangjhNotifyCoreOptionsChanged(gameMenu);
-            sub_status_msg = TText(OK_PSX_SAVED_GAME);
-            g_overlay_dirty = true;
-        }
-        else if (act_accept && psx_selected == 6)
-        {
-            gameMenu->getCfgLoader()->saveCoreParams();
-            liangjhNotifyCoreOptionsChanged(gameMenu);
-            sub_status_msg = TText(OK_PSX_SAVED_CORE);
+            bool saved = false;
+            if (per_game && rp && rp[0])
+                saved = !cfg->saveGameCoreParams(rp).empty();
+            else if (!per_game)
+                saved = !cfg->saveCoreParams().empty();
+            sub_status_msg = TText(!saved ? OK_PSX_FAILED :
+                                   (per_game ? OK_PSX_SAVED_GAME : OK_PSX_SAVED_CORE));
             g_overlay_dirty = true;
         }
     }
@@ -2643,7 +2692,7 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
         }
         if (liangjhIsPsxCore() && gameMenu->getCfgLoader() != NULL)
         {
-            for (int i = 0; i < 5; ++i)
+            for (int i = 0; i < PSX_SAVE_GAME; ++i)
             {
                 std::map<std::string, std::unique_ptr<cfg::t_emu_props> >::iterator it =
                     gameMenu->getCfgLoader()->startupLibretroParams.find(kPsxOptionKeys[i]);

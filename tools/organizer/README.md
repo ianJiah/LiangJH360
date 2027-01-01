@@ -20,9 +20,8 @@ NGP 和 NGPC 共用 ngp 目录（.ngp、.ngc、.ngpc、.npc），N64 使用 n64 
 
 开发者可在 PowerShell 运行 tools/organizer/build.ps1 构建，再运行 tools/organizer/test.ps1 验证。
 
-### 开发版 v2.3.0-dev 的游戏库
+### v2.3.0 游戏库增强
 
 - **街机筛选**　在侧栏选中 FBNeo、FBA 或 MAME，按 X 打开。上下选厂商、年份、系统或仅父集，左右切换，A 应用，X 重置，B 取消。卡片区 X 仍为收藏。保留原始 ZIP 短名，FBA 共用 FBNeo 资料，MAME 使用独立索引。未匹配的游戏只在不限条件时显示。LB+RB 刷新会重置筛选。
 - **ZIP 合集**　在卡带平台目录放入 `@合集名.zip`，例如 `Roms/sms/@Sega.zip`。海报墙会显示一张合集卡片。按 A 打开合集或子目录，按 B 逐级返回。选中游戏后可按 X 收藏、Y 读档或 A 启动。搜索和最近游玩可直接定位包内游戏。只显示含有当前平台游戏的目录，忽略嵌套 ZIP 和超过 64 MiB 的单个文件。启动时只解压选中项，需可写的 data 目录。存档按合集文件名和包内路径区分，改名后原有存档不会自动关联。街机 ZIP 保持整包加载。
 - **光盘**　CUE 与音轨一起放入，M3U 每行写一张光盘的相对路径。已列入 M3U 的分碟不单独显示。Sega CD 按地区使用 `system/bios_CD_J.bin`、`bios_CD_U.bin` 或 `bios_CD_E.bin`，PC Engine CD 默认使用 `system/syscard3.pce`。请自行准备固件。
-- **整理工具**　新增平台请使用当前源码构建的工具，运行 `tools/organizer/build.ps1 -Preview`。下文 v2.2.0 下载链接指向上一个正式版。

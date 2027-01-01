@@ -14,7 +14,7 @@
 param(
     [ValidateSet("pure", "full")]
     [string]$Mode = "pure",
-    [string]$Version = "v2.3.0-dev",
+    [string]$Version = "v2.3.0",
     [switch]$CheckOnly,
     [switch]$Preview
 )

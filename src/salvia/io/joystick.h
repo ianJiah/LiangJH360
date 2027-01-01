@@ -42,6 +42,25 @@ static const int configurablePortButtons[] = {
 	RETRO_DEVICE_ID_JOYPAD_R2
 };
 
+/* Default mapping from physical Xbox button slots (sdlIndexOfLogicalBtn:
+ * 0=A/South, 1=B/East, 2=X/West, 3=Y/North) to standard libretro RetroPad
+ * positions (SNES layout: B=South, A=East, Y=West, X=North). Only used by
+ * configMapperRetro; frontend menus and hotkeys keep Xbox A=confirm/B=back. */
+static const int defaultCorePortButtons[] = {
+	RETRO_DEVICE_ID_JOYPAD_B,
+	RETRO_DEVICE_ID_JOYPAD_A,
+	RETRO_DEVICE_ID_JOYPAD_Y,
+	RETRO_DEVICE_ID_JOYPAD_X,
+	RETRO_DEVICE_ID_JOYPAD_L,
+	RETRO_DEVICE_ID_JOYPAD_R,
+	RETRO_DEVICE_ID_JOYPAD_SELECT,
+	RETRO_DEVICE_ID_JOYPAD_START,
+	RETRO_DEVICE_ID_JOYPAD_L3,
+	RETRO_DEVICE_ID_JOYPAD_R3,
+	RETRO_DEVICE_ID_JOYPAD_L2,
+	RETRO_DEVICE_ID_JOYPAD_R2
+};
+
 static const int configurablePortHats[] = {
 	RETRO_DEVICE_ID_JOYPAD_UP,
 	RETRO_DEVICE_ID_JOYPAD_DOWN,

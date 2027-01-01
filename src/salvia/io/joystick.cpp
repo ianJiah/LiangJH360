@@ -166,22 +166,21 @@ void Joystick::configMapperFrontend(t_joy_mapper& mapper, int joyId){
 */
 void Joystick::configMapperRetro(t_joy_mapper& mapper, int joyId){
 	int hatsDirections = sizeof(configurableSdlHats) / sizeof(configurableSdlHats[0]);
-	int arrNButtons = sizeof(configurablePortButtons) / sizeof(configurablePortButtons[0]);
+	int arrNButtons = sizeof(defaultCorePortButtons) / sizeof(defaultCorePortButtons[0]);
 	int arrNAxis = sizeof(configurableSdlAxis) / sizeof(configurableSdlAxis[0]);
 
 	int naxis = SDL_JoystickNumAxes(g_joysticks[joyId]) * 2; //Cada eje tiene dos direcciones
 	int nhats = SDL_JoystickNumHats(g_joysticks[joyId]);
 	int nbuttons = SDL_JoystickNumButtons(g_joysticks[joyId]);
 
-	/* configurablePortButtons va en orden LOGICO (A, B, X, Y, L, R, SELECT,
-	 * START, L3, R3, L2, R2), no en orden de indice SDL: el numero que entrega
-	 * SDL para cada uno lo da sdlIndexOfLogicalBtn, que no es la identidad en la
-	 * 360. Antes se usaba la posicion del array como indice SDL y en la 360
-	 * salian START, SELECT, L3 y R3 cruzados. */
+	/* defaultCorePortButtons va en orden LOGICO de mando Xbox (A=abajo, B=der,
+	 * X=izq, Y=arriba, L, R, SELECT, START, L3, R3, L2, R2) y mapea cada boton
+	 * fisico al boton RetroPad de esa misma posicion fisica (B, A, Y, X...).
+	 * El indice SDL lo da sdlIndexOfLogicalBtn. */
 	for (int logical=0; logical < arrNButtons; logical++){
 		const int sdlBtn = sdlBtnOf(logical);
 		if (sdlBtn >= nbuttons) continue;      /* el mando no llega a ese boton */
-		mapper.setBtnFromSdl(joyId, sdlBtn, configurablePortButtons[logical]);
+		mapper.setBtnFromSdl(joyId, sdlBtn, defaultCorePortButtons[logical]);
 	}
 
 	if (nhats >= 1){

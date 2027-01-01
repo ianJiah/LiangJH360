@@ -2289,7 +2289,7 @@ int16_t retro_input_state(unsigned port, unsigned device, unsigned index, unsign
 				return (hasMouse && inputs->mice_buttons[mi][2]) ||
 				       inputs->getCoreAny(port, RETRO_DEVICE_ID_JOYPAD_START);
 			case RETRO_DEVICE_ID_LIGHTGUN_AUX_B:
-				return inputs->getCoreAny(port, RETRO_DEVICE_ID_JOYPAD_A);
+				return inputs->getCoreAny(port, RETRO_DEVICE_ID_JOYPAD_B);
 			case RETRO_DEVICE_ID_LIGHTGUN_START:
 				return inputs->getCoreAny(port, RETRO_DEVICE_ID_JOYPAD_START);
 		}

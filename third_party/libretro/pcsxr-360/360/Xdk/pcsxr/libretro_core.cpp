@@ -1548,10 +1548,10 @@ extern "C" void SoundFeedStreamData(unsigned char *pSound, long lBytes) {
  * ====================================================================== */
 
 static const struct { int retro_id; int psx_bit; } button_map[] = {
-    { RETRO_DEVICE_ID_JOYPAD_A,      14 }, /* Cross (abajo) */
-    { RETRO_DEVICE_ID_JOYPAD_B,      13 }, /* Circle (derecha) */
-    { RETRO_DEVICE_ID_JOYPAD_X,      15 }, /* Square (izquierda) */
-    { RETRO_DEVICE_ID_JOYPAD_Y,      12 }, /* Triangle (arriba) */
+    { RETRO_DEVICE_ID_JOYPAD_B,      14 }, /* Cross (abajo / South) */
+    { RETRO_DEVICE_ID_JOYPAD_A,      13 }, /* Circle (derecha / East) */
+    { RETRO_DEVICE_ID_JOYPAD_Y,      15 }, /* Square (izquierda / West) */
+    { RETRO_DEVICE_ID_JOYPAD_X,      12 }, /* Triangle (arriba / North) */
     { RETRO_DEVICE_ID_JOYPAD_SELECT,  0 }, /* Select */
     { RETRO_DEVICE_ID_JOYPAD_START,   3 }, /* Start */
     { RETRO_DEVICE_ID_JOYPAD_UP,      4 }, /* D-Up */
@@ -3088,6 +3088,29 @@ void retro_deinit(void) {
 
 bool retro_load_game(const struct retro_game_info *game) {
 	pcsxr_log(RETRO_LOG_DEBUG,"[PCSXR-LR] retro_load_game\n");
+
+    if (environ_cb) {
+        static const struct retro_input_descriptor desc[] = {
+            { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_LEFT,   "D-Pad Left" },
+            { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_UP,     "D-Pad Up" },
+            { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_DOWN,   "D-Pad Down" },
+            { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_RIGHT,  "D-Pad Right" },
+            { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_B,      "Cross" },
+            { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A,      "Circle" },
+            { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_Y,      "Square" },
+            { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_X,      "Triangle" },
+            { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L,      "L1" },
+            { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R,      "R1" },
+            { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L2,     "L2" },
+            { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R2,     "R2" },
+            { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L3,     "L3" },
+            { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R3,     "R3" },
+            { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_SELECT, "Select" },
+            { 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_START,  "Start" },
+            { 0, 0, 0, 0, NULL }
+        };
+        environ_cb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS, (void*)desc);
+    }
 
     /* Modo "BIOS only": el frontend nos llama con game==NULL para
      * arrancar la consola sin disco (shell PSX: MemCard manager + CD

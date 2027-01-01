@@ -1162,10 +1162,10 @@ enum OptionsRowAction
 };
 
 static const int kRemapButtons[12] = {
-    RETRO_DEVICE_ID_JOYPAD_A,
     RETRO_DEVICE_ID_JOYPAD_B,
-    RETRO_DEVICE_ID_JOYPAD_X,
+    RETRO_DEVICE_ID_JOYPAD_A,
     RETRO_DEVICE_ID_JOYPAD_Y,
+    RETRO_DEVICE_ID_JOYPAD_X,
     RETRO_DEVICE_ID_JOYPAD_L,
     RETRO_DEVICE_ID_JOYPAD_R,
     RETRO_DEVICE_ID_JOYPAD_L2,
@@ -1177,7 +1177,7 @@ static const int kRemapButtons[12] = {
 };
 
 static const char* kRemapDefaultLabels[12] = {
-    "A", "B", "X", "Y", "L", "R", "L2", "R2", "Select", "Start", "L3", "R3"
+    "B", "A", "Y", "X", "L", "R", "L2", "R2", "Select", "Start", "L3", "R3"
 };
 
 enum PsxRow {

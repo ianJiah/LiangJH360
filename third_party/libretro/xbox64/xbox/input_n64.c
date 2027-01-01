@@ -237,14 +237,10 @@ static void foto_de(unsigned puerto)
 	b.R_DPAD = leer(puerto, RD_JOYPAD_RIGHT);
 
 	/* --- los botones ----------------------------------------------- */
-	/* ★ N64 A en el boton A del mando y N64 B en el B (peticion del usuario,
-	 * 2026-10-15).  Salvia lleva cada boton de Xbox al del RetroPad con su
-	 * MISMO NOMBRE (A->A, B->B, Y->Y), asi que con la disposicion anterior
-	 * de los cores de N64 (RetroPad B / RetroPad Y) salian en B e Y del mando
-	 * de Xbox.  Los descriptores (libretro_core.cpp) ya decian A y B en estos
-	 * dos.  Salvia puede remapear encima. */
-	b.A_BUTTON     = leer(puerto, RD_JOYPAD_A);
-	b.B_BUTTON     = leer(puerto, RD_JOYPAD_B);
+	/* N64 A on RetroPad South (Xbox A) and N64 B on RetroPad East (Xbox B),
+	 * matching standard libretro RetroPad physical positions. */
+	b.A_BUTTON     = leer(puerto, RD_JOYPAD_B);
+	b.B_BUTTON     = leer(puerto, RD_JOYPAD_A);
 	b.START_BUTTON = leer(puerto, RD_JOYPAD_START);
 	b.Z_TRIG       = leer(puerto, RD_JOYPAD_L2);
 	b.L_TRIG       = leer(puerto, RD_JOYPAD_L);

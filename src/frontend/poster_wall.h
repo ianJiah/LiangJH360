@@ -152,8 +152,13 @@ private:
     void SyncShaderIndex();
     const char* CurrentShaderLabel() const;
     void OpenSearchOverlay();
+    void StepSearchScope(int delta);
+    void ActivateSearchKey(int key_idx);
     void RebuildSearchResults();
     void RenderSearchOverlay(D3D9Canvas& canvas);
+    void RebuildVisibleCategories();
+    int VisibleCategoryIndex(int cat) const;
+    void ActivateSettingRow(int idx, int step);
 
     void RenderHeader(D3D9Canvas& canvas);
     void RenderSidebar(D3D9Canvas& canvas);
@@ -202,13 +207,16 @@ private:
     std::string shader_id_;         /* 当前选中的 GPU 滤镜预设 ID */
     int         shader_idx_;        /* 在 shaders_ 列表中的索引 */
     std::vector<ShaderPresetItem> shaders_;
-    int         ui_sound_enabled_;  /* 0 = 关, 1 = 开 */
-    bool        search_open_;       /* 拼音/字母游戏搜索浮层 */
-    bool        search_all_systems_;/* true = 全平台搜索, false = 当前平台 */
+    int         ui_sound_enabled_;     /* 0 = 关, 1 = 开 */
+    int         hide_empty_platforms_; /* 0 = 显示全部机种, 1 = 隐藏无游戏机种（默认） */
+    std::vector<int> visible_categories_; /* 侧栏实际展示的分类索引表（机种 + 最近 + 收藏） */
+    bool        search_open_;          /* 拼音/字母游戏搜索浮层 */
+    int         search_scope_;      /* -1 = 全平台搜索, 0..kPlatformCount-1 = 指定平台 */
+    bool        search_uppercase_;  /* false = 小写(默认), true = 大写 */
     bool        search_in_results_; /* false = 左侧键盘焦点, true = 右侧结果焦点 */
-    int         search_kb_idx_;     /* 软键盘焦点 0..38 */
+    int         search_kb_idx_;     /* 软键盘焦点 0..39（1-0 / QWERTY + 大小写/退格 / 底排 2 键） */
     int         search_res_idx_;    /* 搜索结果焦点 */
-    std::string search_query_;      /* 当前搜索词（大写字母与数字） */
+    std::string search_query_;      /* 当前搜索词（字母与数字） */
     std::vector<SearchMatch> search_results_;
 #ifndef _XBOX
     bool        prev_search_keys_[37]; /* A-Z(0..25), 0-9(26..35), Backspace(36) */
@@ -226,6 +234,7 @@ private:
     TextureInfo save_thumbs_[10];  /* 当前游戏 10 个槽位的存档缩略图 */
     bool        save_thumb_ok_[10];
     bool        save_slot_exists_[10];
+    std::string save_slot_time_[10]; /* 存档文件修改时间（MM-DD HH:MM） */
     bool        in_sidebar_;
     bool        exit_;
     bool        confirm_exit_;

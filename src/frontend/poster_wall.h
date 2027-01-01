@@ -142,7 +142,12 @@ private:
         std::string full_path;
         std::string short_name;
         std::string title;
+        int         score;
     };
+    static bool CompareSearchMatch(const SearchMatch& a, const SearchMatch& b)
+    {
+        return a.score > b.score;
+    }
     void LoadShaderPresets();
     void SyncShaderIndex();
     const char* CurrentShaderLabel() const;

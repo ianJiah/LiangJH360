@@ -2264,7 +2264,7 @@ void PosterWall::HandleInput(const InputSnapshot& in, bool connected, unsigned l
             bool down = KeyDown('A' + k);
             if (down && !prev_search_keys_[k])
             {
-                if (search_query_.size() < 16)
+                if (search_query_.size() < 24)
                 {
                     search_query_.push_back((char)('A' + k));
                     RebuildSearchResults();
@@ -2279,7 +2279,7 @@ void PosterWall::HandleInput(const InputSnapshot& in, bool connected, unsigned l
             bool down = KeyDown('0' + k);
             if (down && !prev_search_keys_[26 + k])
             {
-                if (search_query_.size() < 16)
+                if (search_query_.size() < 24)
                 {
                     search_query_.push_back((char)('0' + k));
                     RebuildSearchResults();
@@ -2466,7 +2466,7 @@ void PosterWall::HandleInput(const InputSnapshot& in, bool connected, unsigned l
             if (search_kb_idx_ < 36)
             {
                 static const char kKbChars[37] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-                if (search_query_.size() < 16)
+                if (search_query_.size() < 24)
                 {
                     search_query_.push_back(kKbChars[search_kb_idx_]);
                     RebuildSearchResults();
@@ -4346,18 +4346,32 @@ void PosterWall::RebuildSearchResults()
                 else if (!ot.title_zh.empty()) title = ot.title_zh;
                 else if (!ot.title_en.empty()) title = ot.title_en;
             }
-            if (LiangJHPinyin::MatchesQuery(title, rom.short_name, search_query_) ||
-                (!ot.title_zh.empty() && LiangJHPinyin::MatchesQuery(ot.title_zh, rom.short_name, search_query_)) ||
-                (!ot.title_en.empty() && LiangJHPinyin::MatchesQuery(ot.title_en, rom.short_name, search_query_)))
+            else if (!rom.user_title.empty())
+            {
+                title = rom.user_title;
+                ot.title_zh = rom.user_title;
+            }
+
+            const bool has_user_title = !rom.user_title.empty();
+            const int score = LiangJHPinyin::ScoreRomMatch(
+                title, ot.title_zh, ot.title_en, rom.short_name, has_user_title, search_query_);
+            if (score > 0)
             {
                 SearchMatch m;
                 m.sys = sys;
                 m.full_path = rom.full_path;
                 m.short_name = rom.short_name;
                 m.title = title;
+                m.score = score;
                 search_results_.push_back(m);
             }
         }
+    }
+
+    /* 按相关度降序稳定排序：确保开头/全拼命中优先于中间命中或标签命中。 */
+    if (!search_query_.empty() && search_results_.size() > 1)
+    {
+        std::stable_sort(search_results_.begin(), search_results_.end(), CompareSearchMatch);
     }
 }
 
@@ -4370,8 +4384,8 @@ void PosterWall::RenderSearchOverlay(D3D9Canvas& canvas)
     canvas.FillRoundedRect(0.0f, 0.0f, kScreenW, kScreenH, 0.0f,
                            D3DCOLOR_ARGB(244, 0xF7, 0xF6, 0xF2));
 
-    RECT title_rc = { 48, 22, 520, 68 };
-    canvas.DrawText(32, T("搜索游戏（拼音首字母 / 英文）", "Search Games (Pinyin / A-Z)"),
+    RECT title_rc = { 48, 22, 600, 68 };
+    canvas.DrawText(32, T("搜索游戏（拼音 / 首字母 / 英文）", "Search Games (Pinyin / A-Z)"),
                     title_rc, kColorText, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
     std::string scope_label = search_all_systems_
@@ -4379,7 +4393,7 @@ void PosterWall::RenderSearchOverlay(D3D9Canvas& canvas)
         : (std::string(T("范围：", "Scope: ")) +
            T(Platform().name_zh, Platform().name_en) +
            T(" (Y 切换)", " (Y)"));
-    RECT scope_rc = { 540, 24, 1232, 66 };
+    RECT scope_rc = { 608, 24, 1232, 66 };
     canvas.DrawText(22, scope_label.c_str(), scope_rc, kColorFocus,
                     DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
 
@@ -4392,7 +4406,7 @@ void PosterWall::RenderSearchOverlay(D3D9Canvas& canvas)
     canvas.DrawRoundedRectOutline(box_x, box_y, box_w, box_h, 14.0f, 2.5f,
                                   !search_in_results_ ? kColorFocus : D3DCOLOR_XRGB(0xD0, 0xCC, 0xC2));
     std::string shown_q = search_query_.empty()
-        ? T("例：HDL 搜魂斗罗 / SJL 搜双截龙", "e.g. HDL / KOF / MARIO")
+        ? T("例：HUN / HDL 搜魂斗罗 / SJL", "e.g. HUN / HDL / MARIO")
         : (search_query_ + "_");
     RECT q_rc = { (LONG)(box_x + 18.0f), (LONG)box_y, (LONG)(box_x + box_w - 18.0f), (LONG)(box_y + box_h) };
     canvas.DrawText(24, shown_q.c_str(), q_rc,

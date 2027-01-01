@@ -77,8 +77,11 @@ bool PlatformLauncher::LaunchGame(const char* core_image_path, const LaunchConte
     }
 
     char cmd_line[MAX_PATH * 2];
-    _snprintf(cmd_line, sizeof(cmd_line), "\"%s\" --launch-context \"%s\"",
-              core_image_path, ctx_path);
+    // The isolated library test exercises the same wait/return path as a real launch.
+    char test[2] = {0};
+    bool probe = wait_exit && GetEnvironmentVariableA("LIANGJH_LIBRARY_TEST", test, sizeof(test)) == 1 && test[0] == '1';
+    _snprintf(cmd_line, sizeof(cmd_line), "\"%s\" --launch-context \"%s\"%s",
+              core_image_path, ctx_path, probe ? " --core-test" : "");
     cmd_line[sizeof(cmd_line) - 1] = '\0';
 
     /* 标记子核心：退出时写回回跳上下文而非启动新前端（防双前端）。 */

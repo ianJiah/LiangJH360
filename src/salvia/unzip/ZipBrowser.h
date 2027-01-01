@@ -9,7 +9,9 @@
 #include <algorithm>
 #include <minizip/unzip.h>
 #include <direct.h>        // _mkdir (Windows)
+#ifndef LJH_FRONTEND_ZIP
 #include <utils/logger.h>
+#endif
 
 // -----------------------------------------------------------------------
 // Estructuras de resultado
@@ -83,7 +85,10 @@ public:
     // Devuelve un vector con las entradas DIRECTAS bajo ese prefijo
     // (un nivel de profundidad).  Las carpetas aparecen con isDir=true.
     // -----------------------------------------------------------------------
-    std::vector<ZipEntry> ListDirectory(const std::string& prefixRaw) const
+    // Optional file predicate also excludes directories without a matching descendant.
+    typedef bool (*MemberFilter)(const std::string&, unsigned long, int);
+    std::vector<ZipEntry> ListDirectory(const std::string& prefixRaw,
+                                        MemberFilter accept = NULL, int context = 0) const
     {
         std::vector<ZipEntry> result;
 
@@ -103,7 +108,7 @@ public:
             unz_file_info info;
             char szName[512] = {0};
 
-            if (unzGetCurrentFileInfo(m_hZip, &info, szName, sizeof(szName),
+            if (unzGetCurrentFileInfo(m_hZip, &info, szName, sizeof(szName)-1,
                                       NULL, 0, NULL, 0) == UNZ_OK)
             {
                 std::string entryPath(szName);
@@ -112,7 +117,8 @@ public:
                 std::replace(entryPath.begin(), entryPath.end(), '\\', '/');
 
                 // Comprobar que la entrada esta bajo nuestro prefijo
-                if (entryPath.size() > prefix.size() &&
+                if (info.size_filename < sizeof(szName)-1 && entryPath.size() > prefix.size() &&
+                    (!accept || accept(entryPath, info.uncompressed_size, context)) &&
                     entryPath.substr(0, prefix.size()) == prefix)
                 {
                     // Parte relativa a partir del prefijo
@@ -191,8 +197,8 @@ public:
             unz_file_info info;
             char szName[512] = {0};
 
-            if (unzGetCurrentFileInfo(m_hZip, &info, szName, sizeof(szName),
-                                      NULL, 0, NULL, 0) == UNZ_OK)
+            if (unzGetCurrentFileInfo(m_hZip, &info, szName, sizeof(szName)-1,
+                                      NULL, 0, NULL, 0) == UNZ_OK && info.size_filename < sizeof(szName)-1)
             {
                 std::string entryPath(szName);
                 std::replace(entryPath.begin(), entryPath.end(), '\\', '/');
@@ -289,7 +295,7 @@ public:
         {
             unz_file_info info;  // minizip 1.2.5 no acepta NULL aqui: escribe sin comprobar
             char szName[512] = {0};
-            if (unzGetCurrentFileInfo(m_hZip, &info, szName, sizeof(szName),
+            if (unzGetCurrentFileInfo(m_hZip, &info, szName, sizeof(szName)-1,
                                       NULL, 0, NULL, 0) == UNZ_OK)
             {
                 std::string entry(szName);
@@ -351,7 +357,7 @@ public:
     //   // Genera: C:/temp/mirom.bin        (modo fichero, nombre propio)
     // -----------------------------------------------------------------------
     bool ExtractFile(const std::string& internalPath,
-                     const std::string& dest) const
+                     const std::string& dest, unsigned long limit = 0) const
     {
         if (!m_hZip)
             return false;
@@ -408,7 +414,7 @@ public:
             unz_file_info info;
             char szName[512] = {0};
  
-            if (unzGetCurrentFileInfo(m_hZip, &info, szName, sizeof(szName),
+            if (unzGetCurrentFileInfo(m_hZip, &info, szName, sizeof(szName)-1,
                                       NULL, 0, NULL, 0) != UNZ_OK)
             {
                 ret = unzGoToNextFile(m_hZip);
@@ -431,6 +437,7 @@ public:
                 continue;
             }
  
+            if (limit && (info.uncompressed_size > limit || !info.uncompressed_size)) return false;
             // --- Entrada encontrada ---
             found = true;
 			
@@ -438,7 +445,8 @@ public:
 
             // Abrir la entrada para descompresion
             if (unzipResult != UNZ_OK){
-				switch (unzipResult){
+				#ifndef LJH_FRONTEND_ZIP
+                switch (unzipResult){
 					case UNZ_BADZIPFILE:
 						LOG_ERROR("Unzip error: Bad zip file");
 						break;
@@ -449,6 +457,7 @@ public:
 						LOG_ERROR("Unzip error: %d", unzipResult);
 						break;
 				}
+#endif
 				return false;
 			}
                 
@@ -469,9 +478,12 @@ public:
             char buffer[BUFFER_SIZE];
             int  bytesRead = 0;
             bool writeOk   = true;
+            unsigned long remaining = info.uncompressed_size;
  
             while ((bytesRead = unzReadCurrentFile(m_hZip, buffer, BUFFER_SIZE)) > 0)
             {
+                if ((unsigned long)bytesRead > remaining) { writeOk = false; break; }
+                remaining -= bytesRead;
                 if (fwrite(buffer, 1, (std::size_t)bytesRead, fOut) != (std::size_t)bytesRead)
                 {
                     writeOk = false;
@@ -479,12 +491,12 @@ public:
                 }
             }
  
-            fclose(fOut);
-            unzCloseCurrentFile(m_hZip);
- 
-            // bytesRead < 0 => error de descompresion (CRC, datos corruptos, etc.)
-            if (bytesRead < 0 || !writeOk)
+            if (fclose(fOut) != 0) writeOk = false;
+            if (unzCloseCurrentFile(m_hZip) != UNZ_OK || bytesRead < 0 || !writeOk || remaining)
+            {
+                remove(destPath.c_str());
                 return false;
+            }
  
             return true;
         }

@@ -23,6 +23,7 @@ foreach ($assetRoot in $targetRoots) {
         $files += Get-ChildItem $i18nDir -File -ErrorAction SilentlyContinue |
                   Where-Object { $_.Extension -match '^\.(ini|json|csv|txt)$' }
     }
+    $files += Get-ChildItem (Join-Path $assetRoot "db\*.tsv") -File -ErrorAction SilentlyContinue
     $dbFile = Join-Path $assetRoot "db\games_index.dat"
     if (Test-Path $dbFile) {
         $files += Get-Item $dbFile

@@ -41,6 +41,13 @@ $ps="$d\Roms\psx"
 $cue=Get-Content "$ps\*.m3u" -Encoding UTF8
 $track=(Get-Content "$ps\$cue" -Encoding UTF8).Split('"')[1]
 if(!(Test-Path "$ps\$track") -or (Get-Content "$ps\games.txt" -Encoding utf8) -notmatch '=合集$'){throw 'disc'}
+foreach($platform in 'segacd','pcecd'){
+    Import-Fixture $platform
+    $target="$d\Roms\$platform"
+    $disc=Get-Content "$target\*.m3u" -Encoding UTF8
+    $audio=(Get-Content "$target\$disc" -Encoding UTF8).Split('"')[1]
+    if(!(Test-Path "$target\$audio")){throw "$platform missing track"}
+}
 Set-Content "$s\残缺.cue" 'FILE "missing.bin" BINARY'
 Import-Fixture psx 1
 Set-Content "$s\kof97.zip" 'archive'
@@ -78,6 +85,16 @@ foreach($platform in 'ngp','n64'){
     $files=Get-ChildItem "$d/Roms/$platform" -File | Where-Object Name -ne games.txt
     $expected=if($platform -eq 'ngp') {'.ngp','.ngpc','.ngc','.npc'} else {'.n64','.z64','.v64'}
     if(Compare-Object $expected $files.Extension){throw "$platform formats or dedup"}
+}
+Set-Content "$s\@set.zip" 'rom-zip'
+foreach($platform in 'sms','gg','sg1000','pce','sgx','ngp','n64'){
+    $ext=if($platform -eq 'sg1000'){'sg'}else{$platform}
+    if($platform -notin "ngp","n64"){Set-Content "$s\sample.$ext" "cart-$ext"}
+    Import-Fixture $platform
+    Import-Fixture $platform
+    $target="$d\Roms\$platform"
+    if(@(Get-ChildItem "$target\*.$ext").Count -ne 1){throw "$platform cartridge"}
+    if(@(Get-ChildItem "$target\@*.zip").Count -ne 1){throw "$platform collection marker"}
 }
 # --- Cheat import tests (sidecar, GBK->UTF8, batch matching, handler=2, MAME dat) ---
 $cs = Join-Path $dir 'cheats_src'

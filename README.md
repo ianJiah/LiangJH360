@@ -16,15 +16,16 @@
 
 Xbox 360 / Windows 双平台复古游戏前端，基于开源项目 [Salvia](https://github.com/danibiker/Salvia) 重构（**AGPL-3.0**）。
 
-**目前覆盖 10 核心 / 12 平台**：FC（红白机 / Nestopia）、世嘉 MD（Genesis-Plus-GX）、GB、GBC、GBA（共用 mGBA）、SFC（超级任天堂 / Snes9x）、街机（FBNeo、FBA、MAME 2003-Plus）、PS1（PlayStation / PCSXR-360）、NGP / NGPC（Beetle NeoPop）、N64（Xbox64）。
+开发版 v2.3.0-dev 覆盖 **11 核心 / 19 平台**，在 v2.2.0 基础上加入 4 个世嘉平台及 PC Engine、SuperGrafx、PC Engine CD。
 
 更多说明：[使用说明](docs/使用说明.md) ｜ [游戏整理工具](tools/organizer/README.md) ｜ [v2.2.0 发布记录](docs/发布记录/v2.2.0.md)
 
 # 3. 特性
 
-- **海报墙主界面**：12 个平台分类 + 4×2 圆角卡片网格，内置离线中文标题索引（`assets/db/games_index.dat`）与 256×256 PNG 封面显示（短 ASCII 文件名，兼容 FATX 与 Xenia）。
-- **多 `.xex` / `.exe` 独立进程接力架构**：前端与 10 个核心互不干扰，游戏内按 `Back + Y`（键盘 `Esc`）呼出动态悬浮菜单（街机含一键投币，PS1 多碟含可视换盘）。
-- **游戏内设置**：支持 P1～P4 独立改键和连发、整数缩放、快进倍率、FPS、核心选项及组合快捷键。海报墙系统设置可进入 PS1 BIOS 管理记忆卡。详见[使用说明](docs/使用说明.md)。
+- **海报墙主界面**：19 个平台分类（另含「收藏」「最近」快捷入口）+ 4×2 圆角卡片网格，内置离线中文标题索引（`assets/db/games_index.dat`）与 256×256 PNG 封面显示（短 ASCII 文件名，兼容 FATX 与 Xenia）。
+- **多 `.xex` / `.exe` 独立进程接力架构**：前端与 11 个核心互不干扰，游戏内按 `Back + Y`（键盘 `Esc`）呼出动态悬浮菜单（街机含一键投币，PS1 / Sega CD / PC Engine CD 多碟含可视换盘）。
+- **游戏库增强**：支持拼音首字母 / 英文搜索、街机多条件筛选（厂商 / 年份 / 系统 / 仅父集），以及卡带平台 `@合集名.zip` 多级浏览与按需解压启动。
+- **游戏内设置**：支持画面比例、17 套滤镜、P1～P4 独立改键和连发、整数缩放、快进倍率、FPS、核心选项及组合快捷键。详见[使用说明](docs/使用说明.md)。
 - **即时存档与跨平台收藏**：支持 10 槽即时存档与 PNG 缩略图预览（主页选中游戏按 `Y` 预览并直达读档）；按 `X` 收藏游戏并在「收藏」分类跨平台统一启动，换游戏返回主界面自动恢复光标。
 - **双语界面与大字速查卡**：支持简体中文 / English 实时切换（英文界面下仍可正确回退中文字体）；前端设置页与游戏内悬浮菜单均内置 6 组高频操作的大字「手柄与组合键速查卡」。
 - **中英双语金手指**：兼容 RetroArch 标准 `.cht` 与街机 / NGP 内存直写金手指，内置 1,332 条中文词典并支持按界面语言自动切换显示。
@@ -74,6 +75,13 @@ Xbox 360 / Windows 双平台复古游戏前端，基于开源项目 [Salvia](htt
 
 先找到 LiangJH360 安装根目录（放着 `default.xex` 或 `LiangJH360.exe` 的文件夹），`Roms/`、`assets/`、`system/` 与 `data/` 都在这一层。
 
+### 开发版 v2.3.0-dev 的游戏库
+
+- **街机筛选**　在侧栏选中 FBNeo、FBA 或 MAME，按 X 打开。上下选厂商、年份、系统或仅父集，左右切换，A 应用，X 重置，B 取消。卡片区 X 仍为收藏。保留原始 ZIP 短名，FBA 共用 FBNeo 资料，MAME 使用独立索引。未匹配的游戏只在不限条件时显示。LB+RB 刷新会重置筛选。
+- **ZIP 合集**　在卡带平台目录放入 `@合集名.zip`，例如 `Roms/sms/@Sega.zip`。海报墙会显示一张合集卡片。按 A 打开合集或子目录，按 B 逐级返回。选中游戏后可按 X 收藏、Y 读档或 A 启动。搜索和最近游玩可直接定位包内游戏。只显示含有当前平台游戏的目录，忽略嵌套 ZIP 和超过 64 MiB 的单个文件。启动时只解压选中项，需可写的 data 目录。存档按合集文件名和包内路径区分，改名后原有存档不会自动关联。街机 ZIP 保持整包加载。
+- **光盘**　CUE 与音轨一起放入，M3U 每行写一张光盘的相对路径。已列入 M3U 的分碟不单独显示。Sega CD 按地区使用 `system/bios_CD_J.bin`、`bios_CD_U.bin` 或 `bios_CD_E.bin`，PC Engine CD 默认使用 `system/syscard3.pce`。请自行准备固件。
+- **整理工具**　新增平台请使用当前源码构建的工具，运行 `tools/organizer/build.ps1 -Preview`。下文 v2.2.0 下载链接指向上一个正式版。
+
 ## 方法一：用 Windows 工具批量导入（推荐）
 
 以世嘉 MD 的《怒之铁拳》为例。
@@ -120,8 +128,15 @@ LiangJH360/
 | 街机 / FBA | `Roms/fba/` | `assets/covers/fba/` | `.zip`（FB Alpha 0.2.97.30） |
 | 街机 / MAME 2003-Plus | `Roms/mame/` | `assets/covers/mame/` | `.zip`（MAME 2003-Plus） |
 | PS1 | `Roms/psx/` | `assets/covers/psx/` | `.chd`、`.pbp`、`.cue`、`.m3u` |
-| NGP / NGPC | `Roms/ngp/` | `assets/covers/ngp/` | `.ngp`、`.ngc`、`.ngpc`、`.npc`（先解压） |
-| N64 | `Roms/n64/` | `assets/covers/n64/` | `.z64`、`.v64`、`.n64`（先解压） |
+| NGP / NGPC | `Roms/ngp/` | `assets/covers/ngp/` | `.ngp`、`.ngc`、`.ngpc`、`.npc` 或 `@合集名.zip` |
+| N64 | `Roms/n64/` | `assets/covers/n64/` | `.z64`、`.v64`、`.n64` 或 `@合集名.zip` |
+| Master System | `Roms/sms/` | `assets/covers/sms/` | `.sms`、`.zip` |
+| Game Gear | `Roms/gg/` | `assets/covers/gg/` | `.gg`、`.zip` |
+| SG-1000 | `Roms/sg1000/` | `assets/covers/sg1000/` | `.sg`、`.zip` |
+| Sega CD | `Roms/segacd/` | `assets/covers/segacd/` | `.cue`、`.chd`、`.m3u` |
+| PC Engine | `Roms/pce/` | `assets/covers/pce/` | `.pce` 或 `@合集名.zip` |
+| SuperGrafx | `Roms/sgx/` | `assets/covers/sgx/` | `.sgx` 或 `@合集名.zip` |
+| PC Engine CD | `Roms/pcecd/` | `assets/covers/pcecd/` | `.cue`、`.chd`、`.m3u` |
 
 ## 常见说明与 BIOS 路径
 
@@ -129,6 +144,8 @@ LiangJH360/
 - **PS1 多碟游戏**：`Roms/psx/` 仅扫描 `.chd` / `.m3u` / `.pbp` / `.cue`（单独 `.bin` 不显示）。多碟可用 `.m3u` 逐行列出相对路径，或用 `tools/convert_psx_to_chd.ps1` 压成单文件 `.chd`。
 - **BIOS 放置路径**（均位于安装根目录 `system/` 下）：
   - PS1（强烈推荐）：`scph5500.bin` / `scph5501.bin` / `scph5502.bin`（或 `scph1001.bin` 等）。
+  - Sega CD（光盘必需）：按游戏地区放入 `bios_CD_J.bin`、`bios_CD_U.bin` 或 `bios_CD_E.bin`。
+  - PC Engine CD（光盘必需）：默认使用 `syscard3.pce`。
   - 街机（NeoGeo / PGM 必需）：`neogeo.zip`、`pgm.zip`（须与所用 romset 版本匹配，亦可放于 `Roms/arcade/`）。
   - GBA / GB / MD / FDS（可选）：`gba_bios.bin`、`gb_bios.bin`、`sgb_bios.bin`、`bios_MD.bin`、`disksys.rom`（缺失时支持 HLE 的核心自动回退）。
 - **Xenia Canary 兼容模式**：PS1 默认自动选择 CPU 模式。检测到 Xenia Canary 默认内核版本 `2.0.1888.0` 时使用解释器，其他版本使用 PPC 动态重编译器。若自定义了模拟器内核版本，可在 `config/core_PCSXR-360.opt` 写入 `pcsxr360_cpu_core=1` 强制使用解释器，改回 `0` 恢复自动选择。N64 仍可自动回退或在 `config/core_xbox64.opt` 写入 `xbox64_cpu=1`。
@@ -139,7 +156,7 @@ v2.2.0 完整支持 RetroArch 标准 `.cht` 文本格式（同时兼容 `cheatN_
 
 ## 游戏内操作
 
-进入游戏后按 **Back + Y**（键盘 **Esc**）呼出悬浮菜单 →【全平台通用设置】→【金手指】：
+进入游戏后按 **Back + Y**（键盘 **Esc**）呼出悬浮菜单 →【画面设置】→【金手指】：
 
 - **A**：开关当前金手指条目
 - **LB / RB**：快速翻页（右侧附翻页滚动条）
@@ -157,10 +174,10 @@ v2.2.0 完整支持 RetroArch 标准 `.cht` 文本格式（同时兼容 `cheatN_
 ## 导入与目录隔离
 
 - **推荐方式**：使用 `LiangJH360-Organizer.exe` 的「导入金手指」标签页，支持拖入单个 `.cht`、整个金手指文件夹或 MAME `cheat.dat`，自动匹配游戏并生成双语 UTF-8 `.cht`（默认保留已有译文，覆盖前备份 `.cht.bak`）。命令行也支持 `--import-cheats`、`--translate-cheats [--backup] [--overwrite-zh]` 与 `--no-translate`。
-- **手动放置优先级**（文件名与 ROM 短名一致；GB / GBC 建议放入各自目录，避免共用 `core_gba` 时同名游戏冲突）：
+- **手动放置优先级**（文件名与 ROM 短名一致；共用核心的平台如 GB / GBC、SMS / GG / SG-1000 / Sega CD、PCE / SGX / PCE CD 建议放入各自平台目录，避免同名游戏冲突）：
   1. `data\cheats\<核心名>\<rom_short_name>.cht`
-  2. `data\cheats\<平台目录>\<rom_short_name>.cht`（如 `data\cheats\gb\tetris.cht`、`data\cheats\gbc\tetris.cht`）
-  3. `data\cheats\<core_key>\<rom_short_name>.cht`（如 `core_nes`、`core_arcade`）
+  2. `data\cheats\<平台目录>\<rom_short_name>.cht`（如 `data\cheats\gb\tetris.cht`、`data\cheats\gbc\tetris.cht`、`data\cheats\sms\sonic.cht`、`data\cheats\pce\bomberman.cht`）
+  3. `data\cheats\<core_key>\<rom_short_name>.cht`（如 `core_nes`、`core_arcade`、`core_pce`）
   4. 与 ROM 同级目录（如 `Roms\nes\contra.cht`）
 
 # 7. 封面导入教程
@@ -201,11 +218,11 @@ v2.2.0 完整支持 RetroArch 标准 `.cht` 文本格式（同时兼容 `cheatN_
 | 即时存档 / 读档 | Back + LB / Back + RB | F5 / F7 |
 | 退出游戏返回海报墙 | Back + Start | Alt + F4 |
 
-- **PS1 渲染器**：游戏中按手柄 `Back + Y` 或键盘 `Esc`，进入【全平台通用设置】→【PS1 专属设置】→【渲染器】。左右切换后选择【保存给当前游戏】或【保存为 PS1 默认】，退出游戏再进入。单游戏设置优先。
+- **PS1 渲染器**：游戏中按手柄 `Back + Y` 或键盘 `Esc`，进入【画面设置】→【PS1 专属设置】→【渲染器】。左右切换后选择【保存给当前游戏】或【保存为 PS1 默认】，退出游戏再进入。单游戏设置优先。
   - 默认使用 SwanStation HW。遇到文字黑块时，可先试 SwanStation 软件渲染，再试 Peops 或 Unai。仅硬件模式支持内部倍数、PGXP 和纹理过滤。外层画面滤镜对所有渲染器可用。
   - 若 Xenia 禁止写入游戏目录，菜单会提示保存失败。也可以在游戏同名的 `.opt` 文件中设置 `pcsxr360_gpu_renderer`，值 `0/1/2/3` 依次对应 Unai、Peops、SwanStation、SwanStation HW。多碟游戏以启动用的 `.m3u` 文件名为准。
-- **游戏内悬浮菜单**：包含继续游戏 / [街机] 投币 (+1) / [多碟] 换盘 / 保存进度 / 读取进度 / 全平台通用设置（含金手指与手柄速查）/ 换个游戏。
-- **大字速查卡**：在前端侧栏底部绿色 Xbox 图标「设置」页或游戏内悬浮菜单「全平台通用设置」中打开「手柄速查」，可随时查看 6 组常用组合键。
+- **游戏内悬浮菜单**：包含继续游戏 / [街机] 投币 (+1) / [多碟] 换盘 / 保存进度 / 读取进度 / 画面设置（含高级设置、按键、金手指与手柄速查）/ 换个游戏。
+- **大字速查卡**：在前端侧栏底部绿色 Xbox 图标「设置」页或游戏内悬浮菜单「画面设置」中打开「手柄速查」，可随时查看 6 组常用组合键。
 
 # 9. 许可
 

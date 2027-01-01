@@ -176,7 +176,7 @@ void LoadUserTitles(const std::string& dir, SystemKey sys, UserTitles& titles)
             continue;
         std::string key = ToLowerText(TrimTitleField(line.substr(0, sep)));
         std::string value = TrimTitleField(line.substr(sep + (sep == wide ? 3 : 1)));
-        if (RomScanner::IsAcceptedExtension(sys, ExtractExtension(key)))
+        if (RomScanner::IsAcceptedExtension(sys, ExtractExtension(key)) || RomScanner::IsCollection(sys, key))
             key = StripExtension(key);
         if (!key.empty() && !value.empty())
             titles[key] = value;
@@ -204,7 +204,7 @@ void ScanDirectory(const std::string& dir, SystemKey sys, std::vector<RomEntry>*
 
         std::string file_name = fd.cFileName;
         std::string ext = ExtractExtension(file_name);
-        if (!RomScanner::IsAcceptedExtension(sys, ext))
+        if (!RomScanner::IsAcceptedExtension(sys, ext) && !RomScanner::IsCollection(sys, file_name))
             continue;
 
         RomEntry entry;
@@ -342,6 +342,13 @@ const char* RomScanner::SystemDirName(SystemKey sys)
     }
 }
 
+bool RomScanner::IsCollection(SystemKey sys, const std::string& filename)
+{
+    return !filename.empty() && filename[0] == '@' && ExtractExtension(filename) == ".zip" &&
+           sys != SYS_ARCADE && sys != SYS_FBA && sys != SYS_MAME &&
+           sys != SYS_PSX && sys != SYS_SEGACD && sys != SYS_PCECD;
+}
+
 bool RomScanner::IsAcceptedExtension(SystemKey sys, const std::string& ext_lower)
 {
     if (ext_lower.empty() || ext_lower[0] != '.' || ext_lower.find('|') != std::string::npos)
@@ -450,7 +457,7 @@ std::vector<RomEntry> RomScanner::Scan(SystemKey sys)
         result.swap(unique);
     }
 
-    if (sys == SYS_PSX)
+    if (sys == SYS_PSX || sys == SYS_SEGACD || sys == SYS_PCECD)
         FilterM3uReferencedDiscs(&result);
 
     std::sort(result.begin(), result.end(), RomEntryLess());

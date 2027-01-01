@@ -150,6 +150,15 @@ enum OverlayKeyId
     OK_CTRL_TURBO_OFF,
     OK_CTRL_UNBOUND,
     OK_CTRL_HINT,
+    OK_OPT_SAVE_APPLY,
+    OK_OPT_UNSAVED,
+    OK_OPT_SYNCED,
+    OK_OPT_APPLIED_ASPECT,
+    OK_OPT_APPLIED_FILTER,
+    OK_OPT_SAVED,
+    OK_OPT_SAVE_RO,
+    OK_OPT_OSD_ACTIVE,
+    OK_OPT_HINT,
     OK_COUNT
 };
 
@@ -241,14 +250,23 @@ const char* kOverlayKeys[OK_COUNT] = {
     "overlay.ctrl.turbo_on",
     "overlay.ctrl.turbo_off",
     "overlay.ctrl.unbound",
-    "overlay.ctrl.hint"
+    "overlay.ctrl.hint",
+    "overlay.opt.save_apply",
+    "overlay.opt.unsaved",
+    "overlay.opt.synced",
+    "overlay.opt.applied_aspect",
+    "overlay.opt.applied_filter",
+    "overlay.opt.saved",
+    "overlay.opt.save_ro",
+    "overlay.opt.osd_active",
+    "overlay.opt.hint"
 };
 
 const char* kFallbackEn[OK_COUNT] = {
     "Resume",
     "Save State",
     "Load State",
-    "General Settings",
+    "Video Settings",
     "Change Game",
     "GAME PAUSED",
     "SELECT SAVE SLOT",
@@ -256,7 +274,7 @@ const char* kFallbackEn[OK_COUNT] = {
     "SLOT",
     "A Select    B Back",
     "Overwrite this slot?  A Confirm    B Cancel",
-    "GENERAL SETTINGS",
+    "VIDEO SETTINGS",
     "Aspect Ratio",
     "Classic 4:3",
     "Classic 3:2",
@@ -332,7 +350,16 @@ const char* kFallbackEn[OK_COUNT] = {
     "Turbo:ON",
     "Turbo:OFF",
     "Unbound",
-    "A Bind    X Turbo    Y Save Game    LB/RB Page    B Back"
+    "A Bind    X Turbo    Y Save Game    LB/RB Page    B Back",
+    "Save & Apply",
+    "Unsaved",
+    "Synced",
+    "Aspect set to %s (press Y or Save & Apply)",
+    "Filter set to %s (press Y or Save & Apply)",
+    "Saved & active: %s - %s",
+    "Active now (read-only folder): %s - %s",
+    "Display applied: %s - %s",
+    "Left/Right Change    A Select    Y Save    B Back"
 };
 
 std::string g_overlay_texts[OK_COUNT];
@@ -1130,6 +1157,7 @@ enum OptionsRowAction
     OPT_ROW_CONTROLS,
     OPT_ROW_CHEATS,
     OPT_ROW_GUIDE,
+    OPT_ROW_SAVE_APPLY,
     OPT_ROW_BACK
 };
 
@@ -1294,34 +1322,25 @@ static void BuildOptionsRows(std::vector<int>& actions)
     actions.push_back(OPT_ROW_CONTROLS);
     actions.push_back(OPT_ROW_CHEATS);
     actions.push_back(OPT_ROW_GUIDE);
+    actions.push_back(OPT_ROW_SAVE_APPLY);
     actions.push_back(OPT_ROW_BACK);
 }
 
-#include "advanced.inl"
+static bool g_video_dirty = false;
+static bool g_video_changed_this_pause = false;
 
-void DrawOptionsPanel(SDL_Surface* surface, GameMenu* gameMenu, int opt_sel,
-                      SDL_Color text_color, SDL_Color muted_color, SDL_Color green_color)
+static std::string CurrentRatioDisplay(GameMenu* gameMenu)
 {
-    DrawTopPill(surface, TText(OK_OPT_TITLE), text_color);
+    int cur_ratio = (gameMenu != NULL && gameMenu->current_ratio != NULL)
+        ? *gameMenu->current_ratio : RATIO_4_3;
+    return TText(AspectTextIdForSalviaRatio(cur_ratio));
+}
 
-    std::vector<int> rows;
-    BuildOptionsRows(rows);
-    const int row_count = (int)rows.size();
-    const bool dense = (row_count >= 7);
-    const int row_h = dense ? 50 : 54;
-    const int row_step = dense ? 58 : 64;
-
-    const int panel_w = 740;
-    const int panel_h = 22 + row_count * row_step + 40;
-    const int panel_x = (surface->w - panel_w) / 2;
-    const int panel_y = (surface->h - panel_h) / 2 + 12;
-    DrawRoundedCard(surface, panel_x, panel_y, panel_w, panel_h, 20, 0xF7, 0xF6, 0xF2, true);
-
-    int cur_ratio = (gameMenu->current_ratio != NULL) ? *gameMenu->current_ratio : RATIO_4_3;
-    std::string ratio_text = TText(AspectTextIdForSalviaRatio(cur_ratio));
+static std::string CurrentFilterDisplay(GameMenu* gameMenu)
+{
     std::string filter_text = "-";
     #ifdef SALVIA_GPU_VIDEO
-    if (gameMenu->current_shader != NULL)
+    if (gameMenu != NULL && gameMenu->current_shader != NULL)
     {
         ShaderRegistry* shaders = ShaderRegistry::instance();
         filter_text = shaders->displayName(*gameMenu->current_shader);
@@ -1329,6 +1348,147 @@ void DrawOptionsPanel(SDL_Surface* surface, GameMenu* gameMenu, int opt_sel,
             filter_text = shaders->idAt(*gameMenu->current_shader);
     }
     #endif
+    return filter_text;
+}
+
+static std::string FormatOptStatus1(OverlayKeyId fmt_id, const std::string& a)
+{
+    char buf[256];
+    _snprintf(buf, sizeof(buf) - 1, TText(fmt_id), a.c_str());
+    buf[sizeof(buf) - 1] = '\0';
+    return buf;
+}
+
+static std::string FormatOptStatus2(OverlayKeyId fmt_id, const std::string& a, const std::string& b)
+{
+    char buf[256];
+    _snprintf(buf, sizeof(buf) - 1, TText(fmt_id), a.c_str(), b.c_str());
+    buf[sizeof(buf) - 1] = '\0';
+    return buf;
+}
+
+static bool SaveVideoConfigFromOverlay(GameMenu* gameMenu)
+{
+    if (gameMenu == NULL) return false;
+    int aspect_mode = (gameMenu->current_ratio != NULL)
+        ? liangjhSalviaRatioToAspectMode(*gameMenu->current_ratio)
+        : ASPECT_MODE_4_3;
+    std::string shader_id;
+    int scanlines = 0;
+    #ifdef SALVIA_GPU_VIDEO
+    if (gameMenu->current_shader != NULL)
+    {
+        shader_id = ShaderRegistry::instance()->idAt(*gameMenu->current_shader);
+        scanlines = (shader_id == "04-scanlines") ? 1 : 0;
+    }
+    #endif
+
+    std::string app_dir = Constant::getAppDir();
+    std::string sep = Constant::getFileSep();
+    if (!app_dir.empty() && app_dir[app_dir.size() - 1] != '\\' && app_dir[app_dir.size() - 1] != '/')
+        app_dir += sep;
+    std::string writable_dir = CoreIdentity::ResolveWritableDataDir(app_dir);
+
+    std::vector<std::string> read_candidates;
+    #ifdef _XBOX
+    std::vector<std::string> data_dirs = CoreIdentity::GetCandidateDataDirs(app_dir);
+    for (std::size_t i = 1; i < data_dirs.size(); ++i)
+        read_candidates.push_back(data_dirs[i] + "\\liangjh360.cfg");
+    #endif
+    read_candidates.push_back(app_dir + "liangjh360.cfg");
+    read_candidates.push_back(writable_dir + "\\liangjh360.cfg");
+
+    std::vector<std::string> preserved_lines;
+    bool has_lang = false;
+    bool has_sound = false;
+    for (std::size_t i = 0; i < read_candidates.size(); ++i)
+    {
+        FILE* in = fopen(read_candidates[i].c_str(), "rb");
+        if (in == NULL) continue;
+        char line[512];
+        bool first_line = true;
+        while (fgets(line, sizeof(line), in) != NULL)
+        {
+            std::string raw(line);
+            if (first_line && raw.size() >= 3 &&
+                (unsigned char)raw[0] == 0xEF && (unsigned char)raw[1] == 0xBB && (unsigned char)raw[2] == 0xBF)
+                raw.erase(0, 3);
+            first_line = false;
+            while (!raw.empty() && (raw[raw.size() - 1] == '\r' || raw[raw.size() - 1] == '\n'))
+                raw.erase(raw.size() - 1);
+            std::size_t eq = raw.find('=');
+            if (eq == std::string::npos) continue;
+            std::string key = raw.substr(0, eq);
+            while (!key.empty() && (key[key.size() - 1] == ' ' || key[key.size() - 1] == '\t'))
+                key.erase(key.size() - 1);
+            if (key == "aspect_ratio" || key == "scanlines_enabled" || key == "shader_id")
+                continue;
+            if (key == "ui_language") has_lang = true;
+            if (key == "ui_sound_enabled") has_sound = true;
+            preserved_lines.push_back(raw);
+        }
+        fclose(in);
+        break;
+    }
+
+    std::string out_path = app_dir + "liangjh360.cfg";
+    FILE* out = fopen(out_path.c_str(), "wb");
+    if (out == NULL)
+    {
+        out_path = writable_dir + "\\liangjh360.cfg";
+        out = fopen(out_path.c_str(), "wb");
+        if (out == NULL) return false;
+    }
+
+    bool ok = true;
+    if (!has_lang)
+    {
+        const char* lc = liangjhLanguageCode();
+        std::string lang_val = (lc != NULL && strncmp(lc, "en", 2) == 0) ? "en_US" : "zh_CN";
+        if (fprintf(out, "ui_language=%s\n", lang_val.c_str()) < 0) ok = false;
+    }
+    if (fprintf(out, "aspect_ratio=%d\n", aspect_mode) < 0) ok = false;
+    if (fprintf(out, "scanlines_enabled=%d\n", scanlines) < 0) ok = false;
+    if (!shader_id.empty())
+    {
+        if (fprintf(out, "shader_id=%s\n", shader_id.c_str()) < 0) ok = false;
+    }
+    if (!has_sound)
+    {
+        if (fprintf(out, "ui_sound_enabled=1\n") < 0) ok = false;
+    }
+    for (std::size_t i = 0; i < preserved_lines.size(); ++i)
+    {
+        if (fprintf(out, "%s\n", preserved_lines[i].c_str()) < 0) ok = false;
+    }
+    return fclose(out) == 0 && ok;
+}
+
+#include "advanced.inl"
+
+void DrawOptionsPanel(SDL_Surface* surface, GameMenu* gameMenu, int opt_sel,
+                      const std::string& status_msg, bool video_dirty,
+                      SDL_Color text_color, SDL_Color muted_color, SDL_Color green_color)
+{
+    DrawTopPill(surface, TText(OK_OPT_TITLE), text_color);
+
+    std::vector<int> rows;
+    BuildOptionsRows(rows);
+    const int row_count = (int)rows.size();
+    const bool compact = (row_count >= 9);
+    const bool dense = (row_count >= 7);
+    const int row_h = compact ? 42 : (dense ? 46 : 54);
+    const int row_step = compact ? 48 : (dense ? 52 : 64);
+
+    const int status_extra = status_msg.empty() ? 0 : 26;
+    const int panel_w = 780;
+    const int panel_h = 20 + row_count * row_step + status_extra + 38;
+    const int panel_x = (surface->w - panel_w) / 2;
+    const int panel_y = (surface->h - panel_h) / 2 + 16;
+    DrawRoundedCard(surface, panel_x, panel_y, panel_w, panel_h, 20, 0xF7, 0xF6, 0xF2, true);
+
+    std::string ratio_text = CurrentRatioDisplay(gameMenu);
+    std::string filter_text = CurrentFilterDisplay(gameMenu);
 
     CheatManager* cm = CheatManager::instance();
     std::vector<Cheat>& cheats = cm->list();
@@ -1384,16 +1544,18 @@ void DrawOptionsPanel(SDL_Surface* surface, GameMenu* gameMenu, int opt_sel,
             case OPT_ROW_PSX:      label = TText(OK_OPT_PSX);      val = psx_summary; break;
             case OPT_ROW_ADVANCED: label = AdvText("title"); val = ">"; break;
             case OPT_ROW_CONTROLS: label = TText(OK_OPT_CONTROLS); val = ">"; break;
-            case OPT_ROW_CHEATS:   label = TText(OK_OPT_CHEATS);   val = cheat_val_str; break;
-            case OPT_ROW_GUIDE:    label = TText(OK_OPT_GUIDE);    val = ">"; break;
-            case OPT_ROW_BACK:     label = TText(OK_OPT_BACK);     val = ""; break;
+            case OPT_ROW_CHEATS:     label = TText(OK_OPT_CHEATS);     val = cheat_val_str; break;
+            case OPT_ROW_GUIDE:      label = TText(OK_OPT_GUIDE);      val = ">"; break;
+            case OPT_ROW_SAVE_APPLY: label = TText(OK_OPT_SAVE_APPLY); val = TText(video_dirty ? OK_OPT_UNSAVED : OK_OPT_SYNCED); break;
+            case OPT_ROW_BACK:       label = TText(OK_OPT_BACK);       val = ""; break;
         }
 
         int rx = panel_x + 28;
-        int ry = panel_y + 20 + i * row_step;
+        int ry = panel_y + 18 + i * row_step;
         int rw = panel_w - 56;
         int rh = row_h;
         bool sel = (i == opt_sel);
+        bool highlight_val = sel || (act == OPT_ROW_SAVE_APPLY && video_dirty);
 
         DrawRoundedCard(surface, rx, ry, rw, rh, 12,
                         sel ? 0xFF : 0xEF, sel ? 0xFF : 0xEC, sel ? 0xFF : 0xE6, sel);
@@ -1407,13 +1569,21 @@ void DrawOptionsPanel(SDL_Surface* surface, GameMenu* gameMenu, int opt_sel,
         {
             DrawTextRightVCenter(surface, row_font,
                                  val.c_str(), rx + rw - 22, ry + rh / 2,
-                                 sel ? green_color : muted_color);
+                                 highlight_val ? green_color : muted_color);
         }
     }
 
-    DrawTextCenteredInBox(surface, Fonts::getFont(Fonts::FONTSMALL),
-                          TText(OK_SLOT_HINT),
-                          surface->w / 2, panel_y + panel_h - 22, muted_color);
+    TTF_Font* hint_font = Fonts::getFont(Fonts::FONTSMALL);
+    if (!status_msg.empty())
+    {
+        std::string clipped = TruncateUtf8ToWidth(hint_font, status_msg, panel_w - 48);
+        DrawTextCenteredInBox(surface, hint_font, clipped.c_str(),
+                              surface->w / 2, panel_y + panel_h - 46, green_color);
+    }
+
+    DrawTextCenteredInBox(surface, hint_font,
+                          TText(OK_OPT_HINT),
+                          surface->w / 2, panel_y + panel_h - 20, muted_color);
 }
 
 void DrawPsxOptionsPanel(SDL_Surface* surface, GameMenu* gameMenu, int psx_sel,
@@ -2028,6 +2198,15 @@ void CloseOverlayToGame(GameMenu* gameMenu, int& mode, int& selected, bool& conf
     confirm_overwrite = false;
     gameMenu->clearOverlay();
     gameMenu->setEmuStatus(EMU_STARTED);
+    if (g_video_changed_this_pause)
+    {
+        g_video_changed_this_pause = false;
+        gameMenu->showSystemMessage(
+            FormatOptStatus2(OK_OPT_OSD_ACTIVE,
+                             CurrentRatioDisplay(gameMenu),
+                             CurrentFilterDisplay(gameMenu)),
+            2500);
+    }
 }
 
 void DrawDiscSelectorPanel(SDL_Surface* surface, int disc_sel, unsigned total_discs,
@@ -2310,6 +2489,7 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
         else if (mode != MODE_MAIN)
         {
             previews.clear();
+            sub_status_msg.clear();
             mode = MODE_MAIN;
         }
         else
@@ -2383,7 +2563,17 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
             opt_selected += 1;
 
         const int cur_act = opt_rows[opt_selected];
-        if (act_accept || ((cur_act == OPT_ROW_ASPECT || cur_act == OPT_ROW_FILTER) && (act_left || act_right)))
+        if (act_reload)
+        {
+            bool saved = SaveVideoConfigFromOverlay(gameMenu);
+            if (saved) g_video_dirty = false;
+            sub_status_msg = FormatOptStatus2(
+                saved ? OK_OPT_SAVED : OK_OPT_SAVE_RO,
+                CurrentRatioDisplay(gameMenu),
+                CurrentFilterDisplay(gameMenu));
+            g_overlay_dirty = true;
+        }
+        else if (act_accept || ((cur_act == OPT_ROW_ASPECT || cur_act == OPT_ROW_FILTER) && (act_left || act_right)))
         {
             if (cur_act == OPT_ROW_ASPECT)
             {
@@ -2401,6 +2591,10 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
                 SDL_XBOX_SetDisplaySize(aspectRatioValues[nextRatio]);
                 gameMenu->getCfgLoader()->current_video_settings.ratio = aspectRatioValues[nextRatio];
                 #endif
+                g_video_dirty = true;
+                g_video_changed_this_pause = true;
+                sub_status_msg = FormatOptStatus1(OK_OPT_APPLIED_ASPECT, CurrentRatioDisplay(gameMenu));
+                g_overlay_dirty = true;
             }
             else if (cur_act == OPT_ROW_FILTER)
             {
@@ -2419,6 +2613,10 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
                         *gameMenu->current_shader = target;
                     XBOX_SelectEffect(target);
                     gameMenu->getCfgLoader()->current_video_settings.filter = target;
+                    g_video_dirty = true;
+                    g_video_changed_this_pause = true;
+                    sub_status_msg = FormatOptStatus1(OK_OPT_APPLIED_FILTER, CurrentFilterDisplay(gameMenu));
+                    g_overlay_dirty = true;
                 }
                 #endif
             }
@@ -2454,8 +2652,23 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
                 mode = MODE_CONTROLLER_GUIDE;
                 g_overlay_dirty = true;
             }
+            else if (cur_act == OPT_ROW_SAVE_APPLY)
+            {
+                bool saved = SaveVideoConfigFromOverlay(gameMenu);
+                if (saved) g_video_dirty = false;
+                g_video_changed_this_pause = false;
+                std::string toast = FormatOptStatus2(
+                    saved ? OK_OPT_SAVED : OK_OPT_SAVE_RO,
+                    CurrentRatioDisplay(gameMenu),
+                    CurrentFilterDisplay(gameMenu));
+                sub_status_msg.clear();
+                CloseOverlayToGame(gameMenu, mode, selected, confirm_overwrite);
+                gameMenu->showSystemMessage(toast, 2800);
+                return true;
+            }
             else if (cur_act == OPT_ROW_BACK)
             {
+                sub_status_msg.clear();
                 mode = MODE_MAIN;
             }
         }
@@ -2759,6 +2972,8 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
                 }
             }
         }
+        sh ^= (Uint32)(g_video_dirty ? 0x5Au : 0xA5u);
+        sh *= 16777619u;
         cur_state.sub_state_hash = sh;
     }
     cur_state.confirm_overwrite = confirm_overwrite;
@@ -2807,7 +3022,7 @@ bool liangjhQuickOverlayUpdate(GameMenu* gameMenu)
     }
     else if (mode == MODE_OPTIONS)
     {
-        DrawOptionsPanel(surface, gameMenu, opt_selected,
+        DrawOptionsPanel(surface, gameMenu, opt_selected, sub_status_msg, g_video_dirty,
                          text_color, muted_color, green_color);
     }
     else if (mode == MODE_ADVANCED || mode == MODE_CORE || mode == MODE_CHORDS)

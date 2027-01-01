@@ -206,7 +206,7 @@ static std::string buildSuggestedCheatPath(const std::string& fallbackByName){
 	if (fileName.empty()) return "";
 	std::string coreKey = CoreIdentity::ResolveCoreKey(Constant::getAppExecutable());
 	std::string platDir = extractRomPlatformDir(romPaths.rompath);
-	if (coreKey == "core_gba" && (platDir == "gb" || platDir == "gbc"))
+	if (CoreIdentity::SaveKey(coreKey, romPaths.rompath) != coreKey)
 		return std::string("data\\cheats\\") + platDir + "\\" + fileName;
 	if (!coreKey.empty())
 		return std::string("data\\cheats\\") + coreKey + "\\" + fileName;

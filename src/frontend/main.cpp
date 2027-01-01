@@ -430,7 +430,7 @@ int main(int argc, char* argv[])
     bool dump_launch = false;
     bool test_pixel_swizzle = false;
     bool test_dir_repeater = false;
-    bool test_sidebar = false;
+    bool test_sidebar = false, test_library = false;
     bool shape_probe = false;
     int shape_backend = 0; /* 0=fixed, 1=hlsl */
     bool shape_stats = false;
@@ -477,6 +477,8 @@ int main(int argc, char* argv[])
             test_pixel_swizzle = true;
         else if (strcmp(argv[i], "--test-sidebar") == 0)
             test_sidebar = true;
+        else if (strcmp(argv[i], "--test-library") == 0)
+            test_library = true;
         else if (strcmp(argv[i], "--test-dir-repeater") == 0)
             test_dir_repeater = true;
         else if (strcmp(argv[i], "--shape-probe") == 0)
@@ -579,7 +581,7 @@ int main(int argc, char* argv[])
         return 0;
     }
 
-    if (test_sidebar)
+    if (test_sidebar || test_library)
     {
         initial_category = 0;
         no_input = true;
@@ -674,9 +676,9 @@ int main(int argc, char* argv[])
     wall.SetDiagnostics(dump_launch);
     wall.SetInputLog(input_log);
 #ifndef _XBOX
-    if (test_sidebar && !wall.TestSidebar())
+    if ((test_sidebar && !wall.TestSidebar()) || (test_library && !wall.TestLibrary()))
     {
-        printf("Sidebar input test failed\n");
+        printf("Library or sidebar test failed\n");
         wall.Shutdown();
         canvas.Shutdown();
         return 1;

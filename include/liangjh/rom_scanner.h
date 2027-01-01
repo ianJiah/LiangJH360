@@ -18,13 +18,21 @@ enum SystemKey
     SYS_MAME = 9,
     SYS_NGP = 10,
     SYS_N64 = 11,
-    SYS_COUNT = 12
+    SYS_SMS = 12,
+    SYS_GG = 13,
+    SYS_SG1000 = 14,
+    SYS_SEGACD = 15,
+    SYS_PCE = 16,
+    SYS_SGX = 17,
+    SYS_PCECD = 18,
+    SYS_COUNT = 19
 };
 
 struct RomEntry
 {
     std::string full_path;     /* 绝对路径（\ 规范，磁盘编码，用于 fopen/核心启动） */
     std::string short_name;    /* 去扩展名短名（磁盘编码，用于封面路径与索引匹配） */
+    std::string zip_member;   /* @合集内的原始路径，只供 ZipBrowser 查找 */
     std::string display_name;  /* 供 UI 绘制的 UTF-8 短名 */
     std::string user_title;    /* 同目录 games.txt 中的中文标题 */
     std::string ext;           /* 小写扩展名（含点） */
@@ -41,6 +49,9 @@ class RomScanner
 {
 public:
     static std::vector<RomEntry> Scan(SystemKey sys);
+
+    /* 仅卡带平台接受 @ 开头的 ZIP 合集。 */
+    static bool IsCollection(SystemKey sys, const std::string& filename);
 
     /* 扩展名白名单判定（ext_lower 含点且小写）。 */
     static bool IsAcceptedExtension(SystemKey sys, const std::string& ext_lower);

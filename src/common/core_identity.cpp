@@ -145,6 +145,8 @@ std::string CoreIdentity::ResolveCoreKey(const std::string& exe_or_libname)
     if (name == "core_mame" || name == "mame" || name == "mame-2003-plus" ||
         name == "mame 2003-plus" || name == "mame2003-plus")
         return "core_mame";
+    if (name == "core_pce" || name == "beetle-pce" || name == "beetle pce" || name == "pce")
+        return "core_pce";
     if (name == "core_ngp" || name == "beetle-ngp" || name == "beetle neopop" || name == "ngp")
         return "core_ngp";
     if (name == "core_n64" || name == "xbox64" || name == "n64")
@@ -159,11 +161,13 @@ std::string CoreIdentity::ResolveCoreKey(const std::string& exe_or_libname)
 
 std::string CoreIdentity::SaveKey(const std::string& core, const std::string& rom)
 {
-    if (core != "core_gba") return core;
+    if (core != "core_gba" && core != "core_sega" && core != "core_pce") return core;
     size_t end = rom.find_last_of("\\/");
     if (end == std::string::npos) return core;
     std::string dir = ToLowerText(FileNameOnly(rom.substr(0, end)));
-    if (dir == "gb" || dir == "gbc") return "core_" + dir;
+    if (core == "core_sega" && (dir == "sms" || dir == "gg" || dir == "sg1000" || dir == "segacd")) return "core_" + dir;
+    if (core == "core_pce" && (dir == "sgx" || dir == "pcecd")) return "core_" + dir;
+    if (core == "core_gba" && (dir == "gb" || dir == "gbc")) return "core_" + dir;
     return core;
 }
 
@@ -173,7 +177,7 @@ bool CoreIdentity::IsCoreKey(const std::string& name)
            name == "core_gba" || name == "core_snes" ||
            name == "core_arcade" || name == "core_fba" ||
            name == "core_mame" || name == "core_psx" ||
-           name == "core_ngp" || name == "core_n64";
+           name == "core_ngp" || name == "core_n64" || name == "core_pce";
 }
 
 void CoreIdentity::MigrateLegacySaves(const std::string& app_dir, const std::string& core_key)

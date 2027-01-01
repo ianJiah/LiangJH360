@@ -13,10 +13,10 @@ using System.Security.Cryptography;
 
 class Organizer
 {
-    public static readonly string[] Platforms = {"nes","md","gb","gbc","gba","snes","arcade","psx","fba","mame","ngp","n64"};
-    public static readonly string[] CoreKeys = {"core_nes","core_sega","core_gba","core_gba","core_gba","core_snes","core_arcade","core_psx","core_fba","core_mame","core_ngp","core_n64"};
-    public static readonly string[] PlatformLabels = {"FC  /  NES","世嘉 MD","Game Boy","Game Boy Color","Game Boy Advance","SFC  /  SNES","街机  /  FBNeo","PlayStation","街机  /  FBA","街机  /  MAME 2003-Plus","Neo Geo Pocket / Color","Nintendo 64"};
-    public static readonly string[] Formats = {"nes zip","md bin gen smd zip","gb zip","gbc zip","gba zip","sfc smc fig swc zip","zip","m3u cue chd pbp","zip","zip","ngp ngc ngpc npc","z64 v64 n64"};
+    public static readonly string[] Platforms = {"nes","md","gb","gbc","gba","snes","arcade","psx","fba","mame","ngp","n64","sms","gg","sg1000","segacd","pce","sgx","pcecd"};
+    public static readonly string[] CoreKeys = {"core_nes","core_sega","core_gba","core_gba","core_gba","core_snes","core_arcade","core_psx","core_fba","core_mame","core_ngp","core_n64","core_sega","core_sega","core_sega","core_sega","core_pce","core_pce","core_pce"};
+    public static readonly string[] PlatformLabels = {"FC  /  NES","世嘉 MD","Game Boy","Game Boy Color","Game Boy Advance","SFC  /  SNES","街机  /  FBNeo","PlayStation","街机  /  FBA","街机  /  MAME 2003-Plus","Neo Geo Pocket / Color","Nintendo 64","Master System","Game Gear","SG-1000","Sega CD","PC Engine","SuperGrafx","PC Engine CD"};
+    public static readonly string[] Formats = {"nes zip","md bin gen smd zip","gb zip","gbc zip","gba zip","sfc smc fig swc zip","zip","m3u cue chd pbp","zip","zip","ngp ngc ngpc npc","z64 v64 n64","sms zip","gg zip","sg zip","cue chd m3u","pce","sgx","cue chd m3u"};
     public static readonly UTF8Encoding Utf = new UTF8Encoding(false,true);
     static readonly StringComparer CI = StringComparer.OrdinalIgnoreCase;
     readonly Dictionary<string,string> names = new Dictionary<string,string>(CI);
@@ -39,8 +39,8 @@ class Organizer
 
     public static string CheatDirFor(string system)
     {
-        // GB/GBC share core_gba at runtime; isolate their cheat directories by platform.
-        if(system=="gb" || system=="gbc") return system;
+        // Platforms sharing a runner can have identical cartridge names.
+        if(new[]{"gb","gbc","sms","gg","sg1000","segacd","sgx","pcecd"}.Contains(system)) return system;
         return CoreKeyFor(system);
     }
 
@@ -50,6 +50,14 @@ class Organizer
         return i>=0?Formats[i].Split(' '):new string[0];
     }
 
+    bool IsCollection(string file)
+    {
+        return Ext(file)=="zip" && Path.GetFileName(file).StartsWith("@") &&
+            !IsArcade(platform) && !formats.Contains("m3u");
+    }
+
+    bool Accepts(string file) { return formats.Contains(Ext(file)) || IsCollection(file); }
+
     string PlanCartridge(string file)
     {
         long size=new FileInfo(file).Length;
@@ -58,19 +66,19 @@ class Organizer
         {
             foreach(string existing in candidates)
             {
-                string id=DigestFile(existing);
+                string id=(IsCollection(existing)?"@":"")+DigestFile(existing);
                 if(!known.ContainsKey(id)) known.Add(id,Path.GetFileName(existing));
             }
             pending.Remove(size);
         }
         string digest=DigestFile(file);
-        string match;
-        if(known.TryGetValue(digest,out match)) return match;
-        string basis=platform+"_"+digest.Substring(0,16);
+        string match, marker=IsCollection(file)?"@":"";
+        if(known.TryGetValue(marker+digest,out match)) return match;
+        string basis=marker+platform+"_"+digest.Substring(0,16);
         string key=basis;
         int suffix=1;
         while(!occupied.Add(key)) key=basis+"_"+(++suffix);
-        return known[digest]=key+"."+Ext(file);
+        return known[marker+digest]=key+"."+Ext(file);
     }
 
     public static bool IsArcade(string system)
@@ -133,7 +141,7 @@ class Organizer
             || item.Contains(":") || !File.Exists(path))
             throw new IOException("引用缺失或超出来源目录 "+item);
         string ext=Ext(path);
-        if(!(playlist ? new[]{"cue","chd","pbp"} : new[]{"bin","img","wav","iso"}).Contains(ext))
+        if((playlist && platform!="psx" && ext=="pbp") || !(playlist ? new[]{"cue","chd","pbp"} : new[]{"bin","img","wav","iso"}).Contains(ext))
             throw new IOException("不支持的引用 "+item);
         referenced.Add(path);
         deps[parent].Add(path);
@@ -179,7 +187,7 @@ class Organizer
             using(var stream=new MemoryStream(Utf.GetBytes(documents[file])))
                 key=platform+"_"+Digest(stream).Substring(0,16);
         }
-        else if(platform!="psx") return names[file]=PlanCartridge(file);
+        else if(platform!="psx" && platform!="segacd" && platform!="pcecd") return names[file]=PlanCartridge(file);
         else key=platform+"_"+DigestFile(file).Substring(0,16);
         names.Add(file,key+"."+ext);
         return names[file];
@@ -262,7 +270,7 @@ class Organizer
 
     public int Run()
     {
-        string[] inputs=Directory.GetFiles(src).Where(f=>formats.Contains(Ext(f)))
+        string[] inputs=Directory.GetFiles(src).Where(Accepts)
             .OrderBy(f=>Ext(f)=="m3u"?0:Ext(f)=="cue"?1:2).ThenBy(f=>f,CI).ToArray();
         if(inputs.Length==0) throw new IOException("来源目录中没有该平台的游戏，请检查平台和目录。");
         Directory.CreateDirectory(roms);
@@ -274,14 +282,14 @@ class Organizer
             var parts=line.Split(new[]{'=','＝'},2);
             if(parts.Length!=2 || line.TrimStart().StartsWith("#") || parts[1].Trim()=="") continue;
             string k=parts[0].Trim();
-            keys.Add(formats.Contains(Ext(k))?Stem(k):k);
+            keys.Add(Accepts(k)?Stem(k):k);
         }
         occupied.UnionWith(keys);
-        if(!IsArcade(platform) && platform!="psx")
+        if(!IsArcade(platform) && platform!="psx" && platform!="segacd" && platform!="pcecd")
         {
             foreach(string path in Directory.GetFiles(roms).OrderBy(p=>p,CI))
             {
-                if(!formats.Contains(Ext(path))) continue;
+                if(!Accepts(path)) continue;
                 occupied.Add(Stem(path));
                 long size=new FileInfo(path).Length;
                 if(!pending.ContainsKey(size)) pending[size]=new List<string>();
@@ -590,6 +598,8 @@ class CheatImporter
         if(low.Contains("game boy advance") || low.Contains("\\gba\\")) return "gba";
         if(low.Contains("game boy color") || low.Contains("\\gbc\\")) return "gbc";
         if(low.Contains("game boy") || low.Contains("\\gb\\")) return "gb";
+        foreach(string sys in new[]{"sms","gg","sg1000","segacd","sgx","pcecd","pce"})
+            if(low.Contains("\\"+sys+"\\")) return sys;
         if(low.Contains("mega drive") || low.Contains("genesis") || low.Contains("\\md\\")) return "md";
         if(low.Contains("playstation") || low.Contains("\\psx\\") || low.Contains("ps1")) return "psx";
         if(low.Contains("neo geo pocket") || low.Contains("\\ngp\\") || low.Contains("ngpc")) return "ngp";
@@ -937,9 +947,10 @@ class Window : Form
         Action update=delegate {
             string p=Organizer.Platforms[systems.SelectedIndex];
             hint.Text=Organizer.IsArcade(p)?"请选择对应核心的 ROM 集，保留原始 ZIP 文件名。":
+                p=="segacd" || p=="pcecd"?"支持 CHD、CUE 和 M3U。请带齐关联文件。":
                 p=="psx"?"支持 CHD、PBP、CUE 和 M3U。请带齐关联文件。":
-                p=="ngp"?"支持 NGP / NGPC（.ngp/.ngc/.ngpc/.npc），请先解压。":
-                p=="n64"?"支持 N64（.z64/.v64/.n64），请先解压。":
+                p=="ngp"?"支持 NGP / NGPC（.ngp/.ngc/.ngpc/.npc）或 @ 开头的 ZIP 合集。":
+                p=="n64"?"支持 N64（.z64/.v64/.n64）或 @ 开头的 ZIP 合集。":
                 "将中文游戏和同名 PNG/JPG 封面（及可选 .cht 金手指）放一起。";
         };
         systems.SelectedIndexChanged+=delegate { update(); };

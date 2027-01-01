@@ -67,8 +67,8 @@
       <AdditionalIncludeDirectories>$(DXSDK_DIR)Include;$(LJHRootDir)third_party\libs\dxsdk\build\native\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
-      <AdditionalDependencies>d3d9.lib;d3dx9.lib;winmm.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <AdditionalLibraryDirectories>$(DXSDK_DIR)Lib;$(LJHRootDir)third_party\libs\dxsdk\build\native\release\lib\x86;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>minizip.lib;zlib.lib;d3d9.lib;d3dx9.lib;winmm.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(LJHRootDir)third_party\libs\minizip\Release\$(Platform);$(LJHRootDir)third_party\libs\zlib\Release\$(Platform);$(DXSDK_DIR)Lib;$(LJHRootDir)third_party\libs\dxsdk\build\native\release\lib\x86;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Platform)'=='Xbox 360'">
@@ -81,8 +81,8 @@
       <AdditionalSections>FF4C0360=$(IntDir)LiangJH360.spa</AdditionalSections>
     </ImageXex>
     <Link>
-      <AdditionalDependencies>d3d9.lib;d3dx9.lib;xnet.lib;xgraphics.lib;xaudio2.lib;xmcore.lib;libSDLx360.lib;SDL_ttf360.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <AdditionalLibraryDirectories>$(LJHRootDir)third_party\libs\libSDLx360\Release;$(LJHRootDir)third_party\libs\SDL_ttf360\Release;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>minizip.lib;zlib.lib;d3d9.lib;d3dx9.lib;xnet.lib;xgraphics.lib;xaudio2.lib;xmcore.lib;libSDLx360.lib;SDL_ttf360.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(LJHRootDir)third_party\libs\minizip\Release\$(Platform);$(LJHRootDir)third_party\libs\zlib\Release\$(Platform);$(LJHRootDir)third_party\libs\libSDLx360\Release;$(LJHRootDir)third_party\libs\SDL_ttf360\Release;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
@@ -109,7 +109,7 @@
       <Optimization>Disabled</Optimization>
       <PreprocessorDefinitions>WIN32;_DEBUG;_CONSOLE;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
-      <AdditionalIncludeDirectories>$(LJHRootDir)third_party\libs\libretro-common\include;$(LJHRootDir)include\liangjh;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(LJHRootDir)third_party\libs\libretro-common\include;$(LJHRootDir)include\liangjh;$(LJHRootDir)third_party\libs;$(LJHRootDir)third_party\libs\zlib;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -121,7 +121,7 @@
       <Optimization>Full</Optimization>
       <PreprocessorDefinitions>WIN32;NDEBUG;_CONSOLE;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
-      <AdditionalIncludeDirectories>$(LJHRootDir)third_party\libs\libretro-common\include;$(LJHRootDir)include\liangjh;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(LJHRootDir)third_party\libs\libretro-common\include;$(LJHRootDir)include\liangjh;$(LJHRootDir)third_party\libs;$(LJHRootDir)third_party\libs\zlib;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -133,7 +133,7 @@
       <Optimization>Disabled</Optimization>
       <PreprocessorDefinitions>_XBOX;_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
-      <AdditionalIncludeDirectories>$(LJHRootDir)third_party\libs\libSDLx360\SDL\include;$(LJHRootDir)third_party\libs\SDL_ttf360;$(LJHRootDir)third_party\libs\SDL_ttf360\include;$(LJHRootDir)third_party\libs\libretro-common\include;$(LJHRootDir)include\liangjh;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(LJHRootDir)third_party\libs\libSDLx360\SDL\include;$(LJHRootDir)third_party\libs\SDL_ttf360;$(LJHRootDir)third_party\libs\SDL_ttf360\include;$(LJHRootDir)third_party\libs\libretro-common\include;$(LJHRootDir)include\liangjh;$(LJHRootDir)third_party\libs;$(LJHRootDir)third_party\libs\zlib;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Xbox 360'">
@@ -142,7 +142,7 @@
       <Optimization>Full</Optimization>
       <PreprocessorDefinitions>_XBOX;NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
-      <AdditionalIncludeDirectories>$(LJHRootDir)third_party\libs\libSDLx360\SDL\include;$(LJHRootDir)third_party\libs\SDL_ttf360;$(LJHRootDir)third_party\libs\SDL_ttf360\include;$(LJHRootDir)third_party\libs\libretro-common\include;$(LJHRootDir)include\liangjh;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(LJHRootDir)third_party\libs\libSDLx360\SDL\include;$(LJHRootDir)third_party\libs\SDL_ttf360;$(LJHRootDir)third_party\libs\SDL_ttf360\include;$(LJHRootDir)third_party\libs\libretro-common\include;$(LJHRootDir)include\liangjh;$(LJHRootDir)third_party\libs;$(LJHRootDir)third_party\libs\zlib;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>

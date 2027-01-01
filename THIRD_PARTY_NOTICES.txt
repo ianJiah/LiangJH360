@@ -2,7 +2,7 @@ LiangJH360 Third-Party Notices & Core License Inventory
 ========================================================
 
 This project uses a multi-executable process relay architecture on both
-Xbox 360 (.xex) and Windows (.exe). The frontend and each of the 10 emulator
+Xbox 360 (.xex) and Windows (.exe). The frontend and each of the 11 emulator
 cores run as separate standalone processes launched via XLaunchNewImage
 (Xbox 360) or CreateProcess (Windows).
 
@@ -19,7 +19,7 @@ BIOS files, or copyrighted game assets.
 - Text:       LICENSE (repository and release package root)
 
 ------------------------------------------------------------------------
-2. Emulator Cores (10 Cores / 12 Platform Directories)
+2. Emulator Cores (11 Cores / 19 Platform Directories)
 ------------------------------------------------------------------------
 
 [1] core_nes  (FC / NES -> Roms/nes/)
@@ -33,7 +33,7 @@ BIOS files, or copyrighted game assets.
 - License:    GPL-2.0-or-later
 - Text:       licenses/Nestopia.txt (from third_party/libretro/nestopia/COPYING)
 
-[2] core_sega  (SEGA MD -> Roms/md/)
+[2] core_sega  (MD, SMS, GG, SG-1000, Sega CD)
 - Component:  Genesis Plus GX
 - Upstream:   https://github.com/ekeeke/Genesis-Plus-GX
 - Copyright:  Copyright (c) 1998-2003 Charles MacDonald
@@ -131,6 +131,13 @@ BIOS files, or copyrighted game assets.
               standalone LICENSE file; individual source headers (such as
               source/main/main.h and source/Rice_GX/) explicitly specify
               GPL-2.0-or-later, inheriting from Mupen64 / Wii64.
+
+[11] core_pce  (PC Engine, SuperGrafx, PC Engine CD)
+- Component:  Beetle PCE (Mednafen), via danibiker/Salvia libretro/beetle-pce
+- Upstream:   https://github.com/libretro/beetle-pce-libretro
+- License:    GPL-2.0-or-later (see mednafen/pce/pce.cpp and individual headers)
+- Text:       licenses/Beetle-PCE.txt (third_party/libretro/beetle-pce/COPYING)
+- Changes:    M3U loading and libretro disk control support.
 
 ------------------------------------------------------------------------
 3. Bundled Runtime Libraries & Fonts (where applicable)

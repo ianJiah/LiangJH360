@@ -47,9 +47,9 @@ bool swapDisc(unsigned new_idx) {
     unsigned cur = disk_control.get_image_index ? disk_control.get_image_index() : 0;
     if (new_idx == cur) return false;
 
-    disk_control.set_eject_state(true);
-    disk_control.set_image_index(new_idx);
-    disk_control.set_eject_state(false);
+    if (!disk_control.set_eject_state(true)) return false;
+    bool selected = disk_control.set_image_index(new_idx);
+    if (!disk_control.set_eject_state(false) || !selected) return false;
 
     // OSD feedback
     char buf[64];

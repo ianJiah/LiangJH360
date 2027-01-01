@@ -6,7 +6,7 @@
     - 剔除调试与运行残留：*.pdb / *.ilk / *.exp / *.lib / regress_*.png / core_out.txt /
       quick_overlay.bmp / menu.tmp / log / logs / data/saves / data/states / shadercache /
       tmp 内容 / liangjh360.cfg / salvia.cfg。
-    - pure 模式（默认，合规发布）：不含任何 ROM 与受版权保护封面，仅保留 Roms\{nes,md,gba,snes,arcade,fba,mame,psx,gb,gbc,ngp,n64}
+    - pure 模式（默认，合规发布）：不含任何 ROM 与受版权保护封面，仅保留 Roms\{nes,md,gba,snes,arcade,fba,mame,psx,gb,gbc,ngp,n64,sms,gg,sg1000,segacd,pce,sgx,pcecd}
       和对应的封面目录，各平台附带 games.example.txt。
     - full 模式：保留本地已部署 ROM 与封面（仅供个人真机/本地自测）。
     - 自动生成 README_使用与存放说明.txt 并打包为 ZIP。
@@ -14,7 +14,7 @@
 param(
     [ValidateSet("pure", "full")]
     [string]$Mode = "pure",
-    [string]$Version = "v2.2.0",
+    [string]$Version = "v2.3.0-dev",
     [switch]$CheckOnly,
     [switch]$Preview
 )
@@ -27,12 +27,13 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
 function Test-ReleaseConsistency([string]$ExpectedVersion) {
     $errors = @()
+    $docPrefix = if ($ExpectedVersion.EndsWith("-dev")) { "开发版 " } else { "releases/tag/" }
     $checks = @(
         @{ File = 'src\frontend\poster_wall.cpp';     Pattern = ('LiangJH360 ' + [regex]::Escape($ExpectedVersion)) },
         @{ File = 'scripts\create_release_pkg.ps1';   Pattern = ('\[string\]\$Version\s*=\s*"' + [regex]::Escape($ExpectedVersion) + '"') },
         @{ File = 'tools\package_distro.bat';         Pattern = ('LiangJH360 ' + [regex]::Escape($ExpectedVersion)) },
-        @{ File = 'README.md';                        Pattern = ('releases/tag/' + [regex]::Escape($ExpectedVersion)) },
-        @{ File = 'docs\游戏添加教程.md';             Pattern = ('releases/tag/' + [regex]::Escape($ExpectedVersion)) }
+        @{ File = 'README.md';                        Pattern = ($docPrefix + [regex]::Escape($ExpectedVersion)) },
+        @{ File = 'docs\游戏添加教程.md';             Pattern = ($docPrefix + [regex]::Escape($ExpectedVersion)) }
     )
     foreach ($c in $checks) {
         $p = Join-Path $Root $c.File
@@ -46,8 +47,8 @@ function Test-ReleaseConsistency([string]$ExpectedVersion) {
         }
     }
     $readmeText = [System.IO.File]::ReadAllText((Join-Path $Root 'README.md'), [System.Text.Encoding]::UTF8)
-    if ($readmeText -match '八个平台|十个平台') {
-        $errors += "README.md contains stale platform count (use '10 核心 / 12 平台')"
+    if ($readmeText -match '八个平台|十个平台|10 核心 / 12 平台') {
+        $errors += "README.md contains stale platform count (use '11 核心 / 19 平台')"
     }
     if ($readmeText -match '\(GPL-3\.0\)') {
         $errors += "README.md contains conflicting GPL-3.0 wording (LICENSE is AGPL-3.0)"
@@ -64,7 +65,7 @@ function Test-ReleaseConsistency([string]$ExpectedVersion) {
         $msg = "Release consistency check FAILED:`n - " + ($errors -join "`n - ")
         throw $msg
     }
-    Write-Output "Release consistency check OK ($ExpectedVersion, 5 files, AGPL-3.0, 10 核心 / 12 平台)."
+    Write-Output "Release consistency check OK ($ExpectedVersion, 5 files, AGPL-3.0, 11 核心 / 19 平台)."
 }
 
 Test-ReleaseConsistency $Version
@@ -83,7 +84,7 @@ $ExcludeFilePatterns = @(
     "regress_*.png", "core_out.txt", "quick_overlay.bmp", "menu.tmp",
     "liangjh360.cfg", "salvia.cfg", "CoreRunner_NES.*", "rom_crc.cache", "rom_crc.cache.tmp"
 )
-$ExcludeDirNames = @("log", "logs", "saves", "states", "shadercache", "tmp")
+$ExcludeDirNames = @("log", "logs", "saves", "states", "shadercache", "tmp", "zipcache")
 
 $ReadmeText = @"
 LiangJH360 $Version 使用与目录存放说明
@@ -92,8 +93,8 @@ LiangJH360 $Version 使用与目录存放说明
 一、目录结构说明
 ----------------
 1. 主程序与核心（请勿拆分子目录，保持同级根目录放置）
-   - Windows 端：LiangJH360.exe、core_nes.exe、core_sega.exe、core_gba.exe、core_snes.exe、core_arcade.exe、core_fba.exe、core_mame.exe、core_psx.exe、core_ngp.exe、core_n64.exe 及配套 SDL/图像 DLL
-   - Xbox 360 端：default.xex（前端主程序，TitleID: FF4C0360，内嵌图标与标题供 Aurora 识别）、core_nes.xex、core_sega.xex、core_gba.xex、core_snes.xex、core_arcade.xex、core_fba.xex、core_mame.xex、core_psx.xex、core_ngp.xex、core_n64.xex
+   - Windows 端：LiangJH360.exe、core_nes.exe、core_sega.exe、core_gba.exe、core_snes.exe、core_arcade.exe、core_fba.exe、core_mame.exe、core_psx.exe、core_ngp.exe、core_n64.exe、core_pce.exe 及配套 SDL/图像 DLL
+   - Xbox 360 端：default.xex（前端主程序，TitleID: FF4C0360，内嵌图标与标题供 Aurora 识别）、core_nes.xex、core_sega.xex、core_gba.xex、core_snes.xex、core_arcade.xex、core_fba.xex、core_mame.xex、core_psx.xex、core_ngp.xex、core_n64.xex、core_pce.xex
    - Aurora 部署建议：将本目录改名为 LiangJH360 放入 Hdd1:\LiangJH360\（根目录扫描仅显示 default.xex 一项）；如需为 Aurora CoverFlow 展示完整 3D 盒装封面，请使用发行根目录旁附带的 aurora_cover\ 资产通过 Aurora Asset Editor 导入。
 
 2. 游戏 ROM 目录（Roms\）
@@ -101,6 +102,10 @@ LiangJH360 $Version 使用与目录存放说明
    - Roms\nes\    ：FC / 红白机游戏（.nes / .zip）
    - Roms\md\     ：世嘉 MD 游戏（.md / .bin / .gen / .smd / .zip）
    - Roms\gb\     ：Game Boy（.gb / .zip）
+   - Roms\sms、gg、sg1000 分别使用 .sms、.gg、.sg 或 ZIP。卡带平台均支持 @ 开头的 ZIP 合集，A 进入目录，B 返回上级。街机 ZIP 保持整包加载。
+   - Roms\pce、sgx 分别使用 .pce、.sgx。
+   - Roms\segacd、pcecd 支持 CUE、CHD、M3U。system 目录放入对应地区的 bios_CD_J.bin、bios_CD_U.bin 或 bios_CD_E.bin，PC Engine CD 默认使用 syscard3.pce。
+   - 在侧栏选中街机平台按 X 筛选，A 应用，X 重置，B 取消。
    - Roms\ngp\    ：Neo Geo Pocket / Color（.ngp / .ngc / .ngpc / .npc）
    - Roms\n64\    ：Nintendo 64（.z64 / .v64 / .n64）
    - Roms\gbc\    ：Game Boy Color（.gbc / .zip）
@@ -114,7 +119,7 @@ LiangJH360 $Version 使用与目录存放说明
    * 重要规范：为兼容 Xbox 360 FATX 文件系统，物理文件名请使用短英文/拼音 ASCII 命名（长度 ≤ 42 字符，例如 super_mario.nes、dino.zip、ff7.m3u）。中文显示标题通过 assets\db\games_index.dat 自动映射。
 
 3. 封面目录（assets\covers\）
-   - assets\covers\nes\、assets\covers\md\、assets\covers\gba\、assets\covers\snes\、assets\covers\arcade\、assets\covers\fba\、assets\covers\mame\、assets\covers\psx\、assets\covers\gb\、assets\covers\gbc\、assets\covers\ngp\、assets\covers\n64\
+   - assets\covers\<平台>\，平台目录名与 Roms 一致。
    - 封面尺寸为 256x256 PNG（或 DXT1 DDS），文件名与 ROM 主名一致（如 super_mario.png、ff7.png）。
    - 未提供封面时，前端将自动渲染内置复古像素占位插画。
 
@@ -128,24 +133,23 @@ LiangJH360 $Version 使用与目录存放说明
    - 中英双语字段（兼容 RetroArch）：支持在同一 .cht 内同时保存 cheatN_desc（标准/英文原文）、可选 cheatN_desc_zh（简体中文）与可选 cheatN_desc_en（英文覆盖）；游戏内悬浮菜单按当前界面语言自动切换，缺失时自动回退到 cheatN_desc。
    - 推荐直接打开 Windows 工具 LiangJH360-Organizer.exe，切到「导入金手指」标签页，拖入单个 .cht、整个金手指文件夹或 MAME cheat.dat，工具会自动按英文短名、games.txt 中文名与内置索引匹配、转为 UTF-8，并默认将英文描述翻译为中文（覆盖前自动备份 .cht.bak）；整理游戏时也可同时导入同名 .cht。
    - 支持 RetroArch 标准 .cht 文本格式（同时兼容 cheatN_code 与 handler=2 内存直写条目 cheatN_address / cheatN_value，自动识别 UTF-8 BOM 及 Windows / Xbox 端 GBK 编码中文描述）。
-   - 手动放置路径（按以下优先级自动探测，文件名与 ROM 短名一致；GB / GBC 建议放在各自平台目录，避免与共用 core_gba 的同名游戏冲突）：
-       data\cheats\<核心名>\<rom_short_name>.cht   （核心名：Nestopia / Genesis Plus GX / mgba / Snes9x / FinalBurn Neo / PCSXR-360）
-       data\cheats\<平台目录>\<rom_short_name>.cht （如 data\cheats\gb\tetris.cht、data\cheats\gbc\tetris.cht、data\cheats\nes\contra.cht）
-       data\cheats\<core_key>\<rom_short_name>.cht （core_key：core_nes / core_sega / core_gba / core_snes / core_arcade / core_fba / core_mame / core_psx / core_ngp / core_n64）
+   - 手动放置路径（按以下优先级自动探测，文件名与 ROM 短名一致；共用核心的平台如 GB / GBC、SMS / GG / SG-1000 / Sega CD、PCE / SGX / PCE CD 建议放在各自平台目录，避免同名游戏冲突）：
+       data\cheats\<核心名>\<rom_short_name>.cht   （核心名：Nestopia / Genesis Plus GX / mgba / Snes9x / FinalBurn Neo / FinalBurn Alpha / MAME 2003-Plus / PCSXR-360 / Beetle NeoPop / Xbox64 / Beetle PCE）
+       data\cheats\<平台目录>\<rom_short_name>.cht （如 data\cheats\gb\tetris.cht、data\cheats\gbc\tetris.cht、data\cheats\sms\sonic.cht、data\cheats\pce\bomberman.cht）
+       data\cheats\<core_key>\<rom_short_name>.cht （core_key：core_nes / core_sega / core_gba / core_snes / core_arcade / core_fba / core_mame / core_psx / core_ngp / core_n64 / core_pce）
        与 ROM 同级目录（如 Roms\nes\contra.cht）
-   - 进入游戏后按 Back + Y / Esc 呼出悬浮菜单 ->【画面与辅助】->【金手指】（暂无金手指时也可进入查看推荐放置路径）：A 开关、LB/RB 翻页、X 全部关闭、Y 重新加载、B 返回。
+   - 进入游戏后按 Back + Y / Esc 呼出悬浮菜单 ->【画面设置】->【金手指】（暂无金手指时也可进入查看推荐放置路径）：A 开关、LB/RB 翻页、X 全部关闭、Y 重新加载、B 返回。
    - FBNeo、FBA、MAME、NGP 支持每帧写入字节的代码，格式为 CPU编号:地址:数值 或 地址:数值（默认 CPU 0），均为十六进制。多次写入用 + 连接，最多 32 次。
    - NGP 工作内存地址为 4000 至 7FFF。街机请核对驱动和 ROM 版本，只使用已知的 RAM 地址。关闭后停止写入，已修改的数值不会自动还原。
 
-核心许可见根目录 LICENSE（前端 AGPL-3.0）、THIRD_PARTY_NOTICES.txt 及 licenses 目录（10 核心清单与非商业条款声明），源码见 https://github.com/ianJiah/LiangJH360/tree/$Version
+核心许可见根目录 LICENSE（前端 AGPL-3.0）、THIRD_PARTY_NOTICES.txt 及 licenses 目录（11 核心清单与非商业条款声明），源码见 https://github.com/ianJiah/LiangJH360/tree/$Version
 二、真机与快捷键操作
 --------------------
 - 前端选游戏：方向键/左摇杆移动，A 启动，Y 预览 10 槽存档（LB/RB 翻页）并直达读档，B 返回侧栏，LB/RB 切机种，LB+RB 热刷新列表。
 - 管理员设置与速查卡：侧栏底部绿色 Xbox 图标按 A 进入（可切换语言、默认 4:3/3:2/16:9/全屏、画面滤镜、界面音效、打开大字「手柄速查」卡）。
-- 游戏内悬浮菜单：手柄按 Back + Y / 键盘按 Esc 呼出（继续游戏 / [街机] 投币 (+1) / [多碟] 换盘 / 保存进度 / 读取进度 / 全平台通用设置 [含高级设置、按键、金手指与手柄速查] / 换个游戏）。
+- 游戏内悬浮菜单：手柄按 Back + Y / 键盘按 Esc 呼出（继续游戏 / [街机] 投币 (+1) / [多碟] 换盘 / 保存进度 / 读取进度 / 画面设置 [含高级设置、按键、金手指与手柄速查] / 换个游戏）。
 - 街机一键投币：手柄在游戏内直接按右摇杆 R3（未按住 Back 时）、或呼出菜单选择【投币 (+1)】，键盘可直接按 5 或 Shift 投币。
 - 高级设置：整数缩放、快进倍率、FPS、核心选项与快捷键。按键设置中左右选择 P1～P4，X 切换连发，Y 保存本游戏。
-- PS1 记忆卡：主页按 Back 打开系统设置，进入 PS1 BIOS。请自备真实 BIOS，操作前备份记忆卡。
 - PS1 多碟换盘：使用 .m3u 启动多碟游戏后，呼出悬浮菜单选择【换盘 (X/N)】即可可视化切换光盘并自动开关仓。
 - 键盘映射：方向键或 WASD 移动，Z=B，X=A，C=Y，V=X，Shift=Select（投币），5=街机快捷投币，Enter=Start，Q/E=L/R，1/2/3/4=L2/R2/L3/R3，F5=即时存档，F7=读档。
 "@
@@ -184,6 +188,7 @@ function Export-CleanPackage([string]$SrcDir, [string]$DstDir, [string]$Platform
     Copy-Item -LiteralPath "$cores\genesis-plus-gx\LICENSE.txt"   -Destination "$licenses\Genesis-Plus-GX.txt"
     Copy-Item -LiteralPath "$cores\mgba\LICENSE"                  -Destination "$licenses\mGBA.txt"
     Copy-Item -LiteralPath "$cores\snes9x\LICENSE"                -Destination "$licenses\Snes9x.txt"
+    Copy-Item -LiteralPath "$cores\beetle-pce\COPYING" -Destination "$licenses\Beetle-PCE.txt"
     Copy-Item -LiteralPath "$cores\beetle-ngp-libretro\COPYING"   -Destination "$licenses\Beetle-NGP.txt"
     Copy-Item -LiteralPath "$cores\FBNeo\src\license.txt"         -Destination "$licenses\FBNeo.txt"
     Copy-Item -LiteralPath "$cores\fbanext\src\license.txt"       -Destination "$licenses\FBA.txt"

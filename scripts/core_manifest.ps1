@@ -7,6 +7,7 @@ function Get-LiangJHPlatform {
     foreach ($line in Get-Content -LiteralPath $source -Encoding UTF8) {
         if ($line -match '^LJ_PLATFORM\((\w+),\s*"(\w+)",\s*"core_(\w+)",\s*"(\|[^"]+\|)"') {
             $name = $Matches[2]
+            if (-not [regex]::IsMatch($Matches[4], '^(\|\.[a-z0-9]+)+\|$')) { throw "Invalid extension list: $line" }
             if ($names.ContainsKey($name)) { throw "Duplicate platform $name" }
             $names[$name] = $true
             $platforms += [pscustomobject]@{
@@ -22,7 +23,7 @@ function Get-LiangJHPlatform {
             $cores[$key] = [pscustomobject]@{ Key=$key; Configuration=$Matches[2]; Project=$Matches[3]; Solution=$Matches[4] }
         } elseif ($line -match '^LJ_') { throw "Malformed entry: $line" }
     }
-    if ($cores.Count -ne 10 -or $platforms.Count -ne 12 -or
+    if ($cores.Count -ne 11 -or $platforms.Count -ne 19 -or
         @($platforms.Key | Select-Object -Unique).Count -ne $cores.Count) { throw 'Incomplete platform table' }
     foreach ($platform in $platforms) {
         if (!$cores.ContainsKey($platform.Key)) { throw "Unknown core $($platform.Key)" }

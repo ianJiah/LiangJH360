@@ -1,7 +1,43 @@
 /* Included inside quickoverlay's anonymous namespace. */
 static std::string AdvText(const char* key)
 {
-    return LocaleManager::Instance().Get(std::string("overlay.adv.") + key);
+    std::string val = LocaleManager::Instance().Get(std::string("overlay.adv.") + key);
+    if (!val.empty() && val[0] != '[') return val;
+    static const struct { const char* k; const char* en; } kFallback[] = {
+        {"title", "Advanced Settings"},
+        {"scale", "Integer scaling"},
+        {"speed", "Fast forward"},
+        {"fps", "Show FPS"},
+        {"core", "Core options"},
+        {"keys", "Hotkeys"},
+        {"off", "Off"},
+        {"on", "On"},
+        {"fit", "Round down"},
+        {"fill", "Round up"},
+        {"save", "Save state"},
+        {"load", "Load state"},
+        {"aspect", "Aspect ratio"},
+        {"filter", "Filter"},
+        {"up", "Next slot"},
+        {"down", "Previous slot"},
+        {"exit", "Exit game"},
+        {"menu", "Open menu"},
+        {"keyboard", "Virtual keyboard"},
+        {"fast", "Toggle fast forward"},
+        {"reset", "Restore default hotkeys"},
+        {"savegame", "Save for this game"},
+        {"savecore", "Save as core defaults"},
+        {"saved", "Saved"},
+        {"failed", "Save failed. Check write access."},
+        {"restart", "Some options require saving and restarting."},
+        {"empty", "No options reported by this core"},
+        {"swap", "Left/Right Swap    LB/RB Page    B Back"},
+        {"hint", "Left/Right Adjust    A Select    LB/RB Page    B Back"},
+        {"disconnected", "Connect the selected player's controller first"}
+    };
+    for (std::size_t i = 0; i < sizeof(kFallback) / sizeof(kFallback[0]); ++i)
+        if (strcmp(kFallback[i].k, key) == 0) return kFallback[i].en;
+    return key;
 }
 
 // The file stores logical controls, independent of SDL's platform button order.
@@ -140,7 +176,7 @@ static void ChangeAdvanced(GameMenu* menu, int& mode, int delta, bool accept, st
         advRow = 0;
         return;
     }
-    if (!SaveAdvanced(menu)) msg = AdvText("failed");
+    msg = AdvText(SaveAdvanced(menu) ? "saved" : "failed");
 }
 
 static void DrawAdvanced(SDL_Surface* surface, GameMenu* menu, int mode, const std::string& msg,

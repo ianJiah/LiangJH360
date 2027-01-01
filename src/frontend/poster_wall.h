@@ -2,6 +2,7 @@
 
 #include "d3d9_canvas.h"
 #include "gamepad_input.h"
+#include "arcade_filter.h"
 #include "launch_context.h"
 #include "offline_index.h"
 #include "rom_scanner.h"
@@ -21,6 +22,7 @@ struct DisplayCard
     std::string full_path;
     std::string cover_key;
     SystemKey   sys;
+    bool        folder;
     bool        has_rom;
     bool        has_save;
     bool        favorite;
@@ -67,6 +69,7 @@ public:
     void Update(float delta_seconds, bool poll_input = true);
 #ifndef _XBOX
     bool TestSidebar();
+    bool TestLibrary();
     void ClickSearch(int x, int y, int width, int height);
     void ScrollSidebar(int steps, int client_x, int client_width);
 #endif
@@ -94,6 +97,10 @@ public:
 private:
     void ReloadCategory(int page = 0, int slot = 0, const char* path = NULL);
     void RefreshLibrary();
+    const std::vector<RomEntry>& RootLibrary(SystemKey sys);
+    bool BrowseZip(const RomEntry& zip, const std::string& prefix, const std::string& select);
+    void LeaveZip();
+    void RestoreZip(const std::string& path);
     const std::vector<RomEntry>& Library(SystemKey sys);
     void BuildPage();
     void LoadFavorites();
@@ -119,7 +126,8 @@ private:
     void PollInput();
     void HandleInput(const InputSnapshot& in, bool connected, unsigned long now);
     void TriggerLaunch(uint8_t auto_load_slot = 0xFF);
-    void LaunchRom(SystemKey launch_sys, const std::string& launch_path, uint8_t auto_load_slot = 0xFF);
+    void LaunchRom(SystemKey launch_sys, const std::string& launch_path, uint8_t auto_load_slot = 0xFF,
+                   const RomEntry* member = NULL);
 
     struct ShaderPresetItem
     {
@@ -226,8 +234,16 @@ private:
     std::string app_dir_;
     std::string asset_dir_;
 
+    RomEntry active_zip_;
+    std::string zip_prefix_;
+    std::vector<RomEntry> roots_[SYS_COUNT];
+    bool indexed_[SYS_COUNT], has_collections_[SYS_COUNT];
     std::vector<RomEntry> library_[SYS_COUNT];
     bool scanned_[SYS_COUNT];
+    ArcadeFilter filters_[SYS_COUNT];
+    GameDataFields draft_;
+    int filter_row_;
+    void RenderArcadeFilter(D3D9Canvas& canvas);
     std::vector<RomEntry> mixed_roms_;
     const std::vector<RomEntry>* roms_;
     std::vector<SystemKey>  rom_systems_;

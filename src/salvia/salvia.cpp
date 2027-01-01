@@ -3290,6 +3290,11 @@ inline void updateGame() {
     // Exercise the linked core in memory without overwriting any player slot.
     if (coreTestFrame >= 0) {
         ++coreTestFrame;
+        if (coreTestFrame == 60 && liangjhHasMultiDisc() && liangjhSwapToDisc(1) &&
+            liangjhGetCurrentDisc() == 1 && disk_control.get_eject_state && !disk_control.get_eject_state()) {
+            FILE* probe = fopen("disc-test.txt", "w");
+            if (probe) { fprintf(probe, "%u", liangjhGetDiscCount()); fclose(probe); }
+        }
         if (coreTestFrame == 30 && liangjhIsArcadeCore())
             liangjhTriggerCoinPulse(gameMenu, 3);
 #ifdef LJH_BYTE_CHEATS

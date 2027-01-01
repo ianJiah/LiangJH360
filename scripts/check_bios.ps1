@@ -5,6 +5,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $sysDir = Join-Path $InstallDir 'system'
 $items = @(
+    @{ Group='Sega CD (by region)'; Files=@('bios_CD_J.bin','bios_CD_U.bin','bios_CD_E.bin'); AnyOne=$false; Dirs=@($sysDir) },
+    @{ Group='PC Engine CD (default)'; Files=@('syscard3.pce'); AnyOne=$false; Dirs=@($sysDir) },
     @{ Group='PS1 (Recommended)'; Files=@('scph5500.bin','scph5501.bin','scph5502.bin','scph1001.bin'); AnyOne=$true; Dirs=@($sysDir) },
     @{ Group='Arcade NeoGeo';     Files=@('neogeo.zip'); AnyOne=$false; Dirs=@($sysDir, (Join-Path $sysDir 'fbneo'), (Join-Path $sysDir 'fba'), (Join-Path $sysDir 'mame2003-plus'), (Join-Path $InstallDir 'Roms\arcade'), (Join-Path $InstallDir 'Roms\fba'), (Join-Path $InstallDir 'Roms\mame')) },
     @{ Group='Arcade IGS PGM';    Files=@('pgm.zip'); AnyOne=$false; Dirs=@($sysDir, (Join-Path $sysDir 'fbneo'), (Join-Path $sysDir 'fba'), (Join-Path $sysDir 'mame2003-plus'), (Join-Path $InstallDir 'Roms\arcade'), (Join-Path $InstallDir 'Roms\fba'), (Join-Path $InstallDir 'Roms\mame')) },

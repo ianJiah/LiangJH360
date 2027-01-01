@@ -7,6 +7,8 @@
 #include "pixel_swizzle.h"
 #include "platform_launcher.h"
 #include "text_encoding.h"
+#define LJH_FRONTEND_ZIP
+#include "../salvia/unzip/ZipBrowser.h"
 
 #include <ctype.h>
 #include <math.h>
@@ -272,7 +274,7 @@ void DrawCategoryIcon(D3D9Canvas& canvas, SystemKey sys, float x, float y, D3DCO
 {
     float s = (scale > 0.0f) ? scale : 1.0f;
     D3DCOLOR cutout = D3DCOLOR_XRGB(0xFF, 0xFF, 0xFF);
-    if (sys == SYS_NES)
+    if (sys == SYS_NES || sys == SYS_PCE || sys == SYS_SGX)
     {
         canvas.DrawRoundedRectOutline(x + 7.0f * s, y + 6.0f * s, 58.0f * s, 42.0f * s,
                                       8.0f * s, 5.0f * s, color);
@@ -281,7 +283,7 @@ void DrawCategoryIcon(D3D9Canvas& canvas, SystemKey sys, float x, float y, D3DCO
         canvas.FillRoundedRect(x + 16.0f * s, y + 27.0f * s, 25.0f * s, 5.0f * s,
                                2.0f * s, color);
     }
-    else if (sys == SYS_SEGA)
+    else if (sys == SYS_SEGA || sys == SYS_SMS || sys == SYS_SG1000)
     {
         canvas.FillRoundedRect(x + 4.0f * s, y + 13.0f * s, 64.0f * s, 35.0f * s,
                                16.0f * s, color);
@@ -308,7 +310,7 @@ void DrawCategoryIcon(D3D9Canvas& canvas, SystemKey sys, float x, float y, D3DCO
         canvas.FillRoundedRect(x + 48.0f * s, y + 40.0f * s, 6.0f * s, 6.0f * s,
                                3.0f * s, cutout);
     }
-    else if (sys == SYS_GBA)
+    else if (sys == SYS_GBA || sys == SYS_GG)
     {
         /* GBA 经典横版掌机造型：左侧十字键 + 中央宽屏 + 右侧双斜键。 */
         canvas.FillRoundedRect(x + 4.0f * s, y + 12.0f * s, 64.0f * s, 30.0f * s,
@@ -400,7 +402,7 @@ void DrawCategoryIcon(D3D9Canvas& canvas, SystemKey sys, float x, float y, D3DCO
         canvas.FillRoundedRect(x + 53.0f * s, y + 32.0f * s, 7.5f * s, 7.5f * s,
                                3.75f * s, cutout);
     }
-    else if (sys == SYS_PSX)
+    else if (sys == SYS_PSX || sys == SYS_SEGACD || sys == SYS_PCECD)
     {
         /* PS1 经典上掀盖灰白方主机造型：圆角机身 + 顶部光盘盖 + 中心轴孔。 */
         canvas.FillRoundedRect(x + 6.0f * s, y + 10.0f * s, 60.0f * s, 36.0f * s,
@@ -444,7 +446,7 @@ void DrawPixelAdventureCover(Canvas& canvas, SystemKey sys, bool jungle,
     D3DCOLOR far_hill = jungle ? D3DCOLOR_XRGB(0x30, 0x83, 0x67) : D3DCOLOR_XRGB(0x87, 0xD6, 0x7E);
     D3DCOLOR near_hill = jungle ? D3DCOLOR_XRGB(0x1D, 0x63, 0x46) : D3DCOLOR_XRGB(0x29, 0xA6, 0x59);
     D3DCOLOR brick = jungle ? D3DCOLOR_XRGB(0xE2, 0xA0, 0x43) : D3DCOLOR_XRGB(0xE9, 0x8A, 0x37);
-    if (sys == SYS_SEGA)
+    if (sys == SYS_SEGA || sys == SYS_SMS || sys == SYS_GG || sys == SYS_SG1000 || sys == SYS_SEGACD)
     {
         sky = D3DCOLOR_XRGB(0x42, 0x55, 0xA3);
         far_hill = D3DCOLOR_XRGB(0x50, 0x45, 0x82);
@@ -815,6 +817,7 @@ void PosterWall::Init(IDirect3DDevice9* device, int category, int page,
     shader_idx_ = 0;
     shaders_.clear();
     ui_sound_enabled_ = 1;
+    filter_row_ = -1;
     search_open_ = false;
     search_all_systems_ = false;
     search_in_results_ = false;
@@ -1034,6 +1037,7 @@ void PosterWall::ApplyReturnContext(const LaunchContext& ctx)
     returning_ = true;
     ReloadCategory(ctx.last_game_page, ctx.last_game_slot,
                    ctx.rom_path[sizeof(ctx.rom_path)-1] == 0 ? ctx.rom_path : NULL);
+    if (!ctx.rom_path[sizeof(ctx.rom_path)-1]) RestoreZip(ctx.rom_path);
 
     in_sidebar_ = false;
     focus_scale_ = 1.05f;
@@ -1525,15 +1529,209 @@ void PosterWall::SaveConfig()
     fclose(fp);
 }
 
-const std::vector<RomEntry>& PosterWall::Library(SystemKey sys)
+// Only a generated ASCII
+// name reaches the filesystem, never an archive-supplied path.
+static const unsigned long kMemberLimit = 64UL * 1024 * 1024;
+
+static std::string CollectionId(const std::string& archive, const std::string& member)
+{
+    std::string identity = FileNamePart(archive) + "|" + member;
+    unsigned long hash = 2166136261UL;
+    for (size_t i = 0; i < identity.size(); ++i)
+        hash = (hash ^ (unsigned char)identity[i]) * 16777619UL;
+    char key[24];
+    sprintf(key, "zip_%08lx", hash);
+    return key;
+}
+
+static bool IsCollection(SystemKey sys, const RomEntry& entry)
+{
+    return entry.ext == ".zip" && RomScanner::IsCollection(sys, entry.short_name + entry.ext);
+}
+
+static bool AcceptZipMember(const std::string& path, unsigned long bytes, int sys)
+{
+    if (!bytes || bytes > kMemberLimit || path.empty() || path[0] == '/' || path[0] == '.' ||
+        path.find("/.") != std::string::npos || path.find("//") != std::string::npos ||
+        path.find("__MACOSX/") == 0 || path.find(':') != std::string::npos) return false;
+    size_t dot = path.rfind('.');
+    if (dot == std::string::npos) return false;
+    std::string ext = ArcadeFilter::Key(path.substr(dot));
+    return ext != ".zip" && RomScanner::IsAcceptedExtension((SystemKey)sys, ext);
+}
+
+static RomEntry ZipGame(const RomEntry& zip, const ZipEntry& file, bool include_path)
+{
+    RomEntry item;
+    item.ext = ArcadeFilter::Key(file.name.substr(file.name.rfind('.')));
+    item.zip_member = file.fullPath;
+    item.short_name = CollectionId(zip.full_path, file.fullPath);
+    item.full_path = zip.full_path + "|" + item.short_name + item.ext;
+    const std::string& label = include_path ? file.fullPath : file.name;
+    item.display_name = SanitizeToUtf8(label.substr(0, label.rfind('.')));
+    if (include_path)
+        item.user_title = item.display_name + "  ·  " + (zip.user_title.empty() ? zip.display_name : zip.user_title);
+    item.crc32 = 0;
+    return item;
+}
+
+// A flat index is only needed by search, favorites and recent games.
+static void IndexCollection(SystemKey sys, const RomEntry& zip, std::vector<RomEntry>& out)
+{
+    ZipBrowser browser;
+    if (!browser.Open(zip.full_path)) return;
+    std::vector<ZipEntry> files = browser.GetAllEntries();
+    std::set<std::string> seen;
+    for (size_t j = 0; j < files.size(); ++j)
+    {
+        const ZipEntry& file = files[j];
+        if (AcceptZipMember(file.fullPath, file.uncompressedSize, sys) &&
+            seen.insert(file.fullPath).second)
+            out.push_back(ZipGame(zip, file, true));
+    }
+}
+
+static std::string CollectionFile(const std::string& data, SystemKey sys, const RomEntry& item)
+{
+    return data + "\\zipcache\\" + RomScanner::SystemDirName(sys) + "\\" + item.short_name + item.ext;
+}
+
+static std::string ExtractCollection(const std::string& data, SystemKey sys, const RomEntry& item)
+{
+    if (item.zip_member.empty()) return "";
+    std::string path = CollectionFile(data, sys, item);
+    CreateDirectoryA((data + "\\zipcache").c_str(), NULL);
+    CreateDirectoryA((data + "\\zipcache\\" + RomScanner::SystemDirName(sys)).c_str(), NULL);
+    ZipBrowser browser;
+    if (!browser.Open(item.full_path.substr(0, item.full_path.find('|'))) ||
+        !browser.ExtractFile(item.zip_member, path, kMemberLimit)) return "";
+    return path;
+}
+
+const std::vector<RomEntry>& PosterWall::RootLibrary(SystemKey sys)
 {
     if (!scanned_[sys])
     {
         std::vector<RomEntry> entries = RomScanner::Scan(sys);
-        library_[sys].swap(entries);
+        if (ArcadeFilter::Supports(sys)) filters_[sys].Load(asset_dir_, sys, entries);
+        roots_[sys].swap(entries);
+        has_collections_[sys] = false;
+        for (size_t i = 0; i < roots_[sys].size(); ++i)
+            if (IsCollection(sys, roots_[sys][i])) { has_collections_[sys] = true; break; }
         scanned_[sys] = true;
+        indexed_[sys] = false;
     }
-    return library_[sys];
+    return roots_[sys];
+}
+
+const std::vector<RomEntry>& PosterWall::Library(SystemKey sys)
+{
+    const std::vector<RomEntry>& root = RootLibrary(sys);
+    if (!indexed_[sys])
+    {
+        library_[sys].clear();
+
+        if (has_collections_[sys])
+        {
+            for (size_t i = 0; i < root.size(); ++i)
+            {
+                if (IsCollection(sys, root[i])) IndexCollection(sys, root[i], library_[sys]);
+                else library_[sys].push_back(root[i]);
+            }
+        }
+        indexed_[sys] = true;
+    }
+    return has_collections_[sys] ? library_[sys] : root;
+}
+
+bool PosterWall::BrowseZip(const RomEntry& zip, const std::string& prefix, const std::string& select)
+{
+    SystemKey sys = Platform().sys;
+    ZipBrowser browser;
+    toast_timer_ = 2.5f;
+    if (!browser.Open(zip.full_path))
+    {
+        toast_ = T("无法打开 ZIP 合集", "Cannot open ZIP collection");
+        return false;
+    }
+    std::vector<ZipEntry> files = browser.ListDirectory(prefix, AcceptZipMember, sys);
+    if (files.empty())
+    {
+        toast_ = T("此目录没有可运行的游戏", "No compatible games in this folder");
+        return false;
+    }
+    std::vector<RomEntry> page;
+    std::set<std::string> seen;
+    size_t selected = 0;
+    for (size_t i = 0; i < files.size(); ++i)
+    {
+        const ZipEntry& file = files[i];
+        if (!seen.insert(file.fullPath).second) continue;
+        if (file.fullPath == select) selected = page.size();
+        if (!file.isDir) page.push_back(ZipGame(zip, file, false));
+        else
+        {
+            RomEntry dir;
+            dir.ext = "/";
+            dir.zip_member = file.fullPath;
+            dir.full_path = zip.full_path + "|" + file.fullPath;
+            dir.display_name = SanitizeToUtf8(file.name);
+            dir.crc32 = 0;
+            page.push_back(dir);
+        }
+    }
+    active_zip_ = zip;
+    zip_prefix_ = prefix;
+    mixed_roms_.swap(page);
+    roms_ = &mixed_roms_;
+    rom_systems_.clear();
+    page_ = (int)(selected / 8);
+    focus_ = (int)(selected % 8);
+    toast_timer_ = 0;
+    BuildPage();
+    return true;
+}
+
+void PosterWall::LeaveZip()
+{
+    if (!zip_prefix_.empty())
+    {
+        std::string previous = zip_prefix_;
+        size_t slash = previous.rfind('/', previous.size() - 2);
+        std::string parent = previous.substr(0, slash == std::string::npos ? 0 : slash + 1);
+        if (BrowseZip(active_zip_, parent, previous)) return;
+    }
+    std::string archive = active_zip_.full_path;
+    ReloadCategory(0, 0, archive.c_str());
+}
+
+// On Xbox the frontend is a new process. Recover the folder from the
+// stable generated filename, without passing raw ZIP paths to the runner.
+void PosterWall::RestoreZip(const std::string& path)
+{
+    if (category_ >= kPlatformCount || path.find("\\zipcache\\") == std::string::npos) return;
+    SystemKey sys = Platform().sys;
+    const std::vector<RomEntry>& root = RootLibrary(sys);
+    for (size_t i = 0; i < root.size(); ++i)
+    {
+        if (!IsCollection(sys, root[i])) continue;
+        std::vector<RomEntry> members;
+        IndexCollection(sys, root[i], members);
+        for (size_t j = 0; j < members.size(); ++j)
+        {
+            const RomEntry& game = members[j];
+            if (FileNamePart(path) != game.short_name + game.ext) continue;
+            for (size_t d = 0; d < state_dirs_.size(); ++d)
+            {
+                std::string temp = CollectionFile(state_dirs_[d], sys, game);
+                if (!EqualsIgnoreCase(temp, path)) continue;
+                remove(temp.c_str());
+                const std::string& name = game.zip_member;
+                BrowseZip(root[i], name.substr(0, name.rfind('/') + 1), name);
+                return;
+            }
+        }
+    }
 }
 
 void PosterWall::RefreshLibrary()
@@ -1545,11 +1743,19 @@ void PosterWall::RefreshLibrary()
         scanned_[i] = false;
         std::vector<RomEntry>().swap(library_[i]);
     }
-    ReloadCategory(page_, focus_);
+    const std::string zip = active_zip_.full_path;
+    const std::string prefix = zip_prefix_;
+    std::string selected;
+    if (!zip.empty() && !cards_.empty()) selected = (*roms_)[page_ * 8 + focus_].zip_member;
+    ReloadCategory(page_, focus_, zip.c_str());
+    if (!zip.empty() && FocusedCard().full_path == zip)
+        BrowseZip((*roms_)[page_ * 8 + focus_], prefix, selected);
 }
 
 void PosterWall::ReloadCategory(int page, int slot, const char* path)
 {
+    active_zip_ = RomEntry();
+    zip_prefix_.clear();
     if (category_ == kCatFavorites)
     {
         BuildFavorites();
@@ -1562,7 +1768,15 @@ void PosterWall::ReloadCategory(int page, int slot, const char* path)
     }
     else
     {
-        roms_ = &Library(Platform().sys);
+        SystemKey sys = Platform().sys;
+        roms_ = &RootLibrary(sys);
+        if (filters_[sys].Active())
+        {
+            mixed_roms_.clear();
+            for (size_t i = 0; i < roms_->size(); ++i)
+                if (filters_[sys].Matches((*roms_)[i])) mixed_roms_.push_back((*roms_)[i]);
+            roms_ = &mixed_roms_;
+        }
         rom_systems_.clear();
     }
     page_ = page;
@@ -1572,7 +1786,21 @@ void PosterWall::ReloadCategory(int page, int slot, const char* path)
     {
         for (size_t i = 0; i < roms_->size(); ++i)
         {
-            if (EqualsIgnoreCase((*roms_)[i].full_path, path))
+            const RomEntry& item = (*roms_)[i];
+            bool match = EqualsIgnoreCase(item.full_path, path);
+            if (!item.zip_member.empty() && FileNamePart(path) == item.short_name + item.ext)
+            {
+                SystemKey sys = i < rom_systems_.size() ? rom_systems_[i] : Platform().sys;
+                for (size_t d = 0; d < state_dirs_.size(); ++d)
+                {
+                    std::string temp = CollectionFile(state_dirs_[d], sys, item);
+                    if (!EqualsIgnoreCase(temp, path)) continue;
+                    remove(temp.c_str());
+                    match = true;
+                    break;
+                }
+            }
+            if (match)
             {
                 page_ = (int)(i / 8);
                 focus_ = (int)(i % 8);
@@ -1605,7 +1833,8 @@ void PosterWall::BuildPage()
     {
         SystemKey card_sys = (i < rom_systems_.size()) ? rom_systems_[i] : Platform().sys;
         DisplayCard card;
-        card.has_rom = true;
+        card.folder = entries[i].ext == "/" || IsCollection(card_sys, entries[i]);
+        card.has_rom = !card.folder;
         card.cover_checked = false;
         card.cover.texture = NULL;
         card.cover.width = card.cover.height = 0;
@@ -1614,11 +1843,16 @@ void PosterWall::BuildPage()
         card.display_name = entries[i].display_name.empty()
             ? entries[i].short_name : entries[i].display_name;
         card.full_path = entries[i].full_path;
-        card.favorite = !favorites_[card_sys].empty() &&
+        card.favorite = !card.folder && !favorites_[card_sys].empty() &&
                         favorites_[card_sys].count(FavoriteKey(card.full_path)) != 0;
         card.cover_key = std::string(PlatformForSys(card_sys).sys_dir) + "_" + card.short_name;
 
-        if (OfflineIndex::Instance().Resolve(entries[i], &title))
+        if (card.folder)
+        {
+            card.title = entries[i].user_title.empty() ? card.display_name : entries[i].user_title;
+            if (card.title.size() > 1 && card.title[0] == '@') card.title.erase(0, 1);
+        }
+        else if (OfflineIndex::Instance().Resolve(entries[i], &title))
         {
             card.title = (language_ == 0) ? title.title_zh : title.title_en;
             if (card.title.empty())
@@ -1667,7 +1901,7 @@ void PosterWall::StepCategory(int delta)
 #ifndef _XBOX
 void PosterWall::ClickSearch(int x, int y, int width, int height)
 {
-    if (width <= 0 || height <= 0 || search_open_ || settings_open_ ||
+    if (width <= 0 || height <= 0 || filter_row_ >= 0 || search_open_ || settings_open_ ||
         save_panel_ || confirm_exit_ || shape_probe_)
         return;
     float px = x * kScreenW / width;
@@ -1685,7 +1919,7 @@ void PosterWall::ClickSearch(int x, int y, int width, int height)
 void PosterWall::ScrollSidebar(int steps, int client_x, int client_width)
 {
     if (!steps || client_x < 0 || client_x * kScreenW >= client_width * kSidebarW ||
-        search_open_ || settings_open_ || save_panel_ || confirm_exit_ || shape_probe_)
+        filter_row_ >= 0 || search_open_ || settings_open_ || save_panel_ || confirm_exit_ || shape_probe_)
         return;
     int from = in_sidebar_ ? sidebar_sel_ : category_;
     int next = from + steps;
@@ -1969,10 +2203,6 @@ void PosterWall::HandleInput(const InputSnapshot& in, bool connected, unsigned l
                 toast_ = toast_buf;
                 toast_timer_ = 1.6f;
             }
-            else if (settings_sel_ == 6)
-            {
-                LaunchRom(SYS_PSX, "@bios-only", 0xFF);
-            }
             else
             {
                 ui_audio_.PlaySfx(UI_SFX_BACK);
@@ -1984,7 +2214,7 @@ void PosterWall::HandleInput(const InputSnapshot& in, bool connected, unsigned l
             settings_sel_ -= 1;
             ui_audio_.PlaySfx(UI_SFX_MOVE);
         }
-        else if (down_edge && settings_sel_ < 7)
+        else if (down_edge && settings_sel_ < 6)
         {
             settings_sel_ += 1;
             ui_audio_.PlaySfx(UI_SFX_MOVE);
@@ -2277,6 +2507,53 @@ void PosterWall::HandleInput(const InputSnapshot& in, bool connected, unsigned l
         return;
     }
 
+    if (filter_row_ >= 0)
+    {
+        if (accept_edge)
+        {
+            category_ = sidebar_sel_;
+            filters_[Platform().sys].fields = draft_;
+            filter_row_ = -1;
+            ReloadCategory();
+            in_sidebar_ = roms_->empty();
+        }
+        else if (back_edge || quit_edge) filter_row_ = -1;
+        else if (favorite_edge) { draft_.resetFilters(); draft_.onlyParents = false; }
+        else
+        {
+            int dx = in.left ? -1 : (in.right ? 1 : 0);
+            int dy = dx ? 0 : (in.up ? -1 : (in.down ? 1 : 0));
+            DirEvent event = dir_repeater_.Update(dx, dy, connected ? DIR_GAMEPAD : DIR_KEYBOARD, now);
+            if (!event.active) return;
+            filter_row_ = (filter_row_ + event.dy + 4) % 4;
+            if (event.dx && filter_row_ == 3) draft_.onlyParents = !draft_.onlyParents;
+            else if (event.dx)
+            {
+                int* positions[] = { &draft_.posManufacturer, &draft_.posYear, &draft_.posSystem };
+                int counts[] = { (int)draft_.manufacturers.size(), (int)draft_.years.size(), (int)draft_.systems.size() };
+                int& pos = *positions[filter_row_];
+                int total = counts[filter_row_] + 1;
+                pos = (pos + 1 + event.dx + total) % total - 1;
+            }
+        }
+        return;
+    }
+    if (favorite_edge && in_sidebar_ && sidebar_sel_ >= 0 && sidebar_sel_ < kPlatformCount &&
+        ArcadeFilter::Supports(kPlatforms[sidebar_sel_].sys))
+    {
+        SystemKey sys = kPlatforms[sidebar_sel_].sys;
+        Library(sys);
+        if (filters_[sys].metadata.empty())
+        {
+            toast_ = T("未匹配街机资料，请检查 ROM 短名和索引", "No arcade metadata. Check ROM names and index.");
+            toast_timer_ = 3.0f;
+            return;
+        }
+        draft_ = filters_[sys].fields;
+        filter_row_ = 0;
+        dir_repeater_.Reset();
+        return;
+    }
     if (settings_edge)
     {
         ui_audio_.PlaySfx(UI_SFX_CONFIRM);
@@ -2421,6 +2698,7 @@ void PosterWall::HandleInput(const InputSnapshot& in, bool connected, unsigned l
         else if (back_edge)
         {
             ui_audio_.PlaySfx(UI_SFX_BACK);
+            if (!active_zip_.full_path.empty()) { LeaveZip(); return; }
             in_sidebar_ = true;
             sidebar_sel_ = category_;
         }
@@ -2428,6 +2706,135 @@ void PosterWall::HandleInput(const InputSnapshot& in, bool connected, unsigned l
 }
 
 #ifndef _XBOX
+bool PosterWall::TestLibrary()
+{
+    int sms_category = 0;
+    while (sms_category < kPlatformCount && kPlatforms[sms_category].sys != SYS_SMS) ++sms_category;
+    SetCategory(sms_category);
+    if (roms_->size() != 1 || !FocusedCard().folder || indexed_[SYS_SMS]) return false;
+    InputSnapshot idle, a, b, x, y;
+    a.accept = b.back = x.favorite = y.save = true;
+    HandleInput(a, true, 10);
+    if (roms_->size() != 2 || !FocusedCard().folder || indexed_[SYS_SMS]) return false;
+    HandleInput(x, true, 20);
+    HandleInput(y, true, 30);
+    if (save_panel_ || !favorites_[SYS_SMS].empty()) return false;
+    focus_ = 1;
+    HandleInput(a, true, 40);
+    if (zip_prefix_ != "b/" || !FocusedCard().folder) return false;
+    HandleInput(idle, true, 41);
+    HandleInput(a, true, 42);
+    if (zip_prefix_ != "b/sub/" || !FocusedCard().has_rom || FocusedCard().title != "same") return false;
+    const std::string chosen = FocusedCard().full_path;
+    RefreshLibrary();
+    if (FocusedCard().full_path != chosen || indexed_[SYS_SMS]) return false;
+    HandleInput(b, true, 50);
+    if (zip_prefix_ != "b/" || !FocusedCard().folder) return false;
+    HandleInput(idle, true, 51);
+    HandleInput(b, true, 52);
+    if (!zip_prefix_.empty() || focus_ != 1 || !FocusedCard().folder) return false;
+    HandleInput(idle, true, 60);
+    HandleInput(b, true, 70);
+    if (!active_zip_.full_path.empty() || in_sidebar_ || !FocusedCard().folder) return false;
+    HandleInput(idle, true, 80);
+    const std::vector<RomEntry>& sms = Library(SYS_SMS);
+    if (sms.size() != 2 || sms[0].short_name == sms[1].short_name) return false;
+    for (size_t i = 0; i < sms.size(); ++i)
+    {
+        const RomEntry& item = sms[i];
+        std::string file = ExtractCollection(CoreIdentity::ResolveWritableDataDir(app_dir_), SYS_SMS, item);
+        if (file.empty()) return false;
+        FILE* fp = fopen(file.c_str(), "rb");
+        if (!fp) return false;
+        int value = fgetc(fp);
+        fclose(fp);
+        if (item.full_path == chosen)
+        {
+            LaunchContext ctx;
+            LaunchContext_Init(&ctx);
+            ctx.last_category_idx = sms_category;
+            if (file.size() >= sizeof(ctx.rom_path)) return false;
+            strcpy(ctx.rom_path, file.c_str());
+            ApplyReturnContext(ctx);
+            if (zip_prefix_ != "b/sub/" || FocusedCard().full_path != chosen || FileExists(file)) return false;
+            HandleInput(idle, true, 90);
+            ToggleFavorite();
+            if (favorites_[SYS_SMS].size() != 1) return false;
+            SetCategory(kCatFavorites);
+            if (FocusedCard().full_path != chosen) return false;
+            ToggleFavorite();
+            SetCategory(sms_category);
+        }
+        else remove(file.c_str());
+        if (value != (item.full_path == chosen ? 0x18 : item.zip_member[0])) return false;
+    }
+    search_query_ = "SAME";
+    search_all_systems_ = false;
+    RebuildSearchResults();
+    if (search_results_.size() != 2 || search_results_[0].full_path == search_results_[1].full_path) return false;
+    search_query_.clear();
+    int gg_category = 0;
+    while (gg_category < kPlatformCount && kPlatforms[gg_category].sys != SYS_GG) ++gg_category;
+    SetCategory(gg_category);
+    if (!FocusedCard().folder || !Library(SYS_GG).empty()) return false;
+    TriggerLaunch();
+    if (!active_zip_.full_path.empty() || toast_timer_ <= 0) return false;
+    SetCategory(sms_category);
+    TriggerLaunch();
+    focus_ = 1;
+    TriggerLaunch();
+    if (zip_prefix_ != "b/" || !FocusedCard().folder) return false;
+    TriggerLaunch();
+    if (FocusedCard().full_path != chosen) return false;
+    char test[2] = {0};
+    if (GetEnvironmentVariableA("LIANGJH_LIBRARY_TEST", test, sizeof(test)) == 1 && test[0] == '1')
+    {
+        TriggerLaunch();
+        if (!returning_ || FocusedCard().full_path != chosen || !FileExists("core-test.txt")) return false;
+        HandleInput(idle, true, 100);
+        SetCategory(kCatRecent);
+        if (FocusedCard().full_path != chosen) return false;
+    }
+    const SystemKey extra[] = { SYS_PCE, SYS_SGX, SYS_NGP, SYS_N64 };
+    for (int n = 0; n < 4; ++n)
+    {
+        const std::vector<RomEntry>& root = RootLibrary(extra[n]);
+        if (root.size() != 1 || !IsCollection(extra[n], root[0]) || Library(extra[n]).size() != 1) return false;
+    }
+    if (Library(SYS_SEGACD).size() != 1 || Library(SYS_PCECD).size() != 1) return false;
+    for (int c = 0; c < kPlatformCount; ++c)
+    {
+        SystemKey sys = kPlatforms[c].sys;
+        if (!ArcadeFilter::Supports(sys)) continue;
+        if (Library(sys).size() != 3) return false;
+        in_sidebar_ = true;
+        sidebar_sel_ = c;
+        InputSnapshot idle, x, down, right, a;
+        x.favorite = down.down = right.right = a.accept = true;
+        HandleInput(idle, true, 0);
+        HandleInput(x, true, 10);
+        if (filter_row_ != 0) return false;
+        for (int i = 0; i < 4; ++i)
+        {
+            HandleInput(idle, true, 20 + i*50);
+            HandleInput(right, true, 30 + i*50);
+            if (i != 3) HandleInput(down, true, 40 + i*50);
+        }
+        if (!draft_.onlyParents || draft_.shouldInclude()) return false;
+        HandleInput(a, true, 250);
+        if (roms_->size() != 1 || (*roms_)[0].short_name != "sf2") return false;
+        in_sidebar_ = true;
+        HandleInput(x, true, 260);
+        HandleInput(idle, true, 270);
+        HandleInput(x, true, 280);
+        HandleInput(a, true, 290);
+        if (roms_->size() != 3) return false;
+    }
+    SetCategory(sms_category);
+    TriggerLaunch();
+    return FocusedCard().folder && roms_->size() == 2;
+}
+
 bool PosterWall::TestSidebar()
 {
     // Exercise the same input edges and repeat timing as a physical controller.
@@ -2492,16 +2899,39 @@ bool PosterWall::TestSidebar()
 void PosterWall::TriggerLaunch(uint8_t auto_load_slot)
 {
     const DisplayCard& card = FocusedCard();
-    if (!card.has_rom)
+    if (!card.folder && !card.has_rom) return;
+    const RomEntry& entry = (*roms_)[page_ * 8 + focus_];
+    if (card.folder)
+    {
+        bool opened = entry.ext == "/" ? BrowseZip(active_zip_, entry.zip_member, "")
+                                        : BrowseZip(entry, "", "");
+        ui_audio_.PlaySfx(opened ? UI_SFX_CONFIRM : UI_SFX_BACK);
         return;
-    LaunchRom(card.sys, card.full_path, auto_load_slot);
+    }
+    LaunchRom(card.sys, card.full_path, auto_load_slot, entry.zip_member.empty() ? NULL : &entry);
 }
 
 void PosterWall::LaunchRom(SystemKey launch_sys, const std::string& launch_path,
-                           uint8_t auto_load_slot)
+                           uint8_t auto_load_slot, const RomEntry* member)
 {
     const bool bios = launch_sys == SYS_PSX && launch_path == "@bios-only";
-    FILE* rom_file = bios ? NULL : fopen(launch_path.c_str(), "rb");
+    std::string resolved = launch_path;
+    std::string cache_root;
+    const size_t marker = launch_path.find('|');
+    if (marker != std::string::npos)
+    {
+        if (!member)
+        {
+            const std::vector<RomEntry>& list = Library(launch_sys);
+            size_t i = 0;
+            while (i < list.size() && list[i].full_path != launch_path) ++i;
+            if (i == list.size() || list[i].zip_member.empty()) return;
+            member = &list[i];
+        }
+        cache_root = CoreIdentity::ResolveWritableDataDir(app_dir_);
+        resolved = CollectionFile(cache_root, launch_sys, *member);
+    }
+    FILE* rom_file = bios ? NULL : fopen(launch_path.substr(0, marker).c_str(), "rb");
     if (!bios && !rom_file)
     {
         ui_audio_.PlaySfx(UI_SFX_BACK);
@@ -2516,14 +2946,14 @@ void PosterWall::LaunchRom(SystemKey launch_sys, const std::string& launch_path,
 
     LaunchContext ctx;
     LaunchContext_Init(&ctx);
-    if (launch_path.size() >= sizeof(ctx.rom_path))
+    if (resolved.size() >= sizeof(ctx.rom_path))
     {
         toast_ = T("游戏路径太长，请缩短文件名", "Game path too long. Shorten the name.");
         toast_timer_ = 3.0f;
         return;
     }
     ctx.mode = MODE_LAUNCH_GAME;
-    strncpy(ctx.rom_path, launch_path.c_str(), sizeof(ctx.rom_path) - 1);
+    strncpy(ctx.rom_path, resolved.c_str(), sizeof(ctx.rom_path) - 1);
     ctx.rom_path[sizeof(ctx.rom_path) - 1] = '\0';
     strncpy(ctx.lang_code, (language_ == 0) ? "zh_CN" : "en_US", sizeof(ctx.lang_code) - 1);
     ctx.lang_code[sizeof(ctx.lang_code) - 1] = '\0';
@@ -2555,6 +2985,12 @@ void PosterWall::LaunchRom(SystemKey launch_sys, const std::string& launch_path,
         return;
     }
     fclose(core_file);
+    if (member && ExtractCollection(cache_root, launch_sys, *member) != resolved)
+    {
+        toast_ = T("合集解压失败，请检查文件和可用空间", "Could not extract game. Check ZIP and free space.");
+        toast_timer_ = 3.0f;
+        return;
+    }
 
     if (ui_sound_enabled_ != 0 && !headless_audio_)
     {
@@ -2567,6 +3003,7 @@ void PosterWall::LaunchRom(SystemKey launch_sys, const std::string& launch_path,
     SaveConfig();
 
     bool ok = PlatformLauncher::LaunchGame(core_path.c_str(), ctx, true);
+    if (marker != std::string::npos) remove(resolved.c_str());
 #ifdef _XBOX
     if (!ok)
         ui_audio_.Pause(false);
@@ -2620,7 +3057,7 @@ void PosterWall::DumpRoms()
     for (int c = 0; c < kPlatformCount; ++c)
     {
         const SystemPlatformSpec& spec = kPlatforms[c];
-        std::vector<RomEntry> roms = RomScanner::Scan(spec.sys);
+        const std::vector<RomEntry>& roms = Library(spec.sys);
         for (size_t i = 0; i < roms.size(); ++i)
         {
             OfflineTitle title;
@@ -2653,12 +3090,23 @@ void PosterWall::RenderHeader(D3D9Canvas& canvas)
         ? T("最近游玩", "Recently Played")
         : T(spec.header_zh, spec.header_en);
 
+    std::string heading(header_title);
+    if (!active_zip_.full_path.empty())
+    {
+        std::string label = active_zip_.user_title.empty() ? active_zip_.display_name : active_zip_.user_title;
+        heading = std::string(spec.name_en) + "   /   " + label;
+        if (!zip_prefix_.empty()) heading += "   /   " + SanitizeToUtf8(zip_prefix_.substr(0, zip_prefix_.size()-1));
+        heading = TextTruncateByWidth(heading, 2640);
+    }
+    if (category_ < kPlatformCount && filters_[spec.sys].Active())
+        heading += T("   · 已筛选（侧栏 X）", "   · Filtered (sidebar X)");
     RECT left_rect = { (LONG)kGridX, 6, (LONG)(kScreenW - 360.0f), 36 };
-    canvas.DrawText(24, header_title, left_rect, kColorText,
+    canvas.DrawText(24, heading.c_str(), left_rect, kColorText,
                     DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
     char right_buf[96];
     _snprintf(right_buf, sizeof(right_buf) - 1,
+              (!active_zip_.full_path.empty() || (category_ < kPlatformCount && has_collections_[spec.sys])) ? T("共 %d 项  ·  第 %d/%d 页", "%d Items  ·  Page %d/%d") :
               T("共 %d 款  ·  第 %d/%d 页", "%d Games  ·  Page %d/%d"),
               (int)roms_->size(), page_ + 1, page_count_);
     right_buf[sizeof(right_buf) - 1] = '\0';
@@ -2784,7 +3232,7 @@ void PosterWall::RenderSidebar(D3D9Canvas& canvas)
                 platform_tex_[sys_idx] == NULL && !platform_tex_attempted_[sys_idx])
             {
                 platform_tex_attempted_[sys_idx] = true;
-                platform_tex_[sys_idx] = LoadUiIconTexture(canvas.Device(), asset_dir_, spec.icon_path);
+                if (*spec.icon_path) platform_tex_[sys_idx] = LoadUiIconTexture(canvas.Device(), asset_dir_, spec.icon_path);
             }
             if (sys_idx >= 0 && sys_idx < SYS_COUNT && platform_tex_[sys_idx] != NULL)
             {
@@ -2931,7 +3379,7 @@ void PosterWall::RenderCards(D3D9Canvas& canvas)
          * 真实封面——2026-12-08 Xenia 日志实测封面路径零文件访问痕迹。 */
         // Only eight cards touch the LRU until BuildPage replaces them.
         // Remember missing art too, so idle frames never reopen missing files.
-        if (!card.cover_checked)
+        if (!card.cover_checked && !card.short_name.empty())
         {
             card.cover_checked = true;
             cover_cache_.GetInfo(card.cover_key,
@@ -2947,6 +3395,26 @@ void PosterWall::RenderCards(D3D9Canvas& canvas)
         {
             canvas.DrawTexture(info.texture, x + pad, y + pad, cover_w, cover_h,
                                D3DCOLOR_ARGB(255, 255, 255, 255));
+        }
+        else if (card.folder)
+        {
+            const bool archive = card.short_name.size() != 0;
+            const float ox = x + pad, oy = y + pad;
+            const float u = cover_w / 240.0f;
+            const D3DCOLOR back = archive ? D3DCOLOR_XRGB(26,97,82) : D3DCOLOR_XRGB(173,98,28);
+            const D3DCOLOR front = archive ? D3DCOLOR_XRGB(40,147,114) : D3DCOLOR_XRGB(230,156,56);
+            canvas.FillRoundedRect(ox, oy, cover_w, cover_h, 9, archive ?
+                D3DCOLOR_XRGB(222,239,231) : D3DCOLOR_XRGB(249,237,211));
+            canvas.FillRoundedRect(ox+44*u, oy+61*u, 68*u, 34*u, 10*u, back);
+            canvas.FillRoundedRect(ox+44*u, oy+76*u, 152*u, 103*u, 11*u, back);
+            canvas.FillRoundedRect(ox+55*u, oy+85*u, 130*u, 56*u, 6*u, kColorCard);
+            canvas.FillRoundedRect(ox+41*u, oy+96*u, 158*u, 86*u, 11*u, front);
+            if (archive)
+            {
+                for (int tooth = 0; tooth < 6; ++tooth)
+                    canvas.FillRoundedRect(ox+(111+8*(tooth%2))*u, oy+(96+6*tooth)*u, 10*u, 5*u, u, kColorCard);
+                canvas.DrawRoundedRectOutline(ox+110*u, oy+134*u, 20*u, 25*u, 5*u, 4*u, kColorCard);
+            }
         }
         else
         {
@@ -2968,6 +3436,13 @@ void PosterWall::RenderCards(D3D9Canvas& canvas)
         /* 用白色抗锯齿圆角遮罩柔化封面四角，与卡片外圆角（16 - 8 ≈ 8~9px）保持同心过渡。 */
         canvas.DrawRoundedCornerCutout(x + pad, y + pad, cover_w, cover_h, 9.0f, kColorCard);
 
+        if (card.folder)
+        {
+            const char* badge = card.short_name.empty() ? T("文件夹", "Folder") : T("合集", "ZIP");
+            canvas.FillRoundedRect(x+pad+10, y+pad+10, 78, 32, 16, D3DCOLOR_ARGB(220,30,44,40));
+            RECT tag = { (LONG)(x+pad+10), (LONG)(y+pad+10), (LONG)(x+pad+88), (LONG)(y+pad+42) };
+            canvas.DrawText(20, badge, tag, kColorCard, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        }
         if (card.favorite)
         {
             float cx = x + pad + 20.0f, cy = y + pad + 20.0f;
@@ -3039,7 +3514,8 @@ void PosterWall::RenderCards(D3D9Canvas& canvas)
 void PosterWall::RenderHints(D3D9Canvas& canvas)
 {
     const bool en_ui = (language_ != 0);
-    float panel_w = in_sidebar_ ? 340.0f : (en_ui ? 490.0f : 550.0f);
+    const bool folder = !in_sidebar_ && FocusedCard().folder;
+    float panel_w = (in_sidebar_ || folder) ? 340.0f : (en_ui ? 490.0f : 550.0f);
     float panel_h = 64.0f;
     float panel_x = kScreenW - 24.0f - panel_w;
     float panel_y = kScreenH - 14.0f - panel_h;
@@ -3075,6 +3551,12 @@ void PosterWall::RenderHints(D3D9Canvas& canvas)
         hint_count = 2;
     }
 
+    if (folder)
+    {
+        hints[0].zh = "打开"; hints[0].en = "Open";
+        hints[1] = hints[3]; hints[1].cx = panel_x + 194.0f;
+        hint_count = 2;
+    }
     for (int i = 0; i < hint_count; ++i)
     {
         float key_size = 38.0f;
@@ -3111,6 +3593,10 @@ void PosterWall::RenderHints(D3D9Canvas& canvas)
             "LB/RB Page  LT Top  RT End  Back Settings  LB+RB Refresh")
         : T("LB/RB 分类  LT/RT 快翻  Start 搜索  Back 设置",
             "LB/RB Sys  LT/RT Pg  Start Search  Back Settings");
+    if (in_sidebar_ && sidebar_sel_ >= 0 && sidebar_sel_ < kPlatformCount && ArcadeFilter::Supports(kPlatforms[sidebar_sel_].sys))
+        status_text = T("X 街机筛选   A 进入   LB/RB 翻页   LB+RB 刷新", "X Filters   A Open   LB/RB Page   LB+RB Refresh");
+    if (!in_sidebar_ && !active_zip_.full_path.empty())
+        status_text = T("B 返回上级   LT/RT 翻页   Start 搜索", "B Up a level   LT/RT Page   Start Search");
     RECT status_rect = { (LONG)kGridX, 656, (LONG)(panel_x - 16.0f), 700 };
     canvas.DrawText(20, status_text, status_rect, kColorTextMuted,
                     DT_LEFT | DT_VCENTER | DT_SINGLELINE);
@@ -3517,32 +4003,31 @@ void PosterWall::RenderSettings(D3D9Canvas& canvas)
                     DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
     std::string guide_item = GuideText("guide.settings.item", "手柄速查", "Controller Guide");
-    const char* item_texts[8];
+    const char* item_texts[7];
     item_texts[0] = T("界面语言", "Language");
     item_texts[1] = T("默认画面比例", "Default Aspect Ratio");
     item_texts[2] = T("画面滤镜", "Video Filter");
     item_texts[3] = T("界面音效", "UI Sound");
     item_texts[4] = guide_item.c_str();
     item_texts[5] = T("刷新游戏列表", "Refresh game list");
-    item_texts[6] = T("PS1 BIOS / 记忆卡管理", "PS1 BIOS / Memory Cards");
-    item_texts[7] = T("返回海报墙", "Back to poster wall");
+    item_texts[6] = T("返回海报墙", "Back to poster wall");
 
     std::string filter_val = std::string("< ") + CurrentShaderLabel() + " >";
-    const char* item_values[8];
+    const char* item_values[7];
     item_values[0] = (language_ == 0) ? "简体中文" : "English";
     item_values[1] = AspectModeLabel(aspect_ratio_, language_);
     item_values[2] = filter_val.c_str();
     item_values[3] = (ui_sound_enabled_ == 1) ? T("开启", "ON") : T("关闭", "OFF");
     item_values[4] = T("A 查看", "A View");
     item_values[5] = T("A 确认", "A OK");
-    item_values[7] = item_values[6] = T("A 确认", "A OK");
+    item_values[6] = T("A 确认", "A OK");
 
     float panel_w = 680.0f;
     float panel_x = (kScreenW - panel_w) * 0.5f;
-    for (int i = 0; i < 8; ++i)
+    for (int i = 0; i < 7; ++i)
     {
-        float item_y = 104.0f + i * 60.0f;
-        float item_h = 50.0f;
+        float item_y = 114.0f + i * 64.0f;
+        float item_h = 54.0f;
         bool sel = (i == settings_sel_);
 
         canvas.FillRoundedRect(panel_x + 3.0f, item_y + 4.0f, panel_w, item_h, 16.0f,
@@ -3568,12 +4053,12 @@ void PosterWall::RenderSettings(D3D9Canvas& canvas)
                         DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
     }
 
-    RECT hint_rect = { 320, 592, 960, 636 };
+    RECT hint_rect = { 320, 582, 960, 628 };
     canvas.DrawText(24, T("A 确认 / 切换    B 返回", "A Confirm / Toggle    B Back"), hint_rect,
                     kColorTextMuted, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 
     RECT ver_rect = { 80, 648, 1200, 692 };
-    canvas.DrawText(20, "LiangJH360 v2.2.0", ver_rect, kColorTextMuted,
+    canvas.DrawText(20, "LiangJH360 v2.3.0-dev", ver_rect, kColorTextMuted,
                     DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 }
 
@@ -3851,6 +4336,7 @@ void PosterWall::RebuildSearchResults()
         for (size_t i = 0; i < lib.size(); ++i)
         {
             const RomEntry& rom = lib[i];
+            if (!search_all_systems_ && !filters_[sys].Matches(rom)) continue;
             OfflineTitle ot;
             std::string title = rom.display_name;
             if (OfflineIndex::Instance().Resolve(rom, &ot))
@@ -4039,6 +4525,38 @@ void PosterWall::RenderSearchOverlay(D3D9Canvas& canvas)
                     hint_rc, kColorTextMuted, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 }
 
+void PosterWall::RenderArcadeFilter(D3D9Canvas& canvas)
+{
+    if (filter_row_ < 0) return;
+    canvas.FillRoundedRect(0, 0, kScreenW, kScreenH, 0, D3DCOLOR_ARGB(135,0,0,0));
+    canvas.FillRoundedRect(218, 112, 844, 496, 22, kColorCard);
+    RECT title = { 260, 138, 1020, 196 };
+    std::string heading = std::string(T("街机筛选   ·   ", "Arcade filters   ·   ")) + kPlatforms[sidebar_sel_].name_en;
+    canvas.DrawText(32, heading.c_str(), title, kColorText, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    const char* labels[] = { T("厂商","Manufacturer"), T("年份","Year"), T("系统","System"), T("仅显示父集","Parents only") };
+    const char* all = T("全部","All");
+    const char* values[] = {
+        draft_.posManufacturer < 0 ? all : draft_.manufacturers[draft_.posManufacturer].c_str(),
+        draft_.posYear < 0 ? all : draft_.years[draft_.posYear].c_str(),
+        draft_.posSystem < 0 ? all : draft_.systems[draft_.posSystem].c_str(),
+        draft_.onlyParents ? T("开","On") : T("关","Off")
+    };
+    for (int i = 0; i < 4; ++i)
+    {
+        int y = 216 + 76*i;
+        bool selected = i == filter_row_;
+        if (selected) canvas.FillRoundedRect(248, (float)y, 784, 64, 12, kColorFocus);
+        RECT label = { 270, y, 493, y+64 }, value = { 500, y, 1010, y+64 };
+        D3DCOLOR color = selected ? kColorCard : kColorText;
+        canvas.DrawText(24, labels[i], label, color, DT_VCENTER | DT_SINGLELINE);
+        canvas.DrawText(24, values[i], value, color, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+    }
+    RECT hint = { 260, 524, 1020, 585 };
+    canvas.DrawText(20, T("上下选项   左右切换   A 应用   X 重置   B 取消",
+        "Up/Down Select   Left/Right Change   A Apply   X Reset   B Cancel"), hint,
+        kColorTextMuted, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+}
+
 void PosterWall::Render(D3D9Canvas& canvas)
 {
     if (shape_probe_)
@@ -4053,6 +4571,7 @@ void PosterWall::Render(D3D9Canvas& canvas)
     RenderHints(canvas);
     RenderSettings(canvas);
     RenderSearchOverlay(canvas);
+    RenderArcadeFilter(canvas);
     RenderSavePanel(canvas);
     RenderToast(canvas);
     RenderExitConfirm(canvas);

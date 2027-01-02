@@ -24,8 +24,12 @@ struct CacheStats
     long miss;
     long created;
     long released;
+    unsigned peak_ready, stale, fallbacks, peak_uploads, budget_stops;
+    double peak_pump_ms;
 
-    CacheStats() : entries(0), hit(0), miss(0), created(0), released(0) {}
+    CacheStats() : entries(0), hit(0), miss(0), created(0), released(0),
+        peak_ready(0), stale(0), fallbacks(0), peak_uploads(0), budget_stops(0),
+        peak_pump_ms(0) {}
 };
 
 struct TextureInfo
@@ -37,12 +41,17 @@ struct TextureInfo
     TextureInfo() : texture(NULL), width(0), height(0) {}
 };
 
-/*
- * 封面纹理 LRU 缓存：
- * - 按目录缓存 .dds/.png 文件存在性索引，消除大目录（数百~上千张封面）翻页时的重复 fopen 线性扫描；
- * - PNG 封面使用 LodePNG + zlib 解码并统一缩放到 256x256 ARGB32 直接上传纹理，绕开 D3DX 同步重滤镜开销；
- * - 交互模式下启用后台工作线程异步读盘解码并预取相邻页，主线程每帧仅做微秒级纹理上传，消除翻页卡顿。
- */
+// Published in display order. Visible entries precede speculative reads.
+struct CoverRequest
+{
+    std::string key, dds_path, png_path;
+    CoverRequest(const std::string& k, const std::string& dds,
+                 const std::string& png)
+        : key(k), dds_path(dds), png_path(png) {}
+};
+
+// One background reader owns the directory index and decoder.
+// Only the render thread touches D3D, the LRU and borrowed texture pointers.
 class TextureLRUCache
 {
 public:
@@ -61,20 +70,9 @@ public:
     /* 仅查询内存缓存（零磁盘 I/O）；命中（含已缓存的缺图记录）返回 true。 */
     bool TryGetCachedInfo(const std::string& key, TextureInfo* out_info);
 
-    /*
-     * 异步请求封面加载：
-     * - 若已在内存缓存中或目录索引确认文件不存在，则立即就绪并返回 true；
-     * - 否则投递到后台线程排队解码并返回 false（high_priority=true 优先于预取队列）。
-     */
-    bool RequestAsync(const std::string& key,
-                      const std::string& dds_path,
-                      const std::string& png_path,
-                      bool high_priority);
-
-    /* 主线程每帧调用：将后台已解码完成的封面上传为 D3D9 纹理，最多处理 max_uploads 张。 */
-    int PumpAsync(int max_uploads);
-
-    /* 翻页或切换分类时取消尚未开始的旧排队任务。 */
+    // Atomically replace the working set, retaining useful decodes across page turns.
+    void Schedule(const std::vector<CoverRequest>& requests, bool rapid);
+    bool PumpAsync(int max_uploads, double budget_ms);
     void CancelPendingAsync();
 
     /* 取纹理；未命中自动同步加载；均失败返回 NULL。 */
@@ -106,56 +104,21 @@ private:
         IDirect3DTexture9* texture;
         int width;
         int height;
-    };
-
-    struct DirIndex
-    {
-        std::set<std::string> files;
-        bool complete;
-        DirIndex() : complete(false) {}
-    };
-
-    struct AsyncRequest
-    {
-        std::string key;
-        std::string dds_path;
-        std::string png_path;
-        bool resolved;
-        std::string resolved_path;
-        bool is_png;
-        bool high_priority;
-        unsigned long generation;
-
-        AsyncRequest() : resolved(false), is_png(false), high_priority(false), generation(0) {}
+        std::list<std::string>::iterator position;
     };
 
     struct AsyncResult
     {
-        std::string key;
-        unsigned long generation;
-        bool ok;
-        bool is_argb;
-        bool high_priority;
-        int width;
-        int height;
+        CoverRequest request;
         std::vector<uint32_t> argb;
-        std::vector<unsigned char> raw_bytes;
-
-        AsyncResult() : generation(0), ok(false), is_argb(false), high_priority(false), width(0), height(0) {}
+        std::vector<unsigned char> dds;
+        explicit AsyncResult(const CoverRequest& req) : request(req) {}
     };
 
-    void Touch(const std::string& key);
+    void Touch(Entry& entry);
     void EvictIfNeeded();
     void ReleaseEntry(Entry& entry);
     void StoreEntry(const std::string& key, IDirect3DTexture9* texture, int width, int height);
-
-    /* 目录存在性索引：返回是否需要尝试读取磁盘（complete 且双缺失时返回 false）。 */
-    bool ResolveCoverPath(const std::string& dds_path,
-                          const std::string& png_path,
-                          bool* out_resolved,
-                          std::string* out_path,
-                          bool* out_is_png);
-    const DirIndex& EnsureDirIndexed(const std::string& dir);
 
     IDirect3DTexture9* CreateTextureFromArgb(const uint32_t* pixels, int width, int height);
     IDirect3DTexture9* CreateTextureFromMemoryD3DX(const unsigned char* data, size_t size,
@@ -174,17 +137,21 @@ private:
     std::map<std::string, Entry> entries_;
     std::list<std::string> order_; /* front = 最近使用 */
     std::set<std::string> pinned_keys_;
-    std::map<std::string, DirIndex> dir_index_;
+    LARGE_INTEGER frequency_;
     CacheStats stats_;
 
     bool async_enabled_;
     bool worker_stop_;
     unsigned long generation_;
-    CRITICAL_SECTION async_cs_;
+    mutable CRITICAL_SECTION async_cs_;
     HANDLE worker_thread_;
     HANDLE worker_event_;
-    std::deque<AsyncRequest> pending_high_;
-    std::deque<AsyncRequest> pending_low_;
-    std::set<std::string> inflight_keys_;
-    std::deque<AsyncResult> completed_;
+    // Shared only under async_cs_. Never hold it across I/O, decode, GPU work or waits.
+    std::deque<CoverRequest> pending_;
+    std::set<std::string> wanted_;
+    std::string reading_;
+    std::list<AsyncResult> completed_;
+    DWORD scheduled_at_;
+    bool rapid_;
+    unsigned peak_ready_, stale_;
 };

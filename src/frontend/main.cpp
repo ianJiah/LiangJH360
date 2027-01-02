@@ -444,6 +444,8 @@ int main(int argc, char* argv[])
     bool open_settings = false;
     bool open_guide = false;
     bool force_async_covers = false;
+    bool test_idle = false;
+    int sweep_pages = 0, sweep_hold = 2;
 
 #ifndef _XBOX
     for (int i = 1; i < argc; ++i)
@@ -506,6 +508,12 @@ int main(int argc, char* argv[])
             open_settings = true;
         else if (strcmp(argv[i], "--open-guide") == 0)
             open_guide = true;
+        else if (strcmp(argv[i], "--test-idle") == 0)
+            test_idle = true;
+        else if (strcmp(argv[i], "--sweep-pages") == 0 && i + 1 < argc)
+            sweep_pages = atoi(argv[++i]);
+        else if (strcmp(argv[i], "--sweep-hold") == 0 && i + 1 < argc)
+            sweep_hold = atoi(argv[++i]);
         else if (strcmp(argv[i], "--async-covers") == 0)
             force_async_covers = true;
         else if (strcmp(argv[i], "--launch-context") == 0)
@@ -701,7 +709,9 @@ int main(int argc, char* argv[])
            max_frames > 0 ? "self-test" : "interactive");
 
     DWORD last_tick = GetTickCount();
-    int frames = 0;
+    int frames = 0, drawn = 0;
+    DWORD last_draw = last_tick;
+    const bool on_demand = !deterministic_test || test_idle;
     bool running = true;
     double total_frame_ms = 0.0;
     double max_frame_ms = 0.0;
@@ -719,6 +729,9 @@ int main(int argc, char* argv[])
         {
             if (msg.message == WM_QUIT)
                 running = false;
+            if (msg.hwnd == hwnd && (msg.message == WM_PAINT || msg.message == WM_SIZE ||
+                msg.message == WM_ACTIVATE || msg.message == WM_LBUTTONDOWN || msg.message == WM_MOUSEWHEEL))
+                wall.Invalidate();
             if (msg.hwnd == hwnd && msg.message == WM_LBUTTONDOWN)
             {
                 RECT client;
@@ -752,20 +765,38 @@ int main(int argc, char* argv[])
         last_tick = now;
 
         if (cycle_pages && frames > 0) wall.SetPage(frames % 2);
+#ifndef _XBOX
+        // Cold forward sweep, immediate reversal, then dwell for async completion.
+        if (sweep_pages > 1 && sweep_pages <= 100000 && sweep_hold > 0 &&
+            frames > 0 && frames % sweep_hold == 0)
+        {
+            int step = frames / sweep_hold;
+            int last = sweep_pages - 1;
+            if (step <= 2 * last) wall.SetPage(step <= last ? step : 2 * last - step);
+        }
+#endif
         wall.Update(dt, !no_input);
         if (wall.WantsExit())
             running = false;
 
-        canvas.BeginFrame(D3DCOLOR_XRGB(0xF7, 0xF6, 0xF2));
-        wall.Render(canvas);
-        canvas.EndFrame();
+        const int shot_frame = (force_async_covers && max_frames > 1) ? (max_frames - 1) : 0;
+        const bool capture = screenshot_path && frames == shot_frame;
+        // Continue polling input and pumping audio every tick. A low-frequency
+        // refresh also restores the framebuffer after a system overlay.
+        const bool draw = !on_demand || wall.NeedsRedraw() || capture || now - last_draw >= 1000;
+        if (draw)
+        {
+            canvas.BeginFrame(D3DCOLOR_XRGB(0xF7, 0xF6, 0xF2));
+            wall.Render(canvas);
+            canvas.EndFrame();
+            last_draw = now;
+            ++drawn;
+        }
 
         if (precise) QueryPerformanceCounter(&frame_finish);
-        if (shape_stats)
+        if (shape_stats && draw)
             canvas.DumpShapeStats(frames);
-
-        const int shot_frame = (force_async_covers && max_frames > 1) ? (max_frames - 1) : 0;
-        if (screenshot_path != NULL && frames == shot_frame)
+        if (capture)
         {
             if (canvas.SaveScreenshot(screenshot_path))
                 printf("Screenshot saved: %s\n", screenshot_path);
@@ -803,6 +834,8 @@ int main(int argc, char* argv[])
     {
         double avg_ms = (frames > 1) ? (total_frame_ms / (frames - 1)) : 0.0;
         std::sort(samples.begin(), samples.end());
+        const double p99 = samples.empty() ? 0 : samples[(samples.size() * 99 - 1) / 100];
+        printf("[render] draws=%d skipped=%d tick_p99_ms=%.2f\n", drawn, frames - drawn, p99);
         const double p95 = samples.empty() ? 0 : samples[(samples.size() * 95 - 1) / 100];
         printf("[stats] frames=%d avg_ms=%.2f max_ms=%.2f p95_ms=%.2f first_ms=%.2f wall_startup_ms=%.2f\n",
                frames, avg_ms, max_frame_ms, p95, first_ms, startup_ms);

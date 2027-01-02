@@ -260,6 +260,28 @@ static int AdaptiveCornerSegments(float radius)
 static const int kMaxCornerSegments = 24;
 static const int kMaxRoundedPathPoints = 4 * (kMaxCornerSegments + 1);
 
+// Geometry is produced on the render thread only. Reuse the same angular
+// samples across card backgrounds, focus rings, shadows and corner masks.
+struct UnitCorner { float x, y; };
+static const UnitCorner* CornerSamples(int segments, int corner)
+{
+    static UnitCorner table[kMaxCornerSegments + 1][4][kMaxCornerSegments + 1];
+    static bool ready[kMaxCornerSegments + 1] = {};
+    if (!ready[segments])
+    {
+        const float start[4] = { 180.0f, 270.0f, 0.0f, 90.0f };
+        for (int c = 0; c < 4; ++c)
+            for (int i = 0; i <= segments; ++i)
+            {
+                float a = (start[c] + (90.0f * i) / (float)segments) * (LJ_PI / 180.0f);
+                table[segments][c][i].x = cosf(a);
+                table[segments][c][i].y = sinf(a);
+            }
+        ready[segments] = true;
+    }
+    return table[segments][corner];
+}
+
 template <typename TVertex, typename TPoint>
 static void AppendRingStrip(std::vector<TVertex>& out,
                             const TPoint* outer,
@@ -299,24 +321,23 @@ void D3D9Canvas::BuildRoundedPath(float x, float y, float w, float h, float radi
     float max_radius = (w < h ? w : h) * 0.5f;
     if (radius > max_radius) radius = max_radius;
 
-    const float deg_to_rad = LJ_PI / 180.0f;
     int index = 0;
 
-    struct ArcDef { float cx, cy, start_deg; };
+    struct ArcDef { float cx, cy; };
     ArcDef arcs[4];
-    arcs[0].cx = x + radius;         arcs[0].cy = y + radius;         arcs[0].start_deg = 180.0f;
-    arcs[1].cx = x + w - radius;     arcs[1].cy = y + radius;         arcs[1].start_deg = 270.0f;
-    arcs[2].cx = x + w - radius;     arcs[2].cy = y + h - radius;     arcs[2].start_deg = 0.0f;
-    arcs[3].cx = x + radius;         arcs[3].cy = y + h - radius;     arcs[3].start_deg = 90.0f;
+    arcs[0].cx = x + radius;         arcs[0].cy = y + radius;
+    arcs[1].cx = x + w - radius;     arcs[1].cy = y + radius;
+    arcs[2].cx = x + w - radius;     arcs[2].cy = y + h - radius;
+    arcs[3].cx = x + radius;         arcs[3].cy = y + h - radius;
 
     /* 闭区间采样 [0, points_per_corner]：确保每个圆角精准落在 0/90/180/270 度切点，消除直边倾斜与拐角折痕。 */
     for (int arc = 0; arc < 4; ++arc)
     {
+        const UnitCorner* samples = CornerSamples(points_per_corner, arc);
         for (int i = 0; i <= points_per_corner; ++i)
         {
-            float angle = (arcs[arc].start_deg + (90.0f * i) / (float)points_per_corner) * deg_to_rad;
-            out_points[index].x = arcs[arc].cx + radius * cosf(angle);
-            out_points[index].y = arcs[arc].cy + radius * sinf(angle);
+            out_points[index].x = arcs[arc].cx + radius * samples[i].x;
+            out_points[index].y = arcs[arc].cy + radius * samples[i].y;
             ++index;
         }
     }
@@ -339,16 +360,7 @@ void D3D9Canvas::DrawTriangleFan(const Vertex* vertices, int count)
         return;
     }
 
-    std::vector<ShapeVertex> shape_vertices(count);
-    for (int i = 0; i < count; ++i)
-    {
-        shape_vertices[i].x = vertices[i].x;
-        shape_vertices[i].y = vertices[i].y;
-        shape_vertices[i].z = vertices[i].z;
-        shape_vertices[i].w = vertices[i].rhw;
-        shape_vertices[i].color = vertices[i].color;
-    }
-    shape_pipeline_.DrawFan(&shape_vertices[0], count);
+    shape_pipeline_.DrawFan(vertices, count);
 }
 
 void D3D9Canvas::DrawTriangleList(const Vertex* vertices, int count)
@@ -366,16 +378,7 @@ void D3D9Canvas::DrawTriangleList(const Vertex* vertices, int count)
         return;
     }
 
-    std::vector<ShapeVertex> shape_vertices(count);
-    for (int i = 0; i < count; ++i)
-    {
-        shape_vertices[i].x = vertices[i].x;
-        shape_vertices[i].y = vertices[i].y;
-        shape_vertices[i].z = vertices[i].z;
-        shape_vertices[i].w = vertices[i].rhw;
-        shape_vertices[i].color = vertices[i].color;
-    }
-    shape_pipeline_.DrawList(&shape_vertices[0], count);
+    shape_pipeline_.DrawList(vertices, count);
 }
 
 void D3D9Canvas::FillRoundedRect(float x, float y, float w, float h, float radius, D3DCOLOR color)
@@ -407,7 +410,8 @@ void D3D9Canvas::FillRoundedRect(float x, float y, float w, float h, float radiu
     if (inner_count < 3)
         return;
 
-    std::vector<Vertex> vertices;
+    std::vector<Vertex>& vertices = scratch_;
+    vertices.clear();
     vertices.reserve(inner_count + 2);
     Vertex center = { x + w * 0.5f, y + h * 0.5f, 0.0f, 1.0f, color };
     vertices.push_back(center);
@@ -429,7 +433,8 @@ void D3D9Canvas::FillRoundedRect(float x, float y, float w, float h, float radiu
                          radius + half_aa, outer_path, segs, &outer_count);
         if (outer_count == inner_count)
         {
-            std::vector<Vertex> aa_verts;
+            std::vector<Vertex>& aa_verts = scratch_;
+            aa_verts.clear();
             aa_verts.reserve(outer_count * 6);
             AppendRingStrip(aa_verts, outer_path, inner_path, outer_count,
                             WithAlpha(color, 0), color);
@@ -468,7 +473,8 @@ void D3D9Canvas::FillSoftShadowRect(float x, float y, float w, float h, float ra
         return;
 
     /* 实心阴影内核。 */
-    std::vector<Vertex> core;
+    std::vector<Vertex>& core = scratch_;
+    core.clear();
     core.reserve(counts[0] + 2);
     Vertex center = { x + w * 0.5f, y + h * 0.5f, 0.0f, 1.0f, color };
     core.push_back(center);
@@ -482,7 +488,8 @@ void D3D9Canvas::FillSoftShadowRect(float x, float y, float w, float h, float ra
     DrawTriangleFan(&core[0], (int)core.size());
 
     /* 三段连续平滑衰减光环，单次 DrawList 完成柔光阴影过渡。 */
-    std::vector<Vertex> strip;
+    std::vector<Vertex>& strip = scratch_;
+    strip.clear();
     strip.reserve(counts[0] * 18);
     for (int r = 0; r < 3; ++r)
     {
@@ -532,7 +539,8 @@ void D3D9Canvas::DrawRoundedRectOutline(float x, float y, float w, float h, floa
     if (n_o < 3 || n_i != n_o)
         return;
 
-    std::vector<Vertex> vertices;
+    std::vector<Vertex>& vertices = scratch_;
+    vertices.clear();
     vertices.reserve(n_o * 18);
     D3DCOLOR zero = WithAlpha(color, 0);
     if (n_oa == n_o)
@@ -569,7 +577,8 @@ void D3D9Canvas::DrawGlowRoundedRect(float x, float y, float w, float h, float r
                              radius + e, rings[r], segs, &counts[r]);
         }
 
-        std::vector<Vertex> strip;
+        std::vector<Vertex>& strip = scratch_;
+        strip.clear();
         strip.reserve(counts[0] * 18);
         for (int r = 0; r < 3; ++r)
         {
@@ -598,30 +607,29 @@ void D3D9Canvas::DrawRoundedCornerCutout(float x, float y, float w, float h, flo
         return;
 
     const int segs = AdaptiveCornerSegments(radius);
-    const float deg_to_rad = LJ_PI / 180.0f;
     const float aa = 1.0f;
     const float pad = 0.5f; /* 轻微外扩 0.5px，避免封面纹理外边缘出现细微漏色。 */
     D3DCOLOR zero = WithAlpha(fill_color, 0);
 
-    struct CornerDef { float ox, oy, cx, cy, start_deg; };
+    struct CornerDef { float ox, oy, cx, cy; };
     CornerDef corners[4];
-    corners[0].ox = x - pad;     corners[0].oy = y - pad;     corners[0].cx = x + radius;     corners[0].cy = y + radius;     corners[0].start_deg = 180.0f;
-    corners[1].ox = x + w + pad; corners[1].oy = y - pad;     corners[1].cx = x + w - radius; corners[1].cy = y + radius;     corners[1].start_deg = 270.0f;
-    corners[2].ox = x + w + pad; corners[2].oy = y + h + pad; corners[2].cx = x + w - radius; corners[2].cy = y + h - radius; corners[2].start_deg = 0.0f;
-    corners[3].ox = x - pad;     corners[3].oy = y + h + pad; corners[3].cx = x + radius;     corners[3].cy = y + h - radius; corners[3].start_deg = 90.0f;
+    corners[0].ox = x - pad;     corners[0].oy = y - pad;     corners[0].cx = x + radius;     corners[0].cy = y + radius;
+    corners[1].ox = x + w + pad; corners[1].oy = y - pad;     corners[1].cx = x + w - radius; corners[1].cy = y + radius;
+    corners[2].ox = x + w + pad; corners[2].oy = y + h + pad; corners[2].cx = x + w - radius; corners[2].cy = y + h - radius;
+    corners[3].ox = x - pad;     corners[3].oy = y + h + pad; corners[3].cx = x + radius;     corners[3].cy = y + h - radius;
 
-    std::vector<Vertex> verts;
+    std::vector<Vertex>& verts = scratch_;
+    verts.clear();
     verts.reserve(4 * segs * 9);
     for (int c = 0; c < 4; ++c)
     {
+        const UnitCorner* samples = CornerSamples(segs, c);
         float r_solid = radius;
         float r_aa = radius + aa;
         for (int i = 0; i < segs; ++i)
         {
-            float a0 = (corners[c].start_deg + (90.0f * i) / (float)segs) * deg_to_rad;
-            float a1 = (corners[c].start_deg + (90.0f * (i + 1)) / (float)segs) * deg_to_rad;
-            float cs0 = cosf(a0), sn0 = sinf(a0);
-            float cs1 = cosf(a1), sn1 = sinf(a1);
+            float cs0 = samples[i].x, sn0 = samples[i].y;
+            float cs1 = samples[i+1].x, sn1 = samples[i+1].y;
 
             float sx0 = corners[c].cx + r_solid * cs0;
             float sy0 = corners[c].cy + r_solid * sn0;
@@ -842,9 +850,9 @@ void D3D9Canvas::FillTriangle(float x0, float y0, float x1, float y1,
                               float x2, float y2, D3DCOLOR color)
 {
     Vertex verts[3];
-    verts[0].x = x0; verts[0].y = y0; verts[0].z = 0.0f; verts[0].rhw = 1.0f; verts[0].color = color;
-    verts[1].x = x1; verts[1].y = y1; verts[1].z = 0.0f; verts[1].rhw = 1.0f; verts[1].color = color;
-    verts[2].x = x2; verts[2].y = y2; verts[2].z = 0.0f; verts[2].rhw = 1.0f; verts[2].color = color;
+    verts[0].x = x0; verts[0].y = y0; verts[0].z = 0.0f; verts[0].w = 1.0f; verts[0].color = color;
+    verts[1].x = x1; verts[1].y = y1; verts[1].z = 0.0f; verts[1].w = 1.0f; verts[1].color = color;
+    verts[2].x = x2; verts[2].y = y2; verts[2].z = 0.0f; verts[2].w = 1.0f; verts[2].color = color;
     DrawTriangleList(verts, 3);
 }
 

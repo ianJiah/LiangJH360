@@ -76,6 +76,8 @@ public:
 #endif
     void Render(D3D9Canvas& canvas);
 
+    bool NeedsRedraw() const { return dirty_; }
+    void Invalidate() { dirty_ = true; }
     bool WantsExit() const { return exit_; }
 
     /* 供命令行自测使用：立即启动当前焦点游戏。 */
@@ -106,7 +108,9 @@ private:
     const std::vector<RomEntry>& Library(SystemKey sys);
     void BuildPage();
     void SchedulePageCovers();
-    void QueuePageCoverPrefetch(int target_page);
+    void SubmitCoverWindow();
+    void QueuePageCoverPrefetch(int target_page, std::vector<CoverRequest>& requests);
+    void UpdateCovers();
     void LoadFavorites();
     bool SaveFavorites();
     void ToggleFavorite();
@@ -195,10 +199,7 @@ private:
     const DisplayCard& FocusedCard() const;
     const char* T(const char* zh, const char* en) const;
 
-    std::string CoverPath(const std::string& short_name, const std::string& display_name,
-                          const char* ext) const;
-    std::string CoverPathFor(SystemKey sys, const std::string& short_name,
-                             const std::string& display_name, const char* ext) const;
+    std::string CoverBase(SystemKey sys, const std::string& short_name) const;
 
 #ifndef _XBOX
     bool KeyDown(int virtual_key) const;
@@ -250,6 +251,9 @@ private:
     bool        shape_probe_;
     bool        headless_audio_;
     bool        async_covers_;
+    bool        dirty_, rapid_pages_;
+    DWORD       last_page_tick_;
+    int         last_cover_page_, last_cover_category_, prefetch_direction_;
     float       focus_scale_;
     float       toast_timer_;
     std::string toast_;

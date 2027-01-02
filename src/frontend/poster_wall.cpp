@@ -922,7 +922,8 @@ PosterWall::PosterWall()
       ui_sound_enabled_(1), hide_empty_platforms_(1), search_open_(false), search_scope_(-1),
       search_uppercase_(false),
       search_in_results_(false), search_kb_idx_(kSearchKbDefaultIdx), search_res_idx_(0),
-      headless_audio_(false), async_covers_(true),
+      headless_audio_(false), async_covers_(true), dirty_(true), rapid_pages_(false),
+      last_page_tick_(0), last_cover_page_(-1), last_cover_category_(-1), prefetch_direction_(1),
       focus_scale_(1.05f), toast_timer_(0.0f),
       guide_tex_(NULL), guide_tex_attempted_(false),
       fav_tex_(NULL), fav_tex_attempted_(false),
@@ -1042,6 +1043,7 @@ void PosterWall::Init(IDirect3DDevice9* device, int category, int page,
     fav_badge_tex_attempted_ = false;
 
     app_dir_ = ExeDirectory();
+    last_cover_category_ = -1;
     cover_cache_.Init(device, 64);
     cover_cache_.EnableAsync(async_covers_ && device != NULL);
 
@@ -1153,6 +1155,7 @@ void PosterWall::SetPage(int page)
 
 void PosterWall::OpenSettings(bool open_guide)
 {
+    Invalidate();
     settings_open_ = true;
     settings_sel_ = open_guide ? 5 : 0;
     guide_open_ = open_guide;
@@ -1330,25 +1333,6 @@ const DisplayCard& PosterWall::FocusedCard() const
 const char* PosterWall::T(const char* zh, const char* en) const
 {
     return (language_ == 0) ? zh : en;
-}
-
-std::string PosterWall::CoverPath(const std::string& short_name,
-                                  const std::string& display_name, const char* ext) const
-{
-    return CoverPathFor(Platform().sys, short_name, display_name, ext);
-}
-
-std::string PosterWall::CoverPathFor(SystemKey sys, const std::string& short_name,
-                                     const std::string& display_name, const char* ext) const
-{
-    (void)display_name;
-    const char* sys_dir = PlatformForSys(sys).sys_dir;
-
-    /* 纯 short_name 命名（与 ROM 短名一一对应）；共享特判封面降级为渲染层兜底（RenderCards）。
-     * 2026-12-08 方向 A 定案：资产文件名 ASCII 化，中文标题由 games_index.dat 映射。
-     * Xenia 的 fopen 对非 ASCII 路径字节失败（ANSI/宽字符均绕不开，实测三层验证），
-     * 短名保持原始字节不再做任何转码。 */
-    return asset_dir_ + "assets\\covers\\" + sys_dir + "\\" + short_name + ext;
 }
 
 const char* PosterWall::CoreKeyForCategory(int category) const
@@ -2006,6 +1990,7 @@ void PosterWall::BuildPage()
         page_ = 0;
 
     cards_.clear();
+    cards_.reserve(8);
     size_t start = (size_t)page_ * 8;
     size_t end = start + 8;
     if (end > entries.size())
@@ -2015,7 +2000,8 @@ void PosterWall::BuildPage()
     for (size_t i = start; i < end; ++i)
     {
         SystemKey card_sys = (i < rom_systems_.size()) ? rom_systems_[i] : Platform().sys;
-        DisplayCard card;
+        cards_.push_back(DisplayCard());
+        DisplayCard& card = cards_.back();
         card.folder = entries[i].ext == "/" || IsCollection(card_sys, entries[i]);
         card.has_rom = !card.folder;
         card.cover_checked = false;
@@ -2047,87 +2033,12 @@ void PosterWall::BuildPage()
             card.title = card.display_name;
 
         card.has_save = CardHasAnySave(card);
-        cards_.push_back(card);
     }
 
     if (focus_ >= (int)cards_.size())
         focus_ = cards_.empty() ? 0 : (int)cards_.size() - 1;
 
     SchedulePageCovers();
-}
-
-void PosterWall::QueuePageCoverPrefetch(int target_page)
-{
-    if (roms_ == NULL || target_page < 0 || target_page >= page_count_)
-        return;
-
-    const std::vector<RomEntry>& entries = *roms_;
-    const size_t start = (size_t)target_page * 8;
-    if (start >= entries.size())
-        return;
-    size_t end = start + 8;
-    if (end > entries.size())
-        end = entries.size();
-
-    for (size_t i = start; i < end; ++i)
-    {
-        const SystemKey card_sys = (i < rom_systems_.size()) ? rom_systems_[i] : Platform().sys;
-        if (entries[i].ext == "/" || IsCollection(card_sys, entries[i]) || entries[i].short_name.empty())
-            continue;
-        const std::string display_name = entries[i].display_name.empty()
-            ? entries[i].short_name : entries[i].display_name;
-        const std::string key = std::string(PlatformForSys(card_sys).sys_dir) + "_" + entries[i].short_name;
-        cover_cache_.RequestAsync(
-            key,
-            CoverPathFor(card_sys, entries[i].short_name, display_name, ".dds"),
-            CoverPathFor(card_sys, entries[i].short_name, display_name, ".png"),
-            false);
-    }
-}
-
-void PosterWall::SchedulePageCovers()
-{
-    std::set<std::string> pinned;
-    for (size_t i = 0; i < cards_.size(); ++i)
-    {
-        if (!cards_[i].short_name.empty())
-            pinned.insert(cards_[i].cover_key);
-    }
-    cover_cache_.SetPinnedKeys(pinned);
-
-    if (!cover_cache_.IsAsyncEnabled())
-        return;
-
-    cover_cache_.CancelPendingAsync();
-
-    /* 当前页 8 张卡片按高优先级请求：已预取命中的直接绑定，未命中的交后台核心异步解码。 */
-    for (size_t i = 0; i < cards_.size(); ++i)
-    {
-        DisplayCard& card = cards_[i];
-        if (card.folder || card.short_name.empty())
-            continue;
-        card.cover_checked = true;
-        const bool ready = cover_cache_.RequestAsync(
-            card.cover_key,
-            CoverPathFor(card.sys, card.short_name, card.display_name, ".dds"),
-            CoverPathFor(card.sys, card.short_name, card.display_name, ".png"),
-            true);
-        if (ready)
-        {
-            cover_cache_.TryGetCachedInfo(card.cover_key, &card.cover);
-            card.cover_pending = false;
-        }
-        else
-        {
-            card.cover_pending = true;
-        }
-    }
-
-    /* 空闲后台顺序预取下一页与上一页（最多 16 张），翻页时实现零卡顿直出。 */
-    if (page_ + 1 < page_count_)
-        QueuePageCoverPrefetch(page_ + 1);
-    if (page_ > 0)
-        QueuePageCoverPrefetch(page_ - 1);
 }
 
 void PosterWall::RebuildVisibleCategories()
@@ -2691,6 +2602,7 @@ bool PosterWall::KeyDown(int virtual_key) const
 void PosterWall::Update(float delta_seconds, bool poll_input)
 {
     /* Ease-out 焦点缩放缓动：普通卡片 1.0，焦点卡片 1.05，起步利落、落位柔和。 */
+    const float previous_scale = focus_scale_;
     float target_scale = in_sidebar_ ? 1.0f : 1.05f;
     float alpha = delta_seconds * 16.0f;
     if (alpha > 1.0f) alpha = 1.0f;
@@ -2701,13 +2613,16 @@ void PosterWall::Update(float delta_seconds, bool poll_input)
     if (diff < 0.0005f)
         focus_scale_ = target_scale;
 
+    if (previous_scale != focus_scale_) Invalidate();
     if (toast_timer_ > 0.0f)
+    {
         toast_timer_ -= delta_seconds;
+        if (toast_timer_ < 0.30f) Invalidate();
+    }
 
     ui_audio_.Update();
     if (poll_input) PollInput();
-    if (cover_cache_.IsAsyncEnabled())
-        cover_cache_.PumpAsync(4);
+    UpdateCovers();
 }
 
 void PosterWall::PollInput()
@@ -2739,6 +2654,11 @@ void PosterWall::HandleInput(const InputSnapshot& in, bool connected, unsigned l
     /* LB+RB 组合键刷新当前分类；单键仍用于切换分类。 */
     bool combo_refresh = in.lb && in.rb;
     bool refresh_edge = combo_refresh && !prev_refresh_;
+
+    if (accept_edge || back_edge || favorite_edge || save_edge || lb_edge || rb_edge ||
+        lt_edge || rt_edge || search_edge || settings_edge || lang_edge || quit_edge ||
+        up_edge || down_edge || left_edge || right_edge || refresh_edge)
+        Invalidate();
 
     prev_accept_ = in.accept;
     prev_back_ = in.back;
@@ -3073,6 +2993,7 @@ void PosterWall::HandleInput(const InputSnapshot& in, bool connected, unsigned l
             int dy = dx ? 0 : (in.up ? -1 : (in.down ? 1 : 0));
             DirEvent event = dir_repeater_.Update(dx, dy, connected ? DIR_GAMEPAD : DIR_KEYBOARD, now);
             if (!event.active) return;
+            Invalidate();
             filter_row_ = (filter_row_ + event.dy + 4) % 4;
             if (event.dx && filter_row_ == 3) draft_.onlyParents = !draft_.onlyParents;
             else if (event.dx)
@@ -3156,6 +3077,7 @@ void PosterWall::HandleInput(const InputSnapshot& in, bool connected, unsigned l
     if (lb_edge || rb_edge || jump_sidebar)
         dir_repeater_.Reset();
     DirEvent ev = dir_repeater_.Update(dx, dy, source, now);
+    if (ev.active) Invalidate();
 
     if (refresh_edge)
     {
@@ -3629,6 +3551,7 @@ void PosterWall::LaunchRom(SystemKey launch_sys, const std::string& launch_path,
         }
         else
         {
+            SchedulePageCovers();
             /* 核心异常退出或未写回跳上下文：仍回到海报墙，不恢复焦点。 */
             toast_ = T("游戏已退出", "Game exited");
         }
@@ -3643,6 +3566,7 @@ void PosterWall::LaunchRom(SystemKey launch_sys, const std::string& launch_path,
     }
 #endif
 
+    SchedulePageCovers();
     toast_ = T("启动失败", "Launch FAILED");
     toast_timer_ = 2.0f;
 }
@@ -3679,6 +3603,16 @@ void PosterWall::DumpCache()
     printf("[wall] placeholders=%u scans=%u probes=%u saves=%u\n",
            placeholders, state_scans_, state_probes_, saves);
     CacheStats stats = cover_cache_.Stats();
+    unsigned bound = 0, pending = 0;
+    for (size_t i = 0; i < cards_.size(); ++i)
+    {
+        if (cards_[i].cover.texture) ++bound;
+        if (cards_[i].cover_pending) ++pending;
+    }
+    printf("[covers] async=%d bound=%u pending=%u ready_peak=%u uploads_peak=%u "
+           "stale=%u retries=%u budget_stops=%u pump_max_ms=%.3f\n",
+           cover_cache_.IsAsyncEnabled() ? 1 : 0, bound, pending, stats.peak_ready,
+           stats.peak_uploads, stats.stale, stats.fallbacks, stats.budget_stops, stats.peak_pump_ms);
     printf("[dump-cache] entries=%d hit=%ld miss=%ld created=%ld released=%ld\n",
            stats.entries, stats.hit, stats.miss, stats.created, stats.released);
 }
@@ -4015,23 +3949,13 @@ void PosterWall::RenderCards(D3D9Canvas& canvas)
         /* 封面统一正方形 1:1（256x256 资源规格），底部为游戏名条。 */
         float cover_h = cover_w;
 
-        /* 直接交给 LRU 加载（内部 fopen 判存在）：Xenia 的 GetFileAttributesA
-         * 不可用（NtQueryAttributesFile 未实现），FileExists 恒 false 会误杀
-         * 真实封面——2026-12-08 Xenia 日志实测封面路径零文件访问痕迹。 */
-        // Only eight cards touch the LRU until BuildPage replaces them.
-        // Remember missing art too, so idle frames never reopen missing files.
-        if (card.cover_pending)
-        {
-            if (cover_cache_.TryGetCachedInfo(card.cover_key, &card.cover))
-                card.cover_pending = false;
-        }
-        else if (!card.cover_checked && !card.short_name.empty())
+        // Interactive mode binds uploads in UpdateCovers. Only deterministic
+        // tests or a failed worker startup use the synchronous fallback.
+        if (!card.cover_checked && !card.short_name.empty())
         {
             card.cover_checked = true;
-            cover_cache_.GetInfo(card.cover_key,
-                CoverPathFor(card.sys, card.short_name, card.display_name, ".dds"),
-                CoverPathFor(card.sys, card.short_name, card.display_name, ".png"),
-                &card.cover);
+            const std::string base = CoverBase(card.sys, card.short_name);
+            cover_cache_.GetInfo(card.cover_key, base + ".dds", base + ".png", &card.cover);
         }
         const TextureInfo& info = card.cover;
         bool has_cover = info.texture != NULL;
@@ -4756,7 +4680,7 @@ void PosterWall::RenderSettings(D3D9Canvas& canvas)
                     hint_rect, kColorTextMuted, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 
     RECT ver_rect = { 80, 648, 1200, 692 };
-    canvas.DrawText(20, "LiangJH360 v2.3.0", ver_rect, kColorTextMuted,
+    canvas.DrawText(20, "LiangJH360 v2.3.1", ver_rect, kColorTextMuted,
                     DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 }
 
@@ -5051,6 +4975,7 @@ void PosterWall::StepSearchScope(int delta)
 
 void PosterWall::RebuildSearchResults()
 {
+    Invalidate();
     search_results_.clear();
     search_res_idx_ = 0;
 
@@ -5435,6 +5360,7 @@ void PosterWall::RenderArcadeFilter(D3D9Canvas& canvas)
 
 void PosterWall::Render(D3D9Canvas& canvas)
 {
+    dirty_ = false;
     if (shape_probe_)
     {
         RenderShapeProbe(canvas);

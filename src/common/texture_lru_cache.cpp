@@ -16,6 +16,8 @@
 namespace
 {
 const int kCoverTexSize = 256;
+const size_t kMaxReady = 4;
+const DWORD kRapidDelayMs = 55;
 
 std::string FoldAsciiLower(const std::string& s)
 {
@@ -74,6 +76,90 @@ bool IsAbsentFilesystemError(DWORD error)
            error == ERROR_UNRECOGNIZED_VOLUME ||
            error == ERROR_NOT_SUPPORTED;
 }
+
+// Worker-local. Directly try visible art until a complete directory snapshot
+// exists. Enumerate at most 64 names between priority/stop checks. A partial
+// or failed scan can never turn a valid file into a permanent cache miss.
+class CoverDirectories
+{
+    struct Index
+    {
+        std::set<std::string> files;
+        bool complete, attempted;
+        Index() : complete(false), attempted(false) {}
+    };
+    std::map<std::string, Index> dirs_;
+    std::deque<std::string> todo_;
+    HANDLE scan_;
+    size_t names_;
+    WIN32_FIND_DATAA file_;
+
+public:
+    CoverDirectories() : scan_(INVALID_HANDLE_VALUE), names_(0) {}
+    ~CoverDirectories() { Reset(); }
+
+    void Reset()
+    {
+        if (scan_ != INVALID_HANDLE_VALUE) FindClose(scan_);
+        scan_ = INVALID_HANDLE_VALUE;
+        todo_.clear();
+        dirs_.clear();
+        names_ = 0;
+    }
+
+    bool MayExist(const std::string& path)
+    {
+        if (path.empty()) return false;
+        std::string dir, name;
+        SplitDirAndName(path, &dir, &name);
+        Index& idx = dirs_[dir];
+        if (!idx.attempted)
+        {
+            idx.attempted = true;
+            todo_.push_back(dir);
+        }
+        return !idx.complete || idx.files.count(name) != 0;
+    }
+
+    bool HasWork() const { return !todo_.empty(); }
+
+    void Step()
+    {
+        const std::string& dir = todo_.front();
+        Index& idx = dirs_[dir];
+        if (scan_ == INVALID_HANDLE_VALUE)
+        {
+            scan_ = FindFirstFileA((dir + "*").c_str(), &file_);
+            if (scan_ == INVALID_HANDLE_VALUE)
+            {
+                idx.complete = IsAbsentFilesystemError(GetLastError());
+                todo_.pop_front();
+                return;
+            }
+        }
+        for (int i = 0; i < 64; ++i)
+        {
+            if (!(file_.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+            {
+                std::string name = FoldAsciiLower(file_.cFileName);
+                if (EndsWithIgnoreCase(name, ".png") || EndsWithIgnoreCase(name, ".dds"))
+                {
+                    if (names_ >= 65536) break; // Bound metadata on large libraries.
+                    if (idx.files.insert(name).second) ++names_;
+                }
+            }
+            if (!FindNextFileA(scan_, &file_))
+            {
+                idx.complete = GetLastError() == ERROR_NO_MORE_FILES;
+                break;
+            }
+            if (i == 63) return;
+        }
+        FindClose(scan_);
+        scan_ = INVALID_HANDLE_VALUE;
+        todo_.pop_front();
+    }
+};
 
 bool ReadWholeFile(const std::string& path, std::vector<unsigned char>* out_data, bool log_diag)
 {
@@ -219,6 +305,13 @@ bool DecodePngCoverToArgb(const unsigned char* bytes, size_t size,
 
     unsigned char* rgba = NULL;
     unsigned w = 0, h = 0;
+    // Reject oversized images before allocating their decompressed pixel buffer.
+    if (lodepng_inspect(&w, &h, &state, bytes, size) != 0 ||
+        w == 0 || h == 0 || w > 4096 || h > 4096)
+    {
+        lodepng_state_cleanup(&state);
+        return false;
+    }
     unsigned err = lodepng_decode(&rgba, &w, &h, &state, bytes, size);
     lodepng_state_cleanup(&state);
     if (err != 0 || rgba == NULL || w == 0 || h == 0 || w > 4096 || h > 4096)
@@ -301,9 +394,11 @@ bool DecodePngCoverToArgb(const unsigned char* bytes, size_t size,
 TextureLRUCache::TextureLRUCache()
     : device_(NULL), capacity_(64),
       async_enabled_(false), worker_stop_(false), generation_(1),
-      worker_thread_(NULL), worker_event_(NULL)
+      worker_thread_(NULL), worker_event_(NULL), scheduled_at_(0), rapid_(false),
+      peak_ready_(0), stale_(0)
 {
     InitializeCriticalSection(&async_cs_);
+    if (!QueryPerformanceFrequency(&frequency_)) frequency_.QuadPart = 0;
 }
 
 TextureLRUCache::~TextureLRUCache()
@@ -318,6 +413,7 @@ void TextureLRUCache::Init(IDirect3DDevice9* device, int capacity)
     device_ = device;
     capacity_ = (capacity > 0) ? capacity : 64;
     stats_ = CacheStats();
+    peak_ready_ = stale_ = 0;
 }
 
 void TextureLRUCache::EnableAsync(bool enable)
@@ -378,34 +474,19 @@ void TextureLRUCache::StopWorker()
     {
         EnterCriticalSection(&async_cs_);
         worker_stop_ = true;
-        ++generation_;
-        pending_high_.clear();
-        pending_low_.clear();
-        inflight_keys_.clear();
-        completed_.clear();
         LeaveCriticalSection(&async_cs_);
-
-        if (worker_event_ != NULL)
-            SetEvent(worker_event_);
-        WaitForSingleObject(worker_thread_, 5000);
+        SetEvent(worker_event_);
+        // The worker borrows this object's queues and lock until it actually exits.
+        WaitForSingleObject(worker_thread_, INFINITE);
         CloseHandle(worker_thread_);
         worker_thread_ = NULL;
     }
-    else
-    {
-        EnterCriticalSection(&async_cs_);
-        pending_high_.clear();
-        pending_low_.clear();
-        inflight_keys_.clear();
-        completed_.clear();
-        LeaveCriticalSection(&async_cs_);
-    }
-
     if (worker_event_ != NULL)
     {
         CloseHandle(worker_event_);
         worker_event_ = NULL;
     }
+    CancelPendingAsync();
 }
 
 DWORD WINAPI TextureLRUCache::WorkerThreadProc(LPVOID param)
@@ -418,98 +499,65 @@ DWORD WINAPI TextureLRUCache::WorkerThreadProc(LPVOID param)
 
 void TextureLRUCache::WorkerLoop()
 {
+    CoverDirectories dirs;
+    unsigned long local_generation = 0;
     for (;;)
     {
-        AsyncRequest req;
-        bool has_req = false;
-
         EnterCriticalSection(&async_cs_);
         if (worker_stop_)
         {
             LeaveCriticalSection(&async_cs_);
-            break;
+            return;
         }
-        if (!pending_high_.empty())
+        if (local_generation != generation_)
         {
-            req = pending_high_.front();
-            pending_high_.pop_front();
-            has_req = true;
-        }
-        else if (!pending_low_.empty())
-        {
-            req = pending_low_.front();
-            pending_low_.pop_front();
-            has_req = true;
-        }
-        LeaveCriticalSection(&async_cs_);
-
-        if (!has_req)
-        {
-            WaitForSingleObject(worker_event_, 50);
+            local_generation = generation_;
+            LeaveCriticalSection(&async_cs_);
+            dirs.Reset();
             continue;
         }
 
-        AsyncResult res;
-        res.key = req.key;
-        res.generation = req.generation;
-        res.high_priority = req.high_priority;
-        res.ok = false;
-
-        std::vector<unsigned char> raw;
-        bool try_png = req.is_png;
-        if (req.resolved)
+        DWORD wait_ms = INFINITE;
+        // Stop reading ahead while a large DDS payload awaits upload.
+        if (!pending_.empty() && completed_.size() < kMaxReady &&
+            (completed_.empty() || completed_.back().dds.size() <= 256 * 1024))
         {
-            if (ReadWholeFile(req.resolved_path, &raw, false))
-                res.ok = true;
+            DWORD age = GetTickCount() - scheduled_at_;
+            DWORD delay = rapid_ ? kRapidDelayMs : 0;
+            wait_ms = age < delay ? delay - age : 0;
         }
-        else
+        if (wait_ms != 0)
         {
-            if (ReadWholeFile(req.dds_path, &raw, false))
-            {
-                res.ok = true;
-                try_png = false;
-            }
-            else if (ReadWholeFile(req.png_path, &raw, false))
-            {
-                res.ok = true;
-                try_png = true;
-            }
+            bool scan = pending_.empty() && !wanted_.empty() && dirs.HasWork();
+            LeaveCriticalSection(&async_cs_);
+            if (scan) dirs.Step();
+            else WaitForSingleObject(worker_event_, wait_ms);
+            continue;
         }
 
-        if (res.ok)
+        CoverRequest req = pending_.front();
+        pending_.pop_front();
+        reading_ = req.key;
+        LeaveCriticalSection(&async_cs_);
+
+        std::list<AsyncResult> ready;
+        ready.push_back(AsyncResult(req));
+        AsyncResult& result = ready.front();
+        if (!dirs.MayExist(req.dds_path) || !ReadWholeFile(req.dds_path, &result.dds, false))
         {
-            if (try_png && DecodePngCoverToArgb(&raw[0], raw.size(), &res.argb, &res.width, &res.height))
-            {
-                res.is_argb = true;
-            }
-            else
-            {
-                res.is_argb = false;
-                res.raw_bytes.swap(raw);
-            }
+            std::vector<unsigned char> png;
+            if (dirs.MayExist(req.png_path) && ReadWholeFile(req.png_path, &png, false))
+                DecodePngCoverToArgb(&png[0], png.size(), &result.argb, NULL, NULL);
         }
 
         EnterCriticalSection(&async_cs_);
-        if (worker_stop_ || req.generation != generation_)
-        {
-            inflight_keys_.erase(req.key);
-        }
+        reading_.clear();
+        if (worker_stop_ || local_generation != generation_ || !wanted_.count(req.key))
+            ++stale_;
         else
         {
-            if (res.high_priority)
-                completed_.push_front(AsyncResult());
-            else
-                completed_.push_back(AsyncResult());
-            AsyncResult& dst = res.high_priority ? completed_.front() : completed_.back();
-            dst.key.swap(res.key);
-            dst.generation = res.generation;
-            dst.ok = res.ok;
-            dst.is_argb = res.is_argb;
-            dst.high_priority = res.high_priority;
-            dst.width = res.width;
-            dst.height = res.height;
-            dst.argb.swap(res.argb);
-            dst.raw_bytes.swap(res.raw_bytes);
+            completed_.splice(completed_.end(), ready);
+            if (completed_.size() > peak_ready_) peak_ready_ = (unsigned)completed_.size();
         }
         LeaveCriticalSection(&async_cs_);
     }
@@ -525,19 +573,10 @@ void TextureLRUCache::ReleaseEntry(Entry& entry)
     }
 }
 
-void TextureLRUCache::Touch(const std::string& key)
+void TextureLRUCache::Touch(Entry& entry)
 {
-    std::list<std::string>::iterator it = order_.begin();
-    while (it != order_.end())
-    {
-        if (*it == key)
-        {
-            order_.erase(it);
-            break;
-        }
-        ++it;
-    }
-    order_.push_front(key);
+    if (entry.position != order_.begin())
+        order_.splice(order_.begin(), order_, entry.position);
 }
 
 void TextureLRUCache::EvictIfNeeded()
@@ -578,7 +617,7 @@ void TextureLRUCache::StoreEntry(const std::string& key, IDirect3DTexture9* text
     {
         if (texture != NULL && texture != existing->second.texture)
             texture->Release();
-        Touch(key);
+        Touch(existing->second);
         return;
     }
 
@@ -586,91 +625,10 @@ void TextureLRUCache::StoreEntry(const std::string& key, IDirect3DTexture9* text
     entry.texture = texture;
     entry.width = width;
     entry.height = height;
-    entries_[key] = entry;
     order_.push_front(key);
+    entry.position = order_.begin();
+    entries_[key] = entry;
     EvictIfNeeded();
-}
-
-const TextureLRUCache::DirIndex& TextureLRUCache::EnsureDirIndexed(const std::string& dir)
-{
-    const std::string dir_key = FoldAsciiLower(dir);
-    std::map<std::string, DirIndex>::iterator it = dir_index_.find(dir_key);
-    if (it != dir_index_.end())
-        return it->second;
-
-    DirIndex& entry = dir_index_[dir_key];
-    WIN32_FIND_DATAA fd;
-    HANDLE handle = FindFirstFileA((dir + "*").c_str(), &fd);
-    if (handle == INVALID_HANDLE_VALUE)
-    {
-        entry.complete = IsAbsentFilesystemError(GetLastError());
-    }
-    else
-    {
-        do
-        {
-            if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0)
-                continue;
-            std::string name = FoldAsciiLower(fd.cFileName);
-            if (EndsWithIgnoreCase(name, ".png") || EndsWithIgnoreCase(name, ".dds"))
-                entry.files.insert(name);
-        } while (FindNextFileA(handle, &fd));
-        entry.complete = (GetLastError() == ERROR_NO_MORE_FILES);
-        FindClose(handle);
-    }
-    return entry;
-}
-
-bool TextureLRUCache::ResolveCoverPath(const std::string& dds_path,
-                                       const std::string& png_path,
-                                       bool* out_resolved,
-                                       std::string* out_path,
-                                       bool* out_is_png)
-{
-    *out_resolved = false;
-    out_path->clear();
-    *out_is_png = false;
-
-    std::string dds_dir, dds_name;
-    std::string png_dir, png_name;
-    SplitDirAndName(dds_path, &dds_dir, &dds_name);
-    SplitDirAndName(png_path, &png_dir, &png_name);
-
-    bool dds_complete = dds_path.empty();
-    bool png_complete = png_path.empty();
-
-    if (!dds_path.empty())
-    {
-        const DirIndex& idx = EnsureDirIndexed(dds_dir);
-        dds_complete = idx.complete;
-        if (idx.files.find(dds_name) != idx.files.end())
-        {
-            *out_resolved = true;
-            *out_path = dds_path;
-            *out_is_png = false;
-            return true;
-        }
-    }
-
-    if (!png_path.empty())
-    {
-        const DirIndex& idx = EnsureDirIndexed(png_dir);
-        png_complete = idx.complete;
-        if (idx.files.find(png_name) != idx.files.end())
-        {
-            *out_resolved = true;
-            *out_path = png_path;
-            *out_is_png = true;
-            return true;
-        }
-    }
-
-    /* 目录枚举完整且两文件都不存在：直接确认无封面，避免任何无效 fopen 扫描。 */
-    if (dds_complete && png_complete)
-        return false;
-
-    /* 枚举未完成时的安全兜底：回退到直接尝试打开 dds/png。 */
-    return true;
 }
 
 IDirect3DTexture9* TextureLRUCache::CreateTextureFromArgb(const uint32_t* pixels,
@@ -806,6 +764,7 @@ IDirect3DTexture9* TextureLRUCache::LoadCoverFileSync(const std::string& path, b
         }
     }
 
+    if (is_png) return NULL;
     return CreateTextureFromMemoryD3DX(&file_data[0], file_data.size(),
                                        path.c_str(), out_width, out_height);
 }
@@ -817,7 +776,7 @@ bool TextureLRUCache::TryGetCachedInfo(const std::string& key, TextureInfo* out_
         return false;
 
     ++stats_.hit;
-    Touch(key);
+    Touch(it->second);
     if (out_info != NULL)
     {
         out_info->texture = it->second.texture;
@@ -827,152 +786,129 @@ bool TextureLRUCache::TryGetCachedInfo(const std::string& key, TextureInfo* out_
     return true;
 }
 
-bool TextureLRUCache::RequestAsync(const std::string& key,
-                                   const std::string& dds_path,
-                                   const std::string& png_path,
-                                   bool high_priority)
+void TextureLRUCache::Schedule(const std::vector<CoverRequest>& requests, bool rapid)
 {
-    std::map<std::string, Entry>::iterator it = entries_.find(key);
-    if (it != entries_.end())
+    if (!async_enabled_) return;
+    std::set<std::string> wanted;
+    std::vector<CoverRequest> missing;
+    missing.reserve(requests.size());
+    for (size_t i = 0; i < requests.size(); ++i)
     {
-        if (high_priority)
-            Touch(key);
-        return true;
+        const CoverRequest& req = requests[i];
+        if (!entries_.count(req.key) && wanted.insert(req.key).second)
+            missing.push_back(req);
     }
 
-    bool resolved = false;
-    std::string resolved_path;
-    bool is_png = false;
-    if (!ResolveCoverPath(dds_path, png_path, &resolved, &resolved_path, &is_png))
-    {
-        ++stats_.miss;
-        StoreEntry(key, NULL, 0, 0);
-        return true;
-    }
-
-    if (!async_enabled_ || worker_thread_ == NULL)
-    {
-        Get(key, dds_path, png_path);
-        return true;
-    }
-
-    bool need_signal = false;
+    std::list<AsyncResult> discarded;
     EnterCriticalSection(&async_cs_);
-    if (inflight_keys_.find(key) != inflight_keys_.end())
+    scheduled_at_ = GetTickCount();
+    rapid_ = rapid;
+    wanted_.swap(wanted);
+    std::set<std::string> retained;
+    for (std::list<AsyncResult>::iterator it = completed_.begin(); it != completed_.end(); )
     {
-        /* 若已在低优预取队列中而当前页立刻需要它，则提升至高优队列前端。 */
-        if (high_priority)
+        std::list<AsyncResult>::iterator current = it++;
+        if (wanted_.count(current->request.key))
+            retained.insert(current->request.key);
+        else
         {
-            for (std::deque<AsyncRequest>::iterator q = pending_low_.begin();
-                 q != pending_low_.end(); ++q)
-            {
-                if (q->key == key)
-                {
-                    AsyncRequest promoted = *q;
-                    promoted.high_priority = true;
-                    pending_low_.erase(q);
-                    pending_high_.push_back(promoted);
-                    need_signal = true;
-                    break;
-                }
-            }
+            discarded.splice(discarded.end(), completed_, current);
+            ++stale_;
         }
     }
-    else
-    {
-        AsyncRequest req;
-        req.key = key;
-        req.dds_path = dds_path;
-        req.png_path = png_path;
-        req.resolved = resolved;
-        req.resolved_path = resolved_path;
-        req.is_png = is_png;
-        req.high_priority = high_priority;
-        req.generation = generation_;
-        inflight_keys_.insert(key);
-        if (high_priority)
-            pending_high_.push_back(req);
-        else
-            pending_low_.push_back(req);
-        need_signal = true;
-    }
+    pending_.clear();
+    for (size_t i = 0; i < missing.size(); ++i)
+        if (missing[i].key != reading_ && !retained.count(missing[i].key))
+            pending_.push_back(missing[i]);
     LeaveCriticalSection(&async_cs_);
-
-    if (need_signal && worker_event_ != NULL)
-        SetEvent(worker_event_);
-    return false;
+    SetEvent(worker_event_);
 }
 
-int TextureLRUCache::PumpAsync(int max_uploads)
+bool TextureLRUCache::PumpAsync(int max_uploads, double budget_ms)
 {
-    if (!async_enabled_ || max_uploads <= 0 || device_ == NULL)
-        return 0;
-
-    std::vector<AsyncResult> batch;
-    EnterCriticalSection(&async_cs_);
-    while (!completed_.empty() && (int)batch.size() < max_uploads)
+    if (!async_enabled_ || max_uploads <= 0 || !device_) return false;
+    bool redraw = false;
+    int uploads = 0;
+    LARGE_INTEGER start, now;
+    bool timed = false;
+    // Keep pixel buffers out of the lock and avoid copying them on batch growth.
+    for (size_t n = 0; n < kMaxReady && uploads < max_uploads; ++n)
     {
-        batch.push_back(AsyncResult());
-        AsyncResult& dst = batch.back();
-        AsyncResult& src = completed_.front();
-        dst.key.swap(src.key);
-        dst.generation = src.generation;
-        dst.ok = src.ok;
-        dst.is_argb = src.is_argb;
-        dst.high_priority = src.high_priority;
-        dst.width = src.width;
-        dst.height = src.height;
-        dst.argb.swap(src.argb);
-        dst.raw_bytes.swap(src.raw_bytes);
-        inflight_keys_.erase(dst.key);
-        completed_.pop_front();
-    }
-    LeaveCriticalSection(&async_cs_);
+        std::list<AsyncResult> batch;
+        EnterCriticalSection(&async_cs_);
+        if (completed_.empty())
+        {
+            LeaveCriticalSection(&async_cs_);
+            break;
+        }
+        std::list<AsyncResult>::iterator next = completed_.begin();
+        for (std::list<AsyncResult>::iterator it = next; it != completed_.end(); ++it)
+        {
+            if (pinned_keys_.count(it->request.key)) { next = it; break; }
+        }
+        batch.splice(batch.end(), completed_, next);
+        LeaveCriticalSection(&async_cs_);
+        SetEvent(worker_event_);
 
-    int uploaded = 0;
-    for (size_t i = 0; i < batch.size(); ++i)
-    {
-        const AsyncResult& item = batch[i];
-        if (item.generation != generation_)
-            continue;
-        if (entries_.find(item.key) != entries_.end())
-            continue;
-
-        ++stats_.miss;
+        if (!timed && frequency_.QuadPart > 0) timed = QueryPerformanceCounter(&start) != 0;
+        AsyncResult& item = batch.front();
+        CoverRequest& req = item.request;
         IDirect3DTexture9* texture = NULL;
         int w = 0, h = 0;
-        if (item.ok)
+        if (!item.argb.empty())
         {
-            if (item.is_argb && !item.argb.empty())
+            ++uploads;
+            w = h = kCoverTexSize;
+            texture = CreateTextureFromArgb(&item.argb[0], w, h);
+        }
+        else if (!item.dds.empty())
+        {
+            ++uploads;
+            texture = CreateTextureFromMemoryD3DX(&item.dds[0], item.dds.size(),
+                                                 req.key.c_str(), &w, &h);
+        }
+
+        if (!texture && !item.dds.empty() && !req.png_path.empty())
+        {
+            // D3DX rejected the DDS. Retry PNG on the worker, never on this thread.
+            ++stats_.fallbacks;
+            req.dds_path.clear();
+            const bool visible = pinned_keys_.count(req.key) != 0;
+            EnterCriticalSection(&async_cs_);
+            if (visible) pending_.push_front(req);
+            else pending_.push_back(req);
+            LeaveCriticalSection(&async_cs_);
+            SetEvent(worker_event_);
+        }
+        else
+        {
+            ++stats_.miss;
+            StoreEntry(req.key, texture, w, h);
+            if (pinned_keys_.count(req.key)) redraw = true;
+        }
+
+        if (timed && QueryPerformanceCounter(&now))
+        {
+            double elapsed = 1000.0 * (now.QuadPart - start.QuadPart) / frequency_.QuadPart;
+            if (elapsed > stats_.peak_pump_ms) stats_.peak_pump_ms = elapsed;
+            if (elapsed >= budget_ms)
             {
-                texture = CreateTextureFromArgb(&item.argb[0], item.width, item.height);
-                if (texture != NULL)
-                {
-                    w = item.width;
-                    h = item.height;
-                }
-            }
-            else if (!item.raw_bytes.empty())
-            {
-                texture = CreateTextureFromMemoryD3DX(&item.raw_bytes[0], item.raw_bytes.size(),
-                                                      item.key.c_str(), &w, &h);
+                ++stats_.budget_stops;
+                break;
             }
         }
-        StoreEntry(item.key, texture, w, h);
-        ++uploaded;
     }
-    return uploaded;
+    if ((unsigned)uploads > stats_.peak_uploads) stats_.peak_uploads = uploads;
+    return redraw;
 }
 
 void TextureLRUCache::CancelPendingAsync()
 {
+    std::list<AsyncResult> discarded;
     EnterCriticalSection(&async_cs_);
-    for (size_t i = 0; i < pending_high_.size(); ++i)
-        inflight_keys_.erase(pending_high_[i].key);
-    for (size_t i = 0; i < pending_low_.size(); ++i)
-        inflight_keys_.erase(pending_low_[i].key);
-    pending_high_.clear();
-    pending_low_.clear();
+    pending_.clear();
+    wanted_.clear();
+    completed_.swap(discarded);
     LeaveCriticalSection(&async_cs_);
 }
 
@@ -984,7 +920,7 @@ IDirect3DTexture9* TextureLRUCache::Get(const std::string& key,
     if (it != entries_.end())
     {
         ++stats_.hit;
-        Touch(key);
+        Touch(it->second);
         return it->second.texture;
     }
 
@@ -994,22 +930,9 @@ IDirect3DTexture9* TextureLRUCache::Get(const std::string& key,
     int height = 0;
     IDirect3DTexture9* texture = NULL;
 
-    bool resolved = false;
-    std::string resolved_path;
-    bool is_png = false;
-    if (ResolveCoverPath(dds_path, png_path, &resolved, &resolved_path, &is_png))
-    {
-        if (resolved)
-        {
-            texture = LoadCoverFileSync(resolved_path, is_png, &width, &height);
-        }
-        else
-        {
-            texture = LoadCoverFileSync(dds_path, false, &width, &height);
-            if (texture == NULL)
-                texture = LoadCoverFileSync(png_path, true, &width, &height);
-        }
-    }
+    texture = LoadCoverFileSync(dds_path, false, &width, &height);
+    if (!texture)
+        texture = LoadCoverFileSync(png_path, true, &width, &height);
 
     // Cache missing artwork too, bounded by the same LRU. A library refresh
     // invalidates both kinds of entry so newly copied artwork shows up.
@@ -1055,18 +978,24 @@ CacheStats TextureLRUCache::Stats() const
 {
     CacheStats stats = stats_;
     stats.entries = (int)entries_.size();
+    EnterCriticalSection(&async_cs_);
+    stats.peak_ready = peak_ready_;
+    stats.stale = stale_;
+    LeaveCriticalSection(&async_cs_);
     return stats;
 }
 
 void TextureLRUCache::Clear()
 {
+    std::list<AsyncResult> discarded;
     EnterCriticalSection(&async_cs_);
     ++generation_;
-    pending_high_.clear();
-    pending_low_.clear();
-    inflight_keys_.clear();
-    completed_.clear();
+    pending_.clear();
+    wanted_.clear();
+    reading_.clear();
+    completed_.swap(discarded);
     LeaveCriticalSection(&async_cs_);
+    if (worker_event_) SetEvent(worker_event_);
 
     for (std::map<std::string, Entry>::iterator it = entries_.begin();
          it != entries_.end(); ++it)
@@ -1076,7 +1005,6 @@ void TextureLRUCache::Clear()
     entries_.clear();
     order_.clear();
     pinned_keys_.clear();
-    dir_index_.clear();
 }
 
 void TextureLRUCache::Shutdown()

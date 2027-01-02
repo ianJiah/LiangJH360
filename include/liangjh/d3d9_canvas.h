@@ -109,14 +109,9 @@ private:
         float y;
     };
 
-    struct Vertex
-    {
-        float x;
-        float y;
-        float z;
-        float rhw;
-        D3DCOLOR color;
-    };
+    // XYZRHW + diffuse has the same layout as the HLSL shape input.
+    typedef ShapeVertex Vertex;
+    std::vector<Vertex> scratch_;
 
     static void BuildRoundedPath(float x, float y, float w, float h, float radius,
                                  CanvasPoint* out_points, int points_per_corner,

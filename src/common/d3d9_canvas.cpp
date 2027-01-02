@@ -966,9 +966,38 @@ void D3D9Canvas::InitXboxText()
         }
     }
 
+    /* 一次性将中文字体常驻内存（约 17 MiB），5 个字号共享同一缓冲，
+     * 消除翻页出现新汉字时 FreeType 在 U 盘/硬盘上的反复随机 seek。 */
+    font_data_.clear();
+    {
+        FILE* fp = fopen(font_path, "rb");
+        if (fp != NULL)
+        {
+            fseek(fp, 0, SEEK_END);
+            long fsize = ftell(fp);
+            fseek(fp, 0, SEEK_SET);
+            if (fsize > 0 && fsize <= 64L * 1024L * 1024L)
+            {
+                font_data_.resize((size_t)fsize);
+                if ((long)fread(&font_data_[0], 1, (size_t)fsize, fp) != fsize)
+                    font_data_.clear();
+            }
+            fclose(fp);
+        }
+    }
+
     const int sizes[5] = { 20, 24, 26, 34, 64 };
     for (int i = 0; i < 5; ++i)
-        fonts_[i] = TTF_OpenFont(font_path, sizes[i]);
+    {
+        if (!font_data_.empty())
+        {
+            SDL_RWops* rw = SDL_RWFromMem(&font_data_[0], (int)font_data_.size());
+            if (rw != NULL)
+                fonts_[i] = TTF_OpenFontRW(rw, 1, sizes[i]);
+        }
+        if (fonts_[i] == NULL)
+            fonts_[i] = TTF_OpenFont(font_path, sizes[i]);
+    }
 
     ID3DXBuffer* vs_code = NULL;
     ID3DXBuffer* ps_code = NULL;
@@ -1034,6 +1063,8 @@ void D3D9Canvas::ShutdownXboxText()
 
     if (TTF_WasInit())
         TTF_Quit();
+
+    std::vector<unsigned char>().swap(font_data_);
 
     FreeGbkMap();
 }
@@ -1167,6 +1198,13 @@ IDirect3DTexture9* D3D9Canvas::GetTextTexture(int size, const char* text,
         return NULL;
     }
 
+    const bool direct_argb =
+        surface->format->BytesPerPixel == 4 &&
+        surface->format->Amask == 0xFF000000u &&
+        surface->format->Rmask == 0x00FF0000u &&
+        surface->format->Gmask == 0x0000FF00u &&
+        surface->format->Bmask == 0x000000FFu;
+
     for (int y = 0; y < surface->h; ++y)
     {
         const unsigned char* src_row =
@@ -1174,14 +1212,21 @@ IDirect3DTexture9* D3D9Canvas::GetTextTexture(int size, const char* text,
         unsigned int* dst_row =
             (unsigned int*)((unsigned char*)locked.pBits + y * locked.Pitch);
 
-        for (int x = 0; x < content_w; ++x)
+        if (direct_argb)
         {
-            Uint32 pixel = ReadSurfacePixel(
-                src_row + x * surface->format->BytesPerPixel,
-                surface->format->BytesPerPixel);
-            Uint8 r, g, b, a;
-            SDL_GetRGBA(pixel, surface->format, &r, &g, &b, &a);
-            dst_row[x] = SwizzleARGB(a, r, g, b);
+            memcpy(dst_row, src_row, (size_t)content_w * 4);
+        }
+        else
+        {
+            for (int x = 0; x < content_w; ++x)
+            {
+                Uint32 pixel = ReadSurfacePixel(
+                    src_row + x * surface->format->BytesPerPixel,
+                    surface->format->BytesPerPixel);
+                Uint8 r, g, b, a;
+                SDL_GetRGBA(pixel, surface->format, &r, &g, &b, &a);
+                dst_row[x] = SwizzleARGB(a, r, g, b);
+            }
         }
     }
     SDL_UnlockSurface(surface);
@@ -1192,7 +1237,7 @@ IDirect3DTexture9* D3D9Canvas::GetTextTexture(int size, const char* text,
     int texture_h = surface->h;
     SDL_FreeSurface(surface);
 
-    if ((int)text_cache_.size() >= 128)
+    if ((int)text_cache_.size() >= 256)
     {
         std::map<std::string, XboxTextEntry>::iterator oldest = text_cache_.begin();
         std::map<std::string, XboxTextEntry>::iterator scan = text_cache_.begin();

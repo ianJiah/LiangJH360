@@ -443,6 +443,7 @@ int main(int argc, char* argv[])
     bool test_p2 = false;
     bool open_settings = false;
     bool open_guide = false;
+    bool force_async_covers = false;
 
 #ifndef _XBOX
     for (int i = 1; i < argc; ++i)
@@ -505,6 +506,8 @@ int main(int argc, char* argv[])
             open_settings = true;
         else if (strcmp(argv[i], "--open-guide") == 0)
             open_guide = true;
+        else if (strcmp(argv[i], "--async-covers") == 0)
+            force_async_covers = true;
         else if (strcmp(argv[i], "--launch-context") == 0)
             ++i;
         else
@@ -666,7 +669,9 @@ int main(int argc, char* argv[])
     const bool precise = stats && QueryPerformanceFrequency(&frequency) &&
                          frequency.QuadPart > 0 && QueryPerformanceCounter(&init_start);
     PosterWall wall;
-    wall.SetHeadlessAudio(max_frames > 0 || screenshot_path != NULL || shape_probe);
+    const bool deterministic_test = (max_frames > 0 || screenshot_path != NULL || shape_probe);
+    wall.SetHeadlessAudio(deterministic_test);
+    wall.SetAsyncCovers(force_async_covers || !deterministic_test);
     LaunchContext return_ctx;
     bool returning = PlatformLauncher::ReadLaunchContext(&return_ctx) &&
                      return_ctx.mode == MODE_RETURN_MENU;
@@ -759,7 +764,8 @@ int main(int argc, char* argv[])
         if (shape_stats)
             canvas.DumpShapeStats(frames);
 
-        if (screenshot_path != NULL && frames == 0)
+        const int shot_frame = (force_async_covers && max_frames > 1) ? (max_frames - 1) : 0;
+        if (screenshot_path != NULL && frames == shot_frame)
         {
             if (canvas.SaveScreenshot(screenshot_path))
                 printf("Screenshot saved: %s\n", screenshot_path);

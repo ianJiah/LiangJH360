@@ -89,7 +89,7 @@
       <Optimization>Disabled</Optimization>
       <PreprocessorDefinitions>WIN32;_DEBUG;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
-      <AdditionalIncludeDirectories>$(LJHRootDir)include\liangjh;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(LJHRootDir)include\liangjh;$(LJHRootDir)third_party\libs\zlib;$(LJHRootDir)src\salvia\image;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
@@ -98,7 +98,7 @@
       <Optimization>Full</Optimization>
       <PreprocessorDefinitions>WIN32;NDEBUG;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
-      <AdditionalIncludeDirectories>$(LJHRootDir)include\liangjh;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(LJHRootDir)include\liangjh;$(LJHRootDir)third_party\libs\zlib;$(LJHRootDir)src\salvia\image;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Xbox 360'">
@@ -107,7 +107,7 @@
       <Optimization>Disabled</Optimization>
       <PreprocessorDefinitions>_XBOX;_DEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
-      <AdditionalIncludeDirectories>$(LJHRootDir)third_party\libs\libSDLx360\SDL\include;$(LJHRootDir)third_party\libs\SDL_ttf360;$(LJHRootDir)third_party\libs\SDL_ttf360\include;$(LJHRootDir)include\liangjh;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(LJHRootDir)third_party\libs\libSDLx360\SDL\include;$(LJHRootDir)third_party\libs\SDL_ttf360;$(LJHRootDir)third_party\libs\SDL_ttf360\include;$(LJHRootDir)include\liangjh;$(LJHRootDir)third_party\libs\zlib;$(LJHRootDir)src\salvia\image;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Xbox 360'">
@@ -116,7 +116,7 @@
       <Optimization>Full</Optimization>
       <PreprocessorDefinitions>_XBOX;NDEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
-      <AdditionalIncludeDirectories>$(LJHRootDir)third_party\libs\libSDLx360\SDL\include;$(LJHRootDir)third_party\libs\SDL_ttf360;$(LJHRootDir)third_party\libs\SDL_ttf360\include;$(LJHRootDir)include\liangjh;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(LJHRootDir)third_party\libs\libSDLx360\SDL\include;$(LJHRootDir)third_party\libs\SDL_ttf360;$(LJHRootDir)third_party\libs\SDL_ttf360\include;$(LJHRootDir)include\liangjh;$(LJHRootDir)third_party\libs\zlib;$(LJHRootDir)src\salvia\image;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
@@ -133,6 +133,7 @@
     <ClCompile Include="rom_scanner.cpp" />
     <ClCompile Include="shape_pipeline.cpp" />
     <ClCompile Include="texture_lru_cache.cpp" />
+    <ClCompile Include="..\salvia\image\lodepng.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\..\include\liangjh\core_identity.h" />
@@ -148,6 +149,7 @@
     <ClInclude Include="..\..\include\liangjh\rom_scanner.h" />
     <ClInclude Include="..\..\include\liangjh\shape_pipeline.h" />
     <ClInclude Include="..\..\include\liangjh\texture_lru_cache.h" />
+    <ClInclude Include="..\salvia\image\lodepng.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets" />

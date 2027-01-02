@@ -20,6 +20,7 @@
 #include <stdint.h>
 #include <string>
 #include <map>
+#include <vector>
 
 #include "shape_pipeline.h"
 
@@ -158,6 +159,7 @@ private:
                               bool linear_filter = false);
 
     TTF_Font* fonts_[5];
+    std::vector<unsigned char> font_data_;
     IDirect3DVertexShader9* text_vs_;
     IDirect3DPixelShader9* text_ps_;
     IDirect3DVertexDeclaration9* text_decl_;

@@ -240,7 +240,8 @@ bool OfflineIndex::Resolve(const RomEntry& entry, OfflineTitle* out) const
         return false;
 
     *out = OfflineTitle();
-    std::map<unsigned long, Record>::const_iterator crc = by_crc_.find(entry.crc32);
+    std::map<unsigned long, Record>::const_iterator crc =
+        (entry.crc32 != 0) ? by_crc_.find(entry.crc32) : by_crc_.end();
     std::map<std::string, Record>::const_iterator name_it =
         by_name_.find(ToLowerText(entry.short_name));
     if (crc != by_crc_.end())

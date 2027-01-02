@@ -26,8 +26,9 @@ struct DisplayCard
     bool        has_rom;
     bool        has_save;
     bool        favorite;
-    TextureInfo cover;  /* Borrowed from the 24-entry LRU for this page only. */
+    TextureInfo cover;  /* Borrowed from the cover LRU while this page is pinned. */
     bool        cover_checked;
+    bool        cover_pending;
 };
 
 /*
@@ -88,6 +89,7 @@ public:
     void SetDiagnostics(bool enable) { diagnostics_ = enable; }
     void SetInputLog(bool enable) { input_log_ = enable; }
     void SetHeadlessAudio(bool enable) { headless_audio_ = enable; }
+    void SetAsyncCovers(bool enable) { async_covers_ = enable; }
     int  RecentCount() const { return (int)recent_games_.size(); }
 
     /* UTF-8 视觉宽度计算与按宽度安全截断（ASCII=55，宽字符=100）。 */
@@ -103,6 +105,8 @@ private:
     void RestoreZip(const std::string& path);
     const std::vector<RomEntry>& Library(SystemKey sys);
     void BuildPage();
+    void SchedulePageCovers();
+    void QueuePageCoverPrefetch(int target_page);
     void LoadFavorites();
     bool SaveFavorites();
     void ToggleFavorite();
@@ -140,6 +144,7 @@ private:
     {
         SystemKey   sys;
         std::string full_path;
+        std::string zip_member;
         std::string short_name;
         std::string title;
         int         score;
@@ -155,6 +160,7 @@ private:
     void StepSearchScope(int delta);
     void ActivateSearchKey(int key_idx);
     void RebuildSearchResults();
+    void LocateSearchMatch(const SearchMatch& chosen);
     void RenderSearchOverlay(D3D9Canvas& canvas);
     void RebuildVisibleCategories();
     int VisibleCategoryIndex(int cat) const;
@@ -181,6 +187,7 @@ private:
     const SystemPlatformSpec& Platform() const;
     const SystemPlatformSpec& PlatformAt(int category) const;
     const SystemPlatformSpec& PlatformForSys(SystemKey sys) const;
+    int CategoryForSys(SystemKey sys) const;
     bool IsRecentCategory() const;
     void RecordRecent(SystemKey sys, const std::string& full_path);
     void BuildRecentRoms(std::vector<RomEntry>* out_roms,
@@ -242,6 +249,7 @@ private:
     bool        input_log_;
     bool        shape_probe_;
     bool        headless_audio_;
+    bool        async_covers_;
     float       focus_scale_;
     float       toast_timer_;
     std::string toast_;

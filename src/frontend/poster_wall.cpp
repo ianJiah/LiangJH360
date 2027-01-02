@@ -922,7 +922,7 @@ PosterWall::PosterWall()
       ui_sound_enabled_(1), hide_empty_platforms_(1), search_open_(false), search_scope_(-1),
       search_uppercase_(false),
       search_in_results_(false), search_kb_idx_(kSearchKbDefaultIdx), search_res_idx_(0),
-      headless_audio_(false),
+      headless_audio_(false), async_covers_(true),
       focus_scale_(1.05f), toast_timer_(0.0f),
       guide_tex_(NULL), guide_tex_attempted_(false),
       fav_tex_(NULL), fav_tex_attempted_(false),
@@ -1042,7 +1042,8 @@ void PosterWall::Init(IDirect3DDevice9* device, int category, int page,
     fav_badge_tex_attempted_ = false;
 
     app_dir_ = ExeDirectory();
-    cover_cache_.Init(device, 24);
+    cover_cache_.Init(device, 64);
+    cover_cache_.EnableAsync(async_covers_ && device != NULL);
 
     asset_dir_ = ResolveAssetDirectory(app_dir_);
     state_scans_ = state_probes_ = 0;
@@ -1237,6 +1238,16 @@ const SystemPlatformSpec& PosterWall::PlatformForSys(SystemKey sys) const
     return kPlatforms[0];
 }
 
+int PosterWall::CategoryForSys(SystemKey sys) const
+{
+    for (int i = 0; i < kPlatformCount; ++i)
+    {
+        if (kPlatforms[i].sys == sys)
+            return i;
+    }
+    return 0;
+}
+
 bool PosterWall::IsRecentCategory() const
 {
     return category_ == kCatRecent;
@@ -1399,7 +1410,13 @@ std::string PosterWall::ResolveStateBase(const DisplayCard& card, bool direct) c
                 if (handle == INVALID_HANDLE_VALUE) {
                     const DWORD error = GetLastError();
                     entry.complete = error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND ||
-                                     error == ERROR_NO_MORE_FILES;
+                                     error == ERROR_NO_MORE_FILES ||
+                                     error == ERROR_INVALID_DRIVE || error == ERROR_NOT_READY ||
+                                     error == ERROR_DEV_NOT_EXIST || error == ERROR_BAD_NETPATH ||
+                                     error == ERROR_BAD_PATHNAME || error == ERROR_INVALID_NAME ||
+                                     error == ERROR_DEVICE_NOT_CONNECTED ||
+                                     error == ERROR_UNRECOGNIZED_VOLUME ||
+                                     error == ERROR_NOT_SUPPORTED;
                 } else {
                     do {
                         if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
@@ -2002,6 +2019,7 @@ void PosterWall::BuildPage()
         card.folder = entries[i].ext == "/" || IsCollection(card_sys, entries[i]);
         card.has_rom = !card.folder;
         card.cover_checked = false;
+        card.cover_pending = false;
         card.cover.texture = NULL;
         card.cover.width = card.cover.height = 0;
         card.sys = card_sys;
@@ -2034,6 +2052,82 @@ void PosterWall::BuildPage()
 
     if (focus_ >= (int)cards_.size())
         focus_ = cards_.empty() ? 0 : (int)cards_.size() - 1;
+
+    SchedulePageCovers();
+}
+
+void PosterWall::QueuePageCoverPrefetch(int target_page)
+{
+    if (roms_ == NULL || target_page < 0 || target_page >= page_count_)
+        return;
+
+    const std::vector<RomEntry>& entries = *roms_;
+    const size_t start = (size_t)target_page * 8;
+    if (start >= entries.size())
+        return;
+    size_t end = start + 8;
+    if (end > entries.size())
+        end = entries.size();
+
+    for (size_t i = start; i < end; ++i)
+    {
+        const SystemKey card_sys = (i < rom_systems_.size()) ? rom_systems_[i] : Platform().sys;
+        if (entries[i].ext == "/" || IsCollection(card_sys, entries[i]) || entries[i].short_name.empty())
+            continue;
+        const std::string display_name = entries[i].display_name.empty()
+            ? entries[i].short_name : entries[i].display_name;
+        const std::string key = std::string(PlatformForSys(card_sys).sys_dir) + "_" + entries[i].short_name;
+        cover_cache_.RequestAsync(
+            key,
+            CoverPathFor(card_sys, entries[i].short_name, display_name, ".dds"),
+            CoverPathFor(card_sys, entries[i].short_name, display_name, ".png"),
+            false);
+    }
+}
+
+void PosterWall::SchedulePageCovers()
+{
+    std::set<std::string> pinned;
+    for (size_t i = 0; i < cards_.size(); ++i)
+    {
+        if (!cards_[i].short_name.empty())
+            pinned.insert(cards_[i].cover_key);
+    }
+    cover_cache_.SetPinnedKeys(pinned);
+
+    if (!cover_cache_.IsAsyncEnabled())
+        return;
+
+    cover_cache_.CancelPendingAsync();
+
+    /* 当前页 8 张卡片按高优先级请求：已预取命中的直接绑定，未命中的交后台核心异步解码。 */
+    for (size_t i = 0; i < cards_.size(); ++i)
+    {
+        DisplayCard& card = cards_[i];
+        if (card.folder || card.short_name.empty())
+            continue;
+        card.cover_checked = true;
+        const bool ready = cover_cache_.RequestAsync(
+            card.cover_key,
+            CoverPathFor(card.sys, card.short_name, card.display_name, ".dds"),
+            CoverPathFor(card.sys, card.short_name, card.display_name, ".png"),
+            true);
+        if (ready)
+        {
+            cover_cache_.TryGetCachedInfo(card.cover_key, &card.cover);
+            card.cover_pending = false;
+        }
+        else
+        {
+            card.cover_pending = true;
+        }
+    }
+
+    /* 空闲后台顺序预取下一页与上一页（最多 16 张），翻页时实现零卡顿直出。 */
+    if (page_ + 1 < page_count_)
+        QueuePageCoverPrefetch(page_ + 1);
+    if (page_ > 0)
+        QueuePageCoverPrefetch(page_ - 1);
 }
 
 void PosterWall::RebuildVisibleCategories()
@@ -2373,8 +2467,7 @@ void PosterWall::ClickSearch(int x, int y, int width, int height)
                     if (search_in_results_ && search_res_idx_ == idx)
                     {
                         const SearchMatch chosen = search_results_[idx];
-                        search_open_ = false;
-                        LaunchRom(chosen.sys, chosen.full_path, 0xFF);
+                        LocateSearchMatch(chosen);
                     }
                     else
                     {
@@ -2613,6 +2706,8 @@ void PosterWall::Update(float delta_seconds, bool poll_input)
 
     ui_audio_.Update();
     if (poll_input) PollInput();
+    if (cover_cache_.IsAsyncEnabled())
+        cover_cache_.PumpAsync(4);
 }
 
 void PosterWall::PollInput()
@@ -2894,8 +2989,7 @@ void PosterWall::HandleInput(const InputSnapshot& in, bool connected, unsigned l
             else if (accept_edge)
             {
                 const SearchMatch chosen = search_results_[search_res_idx_];
-                search_open_ = false;
-                LaunchRom(chosen.sys, chosen.full_path, 0xFF);
+                LocateSearchMatch(chosen);
             }
             return;
         }
@@ -3226,6 +3320,30 @@ bool PosterWall::TestLibrary()
     search_scope_ = sms_category;
     RebuildSearchResults();
     if (search_results_.size() != 2 || search_results_[0].full_path == search_results_[1].full_path) return false;
+    /* 搜索结果按 A 定位到 ZIP 合集子目录内的具体游戏（不直接启动），且立即可按 X 收藏。 */
+    {
+        int chosen_idx = -1;
+        for (size_t i = 0; i < search_results_.size(); ++i)
+        {
+            if (search_results_[i].full_path == chosen) { chosen_idx = (int)i; break; }
+        }
+        if (chosen_idx < 0) return false;
+        SetCategory(kCatFavorites);
+        search_open_ = true;
+        search_in_results_ = true;
+        search_res_idx_ = chosen_idx;
+        HandleInput(idle, true, 92);
+        HandleInput(a, true, 94);
+        if (search_open_ || in_sidebar_ || category_ != sms_category ||
+            zip_prefix_ != "b/sub/" || FocusedCard().full_path != chosen)
+            return false;
+        HandleInput(idle, true, 96);
+        HandleInput(x, true, 98);
+        if (favorites_[SYS_SMS].size() != 1 || !FocusedCard().favorite) return false;
+        HandleInput(idle, true, 99);
+        HandleInput(x, true, 100);
+        if (!favorites_[SYS_SMS].empty()) return false;
+    }
     search_scope_ = -1;
     search_query_.clear();
     int gg_category = 0;
@@ -3278,6 +3396,29 @@ bool PosterWall::TestLibrary()
         if (!draft_.onlyParents || draft_.shouldInclude()) return false;
         HandleInput(a, true, 250);
         if (roms_->size() != 1 || (*roms_)[0].short_name != "sf2") return false;
+        /* 街机筛选隐藏子集时，全平台搜索子集 sf2j 按 A 应自动清筛并定位到 sf2j。 */
+        search_open_ = true;
+        search_scope_ = -1;
+        search_query_ = "sf2j";
+        RebuildSearchResults();
+        int sf2j_idx = -1;
+        for (size_t m = 0; m < search_results_.size(); ++m)
+        {
+            if (search_results_[m].sys == sys && search_results_[m].short_name == "sf2j")
+            {
+                sf2j_idx = (int)m;
+                break;
+            }
+        }
+        if (sf2j_idx < 0) return false;
+        search_in_results_ = true;
+        search_res_idx_ = sf2j_idx;
+        HandleInput(idle, true, 252);
+        HandleInput(a, true, 254);
+        if (search_open_ || in_sidebar_ || category_ != c ||
+            filters_[sys].Active() || FocusedCard().short_name != "sf2j")
+            return false;
+        search_query_.clear();
         in_sidebar_ = true;
         HandleInput(x, true, 260);
         HandleInput(idle, true, 270);
@@ -3456,7 +3597,8 @@ void PosterWall::LaunchRom(SystemKey launch_sys, const std::string& launch_path,
     }
     ui_audio_.Pause(true);
 
-    /* 在启动核心前持久化最近游玩记录，确保 Xbox 端进程切换不丢历史。 */
+    /* 在启动核心前停掉待执行的封面预取并持久化最近游玩记录，确保双端切换稳定。 */
+    cover_cache_.CancelPendingAsync();
     if (!bios) RecordRecent(launch_sys, launch_path);
     SaveConfig();
 
@@ -3878,7 +4020,12 @@ void PosterWall::RenderCards(D3D9Canvas& canvas)
          * 真实封面——2026-12-08 Xenia 日志实测封面路径零文件访问痕迹。 */
         // Only eight cards touch the LRU until BuildPage replaces them.
         // Remember missing art too, so idle frames never reopen missing files.
-        if (!card.cover_checked && !card.short_name.empty())
+        if (card.cover_pending)
+        {
+            if (cover_cache_.TryGetCachedInfo(card.cover_key, &card.cover))
+                card.cover_pending = false;
+        }
+        else if (!card.cover_checked && !card.short_name.empty())
         {
             card.cover_checked = true;
             cover_cache_.GetInfo(card.cover_key,
@@ -4946,6 +5093,7 @@ void PosterWall::RebuildSearchResults()
                 SearchMatch m;
                 m.sys = sys;
                 m.full_path = rom.full_path;
+                m.zip_member = rom.zip_member;
                 m.short_name = rom.short_name;
                 m.title = title;
                 m.score = score;
@@ -4961,6 +5109,79 @@ void PosterWall::RebuildSearchResults()
     }
     if (search_results_.empty())
         search_in_results_ = false;
+}
+
+void PosterWall::LocateSearchMatch(const SearchMatch& chosen)
+{
+    const int target_cat = CategoryForSys(chosen.sys);
+    bool cleared_filter = false;
+
+    /* 若目标平台启用了街机筛选且该游戏被过滤隐藏，则自动重置筛选以确保能准确定位。 */
+    if (ArcadeFilter::Supports(chosen.sys) && filters_[chosen.sys].Active())
+    {
+        const std::vector<RomEntry>& root = RootLibrary(chosen.sys);
+        for (size_t i = 0; i < root.size(); ++i)
+        {
+            if (EqualsIgnoreCase(root[i].full_path, chosen.full_path))
+            {
+                if (!filters_[chosen.sys].Matches(root[i]))
+                {
+                    filters_[chosen.sys].fields.resetFilters();
+                    filters_[chosen.sys].fields.onlyParents = false;
+                    cleared_filter = true;
+                }
+                break;
+            }
+        }
+    }
+
+    search_open_ = false;
+    search_in_results_ = false;
+    category_ = target_cat;
+    sidebar_sel_ = target_cat;
+    in_sidebar_ = false;
+    focus_scale_ = 1.0f;
+    if (VisibleCategoryIndex(target_cat) < 0)
+        RebuildVisibleCategories();
+
+    bool located = false;
+    if (!chosen.zip_member.empty())
+    {
+        /* ZIP 合集内的游戏：展开到成员所在的子目录并精准选中该卡片，方便直接收藏或启动。 */
+        const size_t sep = chosen.full_path.find('|');
+        const std::string archive_path =
+            (sep == std::string::npos) ? chosen.full_path : chosen.full_path.substr(0, sep);
+        ReloadCategory(0, 0, archive_path.c_str());
+
+        const std::vector<RomEntry>& root = RootLibrary(chosen.sys);
+        for (size_t i = 0; i < root.size(); ++i)
+        {
+            if (EqualsIgnoreCase(root[i].full_path, archive_path))
+            {
+                const size_t slash = chosen.zip_member.rfind('/');
+                const std::string prefix =
+                    (slash == std::string::npos) ? std::string() : chosen.zip_member.substr(0, slash + 1);
+                located = BrowseZip(root[i], prefix, chosen.zip_member);
+                break;
+            }
+        }
+    }
+    else
+    {
+        ReloadCategory(0, 0, chosen.full_path.c_str());
+        located = !cards_.empty() && EqualsIgnoreCase(FocusedCard().full_path, chosen.full_path);
+    }
+
+    ui_audio_.PlaySfx(UI_SFX_CONFIRM);
+    if (located)
+    {
+        const std::string shown_name = chosen.title.empty() ? FocusedCard().title : chosen.title;
+        const std::string msg = cleared_filter
+            ? (std::string(T("已清除筛选并定位：", "Filter cleared, located: ")) + shown_name)
+            : (std::string(T("已定位：", "Located: ")) + shown_name);
+        toast_ = TextTruncateByWidth(msg, 2100);
+        toast_timer_ = 2.0f;
+    }
 }
 
 void PosterWall::RenderSearchOverlay(D3D9Canvas& canvas)
@@ -5163,8 +5384,8 @@ void PosterWall::RenderSearchOverlay(D3D9Canvas& canvas)
     RECT hint_rc = { 40, 656, 1240, 700 };
     canvas.DrawText(20,
                     search_in_results_
-                        ? T("A 直接启动    LB/RB 翻页    Y/LT/RT 切平台    左/B 返回键盘",
-                            "A Launch    LB/RB Page    Y/LT/RT Scope    Left/B Back to Keyboard")
+                        ? T("A 定位游戏    LB/RB 翻页    Y/LT/RT 切平台    左/B 返回键盘",
+                            "A Locate    LB/RB Page    Y/LT/RT Scope    Left/B Back to Keyboard")
                         : T("A 输入    X 退格    Y/LT/RT 切平台    RB 选右侧结果    B 关闭（PC 可直接打字）",
                             "A Type   X Del   Y/LT/RT Scope   RB Pick Match   B Close (PC: type directly)"),
                     hint_rc, kColorTextMuted, DT_CENTER | DT_VCENTER | DT_SINGLELINE);

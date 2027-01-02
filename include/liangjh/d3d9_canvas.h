@@ -138,6 +138,7 @@ private:
         IDirect3DTexture9* texture;
         int width;
         int height;
+        int content_width;
         int tex_width;
         int tex_height;
         unsigned long last_used;
@@ -147,6 +148,7 @@ private:
     void ShutdownXboxText();
     IDirect3DTexture9* GetTextTexture(int size, const char* text,
                                       D3DCOLOR color, int* out_width, int* out_height,
+                                      int* out_content_width,
                                       int* out_tex_width, int* out_tex_height);
     void DrawTexturedQuadXbox(IDirect3DTexture9* texture,
                               float x, float y, float w, float h,

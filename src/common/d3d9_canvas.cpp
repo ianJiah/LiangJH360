@@ -141,7 +141,11 @@ bool D3D9Canvas::Init(HWND hwnd, int width, int height, bool windowed)
     pp.hDeviceWindow = hwnd;
     pp.Windowed = windowed ? TRUE : FALSE;
     pp.EnableAutoDepthStencil = FALSE;
+#ifdef _XBOX
+    pp.PresentationInterval = D3DPRESENT_INTERVAL_ONE;
+#else
     pp.PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
+#endif
 
 #ifdef _XBOX
     const DWORD create_flags = D3DCREATE_HARDWARE_VERTEXPROCESSING;
@@ -224,7 +228,9 @@ void D3D9Canvas::BeginFrame(D3DCOLOR clear_color)
     device_->Clear(0, NULL, D3DCLEAR_TARGET, clear_color, 1.0f, 0);
     device_->BeginScene();
 
-#ifndef _XBOX
+#ifdef _XBOX
+    device_->SetRenderState(D3DRS_HALFPIXELOFFSET, FALSE);
+#else
     device_->SetRenderState(D3DRS_LIGHTING, FALSE);
 #endif
     device_->SetRenderState(D3DRS_ZENABLE, FALSE);
@@ -665,9 +671,11 @@ void D3D9Canvas::DrawText(int size, const char* utf8_text, const RECT& rect,
 
     int text_w = 0;
     int text_h = 0;
+    int content_w = 0;
     int tex_w = 0;
     int tex_h = 0;
-    IDirect3DTexture9* texture = GetTextTexture(size, utf8_text, color, &text_w, &text_h,
+    IDirect3DTexture9* texture = GetTextTexture(size, utf8_text, color,
+                                                &text_w, &text_h, &content_w,
                                                 &tex_w, &tex_h);
     if (texture == NULL)
         return;
@@ -682,9 +690,13 @@ void D3D9Canvas::DrawText(int size, const char* utf8_text, const RECT& rect,
     if (format & DT_VCENTER)
         draw_y = (float)rect.top + ((float)(rect.bottom - rect.top) - (float)text_h) * 0.5f;
 
+    /* 对齐到整数屏幕像素，配合 DrawTexturedQuadXbox 的 -0.5 像素偏移精准命中纹素中心。 */
+    draw_x = floorf(draw_x + 0.5f);
+    draw_y = floorf(draw_y + 0.5f);
+
     DrawTexturedQuadXbox(texture, draw_x, draw_y,
-                         (float)text_w + (float)kTextRightPad, (float)text_h,
-                         tex_w, tex_h);
+                         (float)content_w, (float)text_h,
+                         tex_w, tex_h, true);
 #else
     if (device_ == NULL || utf8_text == NULL)
         return;
@@ -1052,7 +1064,10 @@ void D3D9Canvas::ShutdownXboxText()
          it != text_cache_.end(); ++it)
     {
         if (it->second.texture != NULL)
+        {
+            it->second.texture->BlockUntilNotBusy();
             it->second.texture->Release();
+        }
     }
     text_cache_.clear();
 
@@ -1079,6 +1094,7 @@ void D3D9Canvas::ShutdownXboxText()
 
 IDirect3DTexture9* D3D9Canvas::GetTextTexture(int size, const char* text,
                                               D3DCOLOR color, int* out_width, int* out_height,
+                                              int* out_content_width,
                                               int* out_tex_width, int* out_tex_height)
 {
     if (fonts_[0] == NULL || text == NULL || device_ == NULL)
@@ -1096,6 +1112,7 @@ IDirect3DTexture9* D3D9Canvas::GetTextTexture(int size, const char* text,
         cached->second.last_used = ++text_tick_;
         if (out_width != NULL) *out_width = cached->second.width;
         if (out_height != NULL) *out_height = cached->second.height;
+        if (out_content_width != NULL) *out_content_width = cached->second.content_width;
         if (out_tex_width != NULL) *out_tex_width = cached->second.tex_width;
         if (out_tex_height != NULL) *out_tex_height = cached->second.tex_height;
         return cached->second.texture;
@@ -1171,10 +1188,10 @@ IDirect3DTexture9* D3D9Canvas::GetTextTexture(int size, const char* text,
     }
 
     /*
-     * Xbox 360 纹理按 2 的幂创建，避免 NP2 线性纹理在真机/Xenia 上采样异常；
-     * 内容之外的像素清零，UV 只映射内容区域（见 DrawTexturedQuadXbox）。
+     * Xbox 360 纹理按 2 的幂创建（最小宽 32 像素以对齐 128 字节线性行距），
+     * 避免 NP2 线性纹理在真机/Xenia 上采样异常；UV 只映射内容区域。
      */
-    int tex_w = 1;
+    int tex_w = 32;
     int tex_h = 1;
     while (tex_w < content_w) tex_w <<= 1;
     while (tex_h < surface->h) tex_h <<= 1;
@@ -1213,6 +1230,7 @@ IDirect3DTexture9* D3D9Canvas::GetTextTexture(int size, const char* text,
         surface->format->Gmask == 0x0000FF00u &&
         surface->format->Bmask == 0x000000FFu;
 
+    const unsigned int clear_px = SwizzleARGB(0, sdl_color.r, sdl_color.g, sdl_color.b);
     for (int y = 0; y < surface->h; ++y)
     {
         const unsigned char* src_row =
@@ -1236,6 +1254,16 @@ IDirect3DTexture9* D3D9Canvas::GetTextTexture(int size, const char* text,
                 dst_row[x] = SwizzleARGB(a, r, g, b);
             }
         }
+        if (content_w < tex_w)
+            dst_row[content_w] = clear_px;
+    }
+    if (surface->h < tex_h)
+    {
+        unsigned int* pad_row =
+            (unsigned int*)((unsigned char*)locked.pBits + surface->h * locked.Pitch);
+        int pad_cols = (content_w < tex_w) ? (content_w + 1) : content_w;
+        for (int x = 0; x < pad_cols; ++x)
+            pad_row[x] = clear_px;
     }
     SDL_UnlockSurface(surface);
 
@@ -1245,7 +1273,7 @@ IDirect3DTexture9* D3D9Canvas::GetTextTexture(int size, const char* text,
     int texture_h = surface->h;
     SDL_FreeSurface(surface);
 
-    if ((int)text_cache_.size() >= 256)
+    if ((int)text_cache_.size() >= 384)
     {
         std::map<std::string, XboxTextEntry>::iterator oldest = text_cache_.begin();
         std::map<std::string, XboxTextEntry>::iterator scan = text_cache_.begin();
@@ -1255,7 +1283,10 @@ IDirect3DTexture9* D3D9Canvas::GetTextTexture(int size, const char* text,
                 oldest = scan;
         }
         if (oldest->second.texture != NULL)
+        {
+            oldest->second.texture->BlockUntilNotBusy();
             oldest->second.texture->Release();
+        }
         text_cache_.erase(oldest);
     }
 
@@ -1263,6 +1294,7 @@ IDirect3DTexture9* D3D9Canvas::GetTextTexture(int size, const char* text,
     entry.texture = texture;
     entry.width = texture_w;
     entry.height = texture_h;
+    entry.content_width = content_w;
     entry.tex_width = tex_w;
     entry.tex_height = tex_h;
     entry.last_used = ++text_tick_;
@@ -1270,6 +1302,7 @@ IDirect3DTexture9* D3D9Canvas::GetTextTexture(int size, const char* text,
 
     if (out_width != NULL) *out_width = texture_w;
     if (out_height != NULL) *out_height = texture_h;
+    if (out_content_width != NULL) *out_content_width = content_w;
     if (out_tex_width != NULL) *out_tex_width = tex_w;
     if (out_tex_height != NULL) *out_tex_height = tex_h;
     return texture;
@@ -1280,19 +1313,25 @@ void D3D9Canvas::DrawTexturedQuadXbox(IDirect3DTexture9* texture,
                                       int tex_width, int tex_height,
                                       bool linear_filter)
 {
-    if (tex_width <= 0) tex_width = (int)w;
-    if (tex_height <= 0) tex_height = (int)h;
     if (device_ == NULL || texture == NULL || text_vs_ == NULL ||
         text_ps_ == NULL || text_decl_ == NULL || width_ <= 0 || height_ <= 0 ||
-        tex_width <= 0 || tex_height <= 0)
+        w <= 0.0f || h <= 0.0f)
         return;
 
-    float left = x / (float)width_ * 2.0f - 1.0f;
-    float right = (x + w) / (float)width_ * 2.0f - 1.0f;
-    float top = 1.0f - y / (float)height_ * 2.0f;
-    float bottom = 1.0f - (y + h) / (float)height_ * 2.0f;
-    float u1 = w / (float)tex_width;
-    float v1 = h / (float)tex_height;
+    /*
+     * Xbox 360 D3D9 在 D3DRS_HALFPIXELOFFSET=FALSE 时屏幕像素中心在整数坐标
+     * (i, j)，而纹素中心在 (k+0.5)/tex_w。顶点减 0.5 像素（与 XDK AtgFont /
+     * SDL_xboxvideo 一致）使每个屏幕像素精准落在纹素中心，消除 1px 细笔画落入
+     * 纹素边界导致的缺笔画、局部加粗与阶梯抖动。
+     */
+    const float x0 = x - 0.5f;
+    const float y0 = y - 0.5f;
+    float left = x0 / (float)width_ * 2.0f - 1.0f;
+    float right = (x0 + w) / (float)width_ * 2.0f - 1.0f;
+    float top = 1.0f - y0 / (float)height_ * 2.0f;
+    float bottom = 1.0f - (y0 + h) / (float)height_ * 2.0f;
+    float u1 = (tex_width > 0) ? (w / (float)tex_width) : 1.0f;
+    float v1 = (tex_height > 0) ? (h / (float)tex_height) : 1.0f;
 
     /* 与 Windows 端 DrawTexture 相同：fan 顺时针序，避免右上角覆盖空洞。 */
     XboxTextVertex verts[4] =

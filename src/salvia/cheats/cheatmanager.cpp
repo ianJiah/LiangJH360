@@ -348,6 +348,7 @@ std::size_t CheatManager::enabledCount() const {
 }
 
 void CheatManager::applyToCore() {
+	if (enabledCount()) usedCheat = true;
 	// Misma semantica que RetroArch: reset y luego indice compactado solo de los
 	// cheats habilitados.
 	retro_cheat_reset();

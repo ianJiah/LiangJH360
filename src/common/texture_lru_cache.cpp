@@ -567,6 +567,9 @@ void TextureLRUCache::ReleaseEntry(Entry& entry)
 {
     if (entry.texture != NULL)
     {
+#ifdef _XBOX
+        entry.texture->BlockUntilNotBusy();
+#endif
         entry.texture->Release();
         entry.texture = NULL;
         ++stats_.released;

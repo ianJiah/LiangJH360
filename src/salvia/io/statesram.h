@@ -88,12 +88,14 @@ struct t_states_sram{
 	void* g_sram_data_last;
 	std::size_t g_sram_size_last;
 	int g_currentSlot;
+	bool wroteState;
 
 	t_states_sram(){
 		lastSramSaved = 0;
 		g_sram_data_last = NULL;
 		g_sram_size_last = 0;
 		g_currentSlot = 0;
+		wroteState = false;
 	}
 };
 
@@ -624,6 +626,7 @@ class StateSram{
 				bool capturaGuardada = false;
 				std::string statePath = Constant::checkPath(localPath);
 				if (guardar_comprimido_zlib(statePath.c_str(), localBuffer, localSize, sd->savingProgress)){
+					saveContext.wroteState = true; // Read after waitForWrites on exit.
 					if (localScreenshot != NULL) {
 						std::string imgPath = statePath + STATE_IMG_EXT;
 						GuardarCapturaPNG(imgPath, (uint8_t*)localScreenshot, width, height, bpp);

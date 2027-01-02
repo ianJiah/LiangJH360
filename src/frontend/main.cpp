@@ -442,6 +442,7 @@ int main(int argc, char* argv[])
     bool test_encoding = false;
     bool test_p2 = false;
     bool open_settings = false;
+    int detail_tab = -1;
     bool open_guide = false;
     bool force_async_covers = false;
     bool test_idle = false;
@@ -506,6 +507,8 @@ int main(int argc, char* argv[])
             test_p2 = true;
         else if (strcmp(argv[i], "--open-settings") == 0)
             open_settings = true;
+        else if (strcmp(argv[i], "--details") == 0 && i + 1 < argc)
+            detail_tab = atoi(argv[++i]);
         else if (strcmp(argv[i], "--open-guide") == 0)
             open_guide = true;
         else if (strcmp(argv[i], "--test-idle") == 0)
@@ -701,6 +704,8 @@ int main(int argc, char* argv[])
         wall.OpenSettings(true);
     else if (open_settings)
         wall.OpenSettings(false);
+    else if (detail_tab >= 0 && detail_tab < 4)
+        wall.OpenDetails(detail_tab);
 
     if (auto_launch)
         wall.LaunchFocusedGame();

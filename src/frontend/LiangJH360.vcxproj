@@ -148,6 +148,7 @@
   <ItemGroup>
     <ClCompile Include="main.cpp" />
     <ClCompile Include="poster_wall.cpp" />
+    <ClCompile Include="game_details.cpp" />
     <ClCompile Include="cover_scheduler.cpp" />
     <ClCompile Include="ui_audio.cpp" />
     <ClCompile Include="$(LJHRootDir)third_party\libs\libretro-common\formats\mp3\rmp3.c" />

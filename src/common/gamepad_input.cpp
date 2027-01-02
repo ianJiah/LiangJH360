@@ -15,6 +15,7 @@
 #define LJ_XINPUT_GAMEPAD_DPAD_RIGHT     0x0008
 #define LJ_XINPUT_GAMEPAD_START          0x0010
 #define LJ_XINPUT_GAMEPAD_BACK           0x0020
+#define LJ_XINPUT_GAMEPAD_R3             0x0080
 #define LJ_XINPUT_GAMEPAD_LEFT_SHOULDER  0x0100
 #define LJ_XINPUT_GAMEPAD_RIGHT_SHOULDER 0x0200
 #define LJ_XINPUT_GAMEPAD_A              0x1000
@@ -135,6 +136,7 @@ InputSnapshot GamepadInput::Poll(bool* connected)
     snapshot.settings = IsKeyDown(VK_TAB);
     snapshot.lang   = IsKeyDown('L');
     snapshot.quit   = IsKeyDown(VK_ESCAPE);
+    snapshot.details = IsKeyDown('I');
 #endif
 
     if (pad_connected)
@@ -171,6 +173,7 @@ InputSnapshot GamepadInput::Poll(bool* connected)
         if (buttons & LJ_XINPUT_GAMEPAD_RIGHT_SHOULDER) snapshot.rb = true;
         if (buttons & LJ_XINPUT_GAMEPAD_START)          snapshot.search = true;
         if (buttons & LJ_XINPUT_GAMEPAD_BACK)           snapshot.settings = true;
+        if (buttons & LJ_XINPUT_GAMEPAD_R3)             snapshot.details = true;
         if (state.Gamepad.bLeftTrigger > 120)           snapshot.lt = true;
         if (state.Gamepad.bRightTrigger > 120)          snapshot.rt = true;
     }

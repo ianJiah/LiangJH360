@@ -5,6 +5,7 @@
 #include "arcade_filter.h"
 #include "launch_context.h"
 #include "offline_index.h"
+#include "play_stats.h"
 #include "rom_scanner.h"
 #include "texture_lru_cache.h"
 #include "ui_audio.h"
@@ -64,6 +65,7 @@ public:
     void SetCategory(int category);
     void SetPage(int page);
     void OpenSettings(bool open_guide = false);
+    void OpenDetails(int tab = 0);
     void SetShapeProbe(bool enable) { shape_probe_ = enable; }
     bool IsShapeProbe() const { return shape_probe_; }
     void ApplyReturnContext(const LaunchContext& ctx);
@@ -99,6 +101,26 @@ public:
     static std::string TruncateTitleByWidth(const std::string& text, int max_units);
 
 private:
+    struct DetailState {
+        bool open;
+        int tab, filter, page, latest, cheats;
+        PlayStats stats;
+        std::string maker, year, genre, subtitle, path, crc, core;
+        DetailState() : open(false), tab(0), filter(0), page(0), latest(-1), cheats(0) {}
+    } detail_;
+    bool details_first_, prev_details_;
+    void SelectGame();
+    void LaunchDetails(bool fresh = false);
+    void DetailAction(int action);
+    void ClickDetails(int x, int y);
+    void RenderDetails(D3D9Canvas& canvas);
+    void ReadDetailStats(const DisplayCard& card, bool notify);
+    void ReturnSummary(const LaunchContext& ctx);
+    void LoadSaveSlots();
+    const char* DetailAspect() const;
+    IDirect3DTexture9* DetailCover(D3D9Canvas& canvas);
+    enum { DT_PREV_TAB, DT_NEXT_TAB, DT_PREV_PAGE, DT_NEXT_PAGE, DT_SLOT_LEFT,
+           DT_SLOT_RIGHT, DT_PLAY, DT_NEW_GAME, DT_FAV, DT_QUICK, DT_BACK };
     void ReloadCategory(int page = 0, int slot = 0, const char* path = NULL);
     void RefreshLibrary();
     const std::vector<RomEntry>& RootLibrary(SystemKey sys);
@@ -232,7 +254,7 @@ private:
     int         sidebar_sel_;       /* -1 搜索，其后为机种、最近、收藏、Xbox 设置入口 */
     int         sidebar_first_;   /* 左侧栏最多显示五行，随光标滚动 */
     bool        settings_open_;   /* 管理员设置页（设计文档 3.2 隐藏高级设置） */
-    int         settings_sel_;    /* 设置页菜单项 0~6 */
+    int         settings_sel_;    /* 设置页菜单项 0~8 */
     bool        guide_open_;      /* 大字手柄与组合键速查卡 */
     int         guide_loaded_lang_; /* 已加载速查卡 i18n 的语言（-1 表示未加载） */
     bool        save_panel_;      /* Y 键存档缩略图预览面板 */

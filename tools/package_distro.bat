@@ -2,7 +2,7 @@
 setlocal enabledelayedexpansion
 chcp 65001 >nul
 rem ============================================================
-rem LiangJH360 v2.3.1 一键打包脚本（11 核心 / 19 平台）
+rem LiangJH360 v2.3.2 一键打包脚本（11 核心 / 19 平台）
 rem 用法：tools\package_distro.bat [--skip-build]
 rem 职责：
 rem   1. 双端前端与核心构建，平台表见 include/liangjh/platforms.inc

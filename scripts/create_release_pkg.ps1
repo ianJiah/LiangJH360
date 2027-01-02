@@ -14,7 +14,7 @@
 param(
     [ValidateSet("pure", "full")]
     [string]$Mode = "pure",
-    [string]$Version = "v2.3.1",
+    [string]$Version = "v2.3.2",
     [switch]$CheckOnly,
     [switch]$Preview
 )
@@ -84,7 +84,7 @@ $ExcludeFilePatterns = @(
     "regress_*.png", "core_out.txt", "quick_overlay.bmp", "menu.tmp",
     "liangjh360.cfg", "salvia.cfg", "CoreRunner_NES.*", "rom_crc.cache", "rom_crc.cache.tmp"
 )
-$ExcludeDirNames = @("log", "logs", "saves", "states", "shadercache", "tmp", "zipcache")
+$ExcludeDirNames = @("log", "logs", "saves", "states", "stats", "shadercache", "tmp", "zipcache")
 
 $ReadmeText = @"
 LiangJH360 $Version 使用与目录存放说明
@@ -145,7 +145,8 @@ LiangJH360 $Version 使用与目录存放说明
 核心许可见根目录 LICENSE（前端 AGPL-3.0）、THIRD_PARTY_NOTICES.txt 及 licenses 目录（11 核心清单与非商业条款声明），源码见 https://github.com/ianJiah/LiangJH360/tree/$Version
 二、真机与快捷键操作
 --------------------
-- 前端选游戏：方向键/左摇杆移动，A 启动，Y 预览 10 槽存档（LB/RB 翻页）并直达读档，B 返回侧栏，LB/RB 切机种，LB+RB 热刷新列表。
+- 前端选游戏：方向键/左摇杆移动，A 默认启动，Y 预览 10 槽存档（LB/RB 翻页）并直达读档，B 返回侧栏，LB/RB 切机种，LB+RB 热刷新列表。
+- 按 R3 或键盘 I 查看详情，LB/RB 切换栏目，LT/RT 翻页，成就页按 Y 切筛选。详情页按 A 继续最近进度，存档页按 A 启动所选槽，Start 从头启动。备份时保留 data\stats。请同时升级全部核心与前端。
 - 搜索结果按 A 定位游戏，再按 A 启动、X 收藏或 Y 预览存档。快速翻页时请稍等封面补齐，更换封面后按 LB+RB 刷新。
 - 管理员设置与速查卡：侧栏底部绿色 Xbox 图标按 A 进入（可切换语言、默认 4:3/3:2/16:9/全屏、画面滤镜、界面音效、打开大字「手柄速查」卡）。
 - 游戏内悬浮菜单：手柄按 Back + Y / 键盘按 Esc 呼出（继续游戏 / [街机] 投币 (+1) / [多碟] 换盘 / 保存进度 / 读取进度 / 画面设置 [含高级设置、按键、金手指与手柄速查] / 换个游戏）。

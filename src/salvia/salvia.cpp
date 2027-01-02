@@ -43,6 +43,7 @@
 #include <http/scrapper.h>
 #include <http/gamefaqs.h>
 #include "launch_context.h"
+#include "play_stats.h"
 #include "core_identity.h"
 #include <menus/quickoverlay.h>
 #include "platform_launcher.h"
@@ -154,6 +155,7 @@ static bool nesRunner = false;
 static bool nesCpuJam = false;
 static unsigned nesFirstPicture = 0, nesFrames = 0, nesVideoFrames = 0;
 static bool videoFailure = false;
+static bool coreShutdownRequested = false;
 
 /* 核心上报的端口 0 手柄按键功能名（供悬浮菜单按键设置页展示）。 */
 static std::string g_liangjhInputDesc[16];
@@ -282,6 +284,7 @@ static int coreTestFrame = -1;
 #endif
 #endif
 static bool finishedSession = false;
+static PlaySession playSession;
 LaunchContext g_liangjhLaunchContext;
 bool g_liangjhHasLaunchContext = false;
 /* XGetLaunchData 只允许在进程启动阶段可靠读取一次。缓存读取结果，避免
@@ -722,7 +725,7 @@ bool extractAndLoadGame(std::string rompath, bool tmpDelete = true){
 	for (int i = 0; i < 16; ++i) g_liangjhInputDesc[i].clear();
 	nesRunner = CoreIdentity::ResolveCoreKey(Constant::getAppExecutable()) == "core_nes";
 	nesFirstPicture = nesFrames = nesVideoFrames = 0;
-	videoFailure = nesCpuJam = false;
+	videoFailure = nesCpuJam = coreShutdownRequested = false;
 
 	//Obtain the valid extensions to be loaded from the core information received
 	retro_get_system_info(&info);
@@ -1496,7 +1499,10 @@ static bool retro_environment(unsigned cmd, void *data) {
 			return true;
 		}
 		case RETRO_ENVIRONMENT_SHUTDOWN : {
-			gameMenu->setEmuStatus(EMU_MENU);
+			if (g_liangjhHasLaunchContext)
+				coreShutdownRequested = true;
+			else
+				gameMenu->setEmuStatus(EMU_MENU);
 			return true;
 		}
 		
@@ -3167,7 +3173,14 @@ static void finishSession()
 	if (finishedSession || !g_liangjhHasLaunchContext || !gameMenu ||
 		!gameMenu->romLoaded || !playedFrame || g_liangjhCaptureOverlay) return;
 	finishedSession = true;
-	if (!gameMenu->statesSram.waitForWrites(5000)) {
+	const bool flushed = gameMenu->statesSram.waitForWrites(5000);
+	if (playSession.Active()) {
+		bool ok = playSession.Finish(flushed && gameMenu->statesSram.saveContext.wroteState);
+		g_liangjhLaunchContext.stats_status = ok ? 1 : 2;
+		g_liangjhLaunchContext.played_seconds = playSession.Seconds();
+		g_liangjhLaunchContext.unlocked_mask = (uint16_t)playSession.NewAwards();
+	}
+	if (!flushed) {
 		LOG_ERROR("Save queue timeout before exit");
 		return;
 	}
@@ -3276,8 +3289,7 @@ inline void updateGame() {
 	}
 	CheatManager::instance()->applyMemoryCheats();
 	retro_run();
-	if (videoFailure && g_liangjhHasLaunchContext) {
-		finishedSession = true;
+	if ((videoFailure || coreShutdownRequested) && g_liangjhHasLaunchContext) {
 		liangjhReturnToFrontend();
 		return;
 	}
@@ -3285,6 +3297,21 @@ inline void updateGame() {
 		LOG_WARN("FC: no picture after 900 frames, video=%u jam=%d", nesVideoFrames, nesCpuJam);
 		gameMenu->showLangSystemMessage("overlay.nes.no_picture", 5000);
 	}
+	if (!playedFrame && g_liangjhHasLaunchContext && !g_liangjhCaptureOverlay &&
+		g_currentRompath != BIOS_ONLY && g_liangjhLaunchContext.stats_platform[0] &&
+		!g_liangjhLaunchContext.stats_platform[11]
+#ifndef _XBOX
+		&& coreTestFrame < 0
+#endif
+	) {
+		const std::string dir = CoreIdentity::ResolveWritableDataDir(Constant::getAppDir());
+		playSession.Begin(dir, PlayStats::Key(g_liangjhLaunchContext.stats_platform,
+			g_liangjhLaunchContext.rom_path), SDL_GetTicks());
+		if (!playSession.Active()) g_liangjhLaunchContext.stats_status = 2;
+	}
+	if (playSession.Active())
+		playSession.Frame(SDL_GetTicks(), CheatManager::instance()->usedThisSession(),
+			gameMenu->statesSram.saveContext.wroteState);
 	playedFrame = true;
 #ifndef _XBOX
     // Exercise the linked core in memory without overwriting any player slot.
@@ -3571,6 +3598,7 @@ static int __declspec(noinline) runGameLoop() {
 				}
 			}
 
+			if (gameMenu->getEmuStatus() != EMU_STARTED) playSession.Pause();
 			switch (gameMenu->getEmuStatus()){
 				case EMU_STARTED:
 					updateGame();

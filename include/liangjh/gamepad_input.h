@@ -19,11 +19,12 @@ struct InputSnapshot
     bool settings;
     bool lang;
     bool quit;
+    bool details;
 
     InputSnapshot()
         : up(false), down(false), left(false), right(false),
           accept(false), back(false), save(false), favorite(false), lb(false), rb(false),
-          lt(false), rt(false), search(false), settings(false), lang(false), quit(false)
+          lt(false), rt(false), search(false), settings(false), lang(false), quit(false), details(false)
     {
     }
 };

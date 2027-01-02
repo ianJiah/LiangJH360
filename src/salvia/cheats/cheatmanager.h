@@ -68,6 +68,7 @@ public:
 	std::vector<Cheat>& list()        { return cheats; }
 	bool                empty() const { return cheats.empty(); }
 	std::size_t         enabledCount() const;
+	bool usedThisSession() const { return usedCheat; }
 	std::size_t         skippedEmptyCount() const   { return skippedEmpty; }
 	std::size_t         skippedInvalidCount() const { return skippedInvalid; }
 	std::size_t         skippedCount() const        { return skippedEmpty + skippedInvalid; }
@@ -96,7 +97,8 @@ public:
 	}
 
 private:
-	CheatManager() : skippedEmpty(0), skippedInvalid(0), hasEnabledMemory(false) {}
+	bool usedCheat;
+	CheatManager() : usedCheat(false), skippedEmpty(0), skippedInvalid(0), hasEnabledMemory(false) {}
 	CheatManager(const CheatManager&);
 	CheatManager& operator=(const CheatManager&);
 

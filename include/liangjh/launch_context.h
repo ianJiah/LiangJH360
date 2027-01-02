@@ -45,7 +45,12 @@ struct LaunchContext
     int32_t  last_game_page;    /* 返回主界面时恢复的页码 */
     int32_t  last_game_slot;    /* 返回主界面时恢复的卡片位置（0~7） */
     char     shader_id[48];     /* GPU 滤镜预设 ID，如 "13-super-2xsai"；为空时回退 scanlines_enabled */
-    uint8_t  padding[172];      /* 补齐至 512 字节固定长度 */
+    char     stats_platform[12]; /* Empty for BIOS, old launchers and diagnostics. */
+    uint32_t played_seconds;     /* Summary only. The core owns the durable record. */
+    uint16_t unlocked_mask;
+    uint8_t  stats_status;       /* 0 absent, 1 saved, 2 write failed */
+    uint8_t  detail_return;      /* 0 poster wall, 1..4 details tab */
+    uint8_t  padding[152];
 };
 #pragma pack(pop)
 
